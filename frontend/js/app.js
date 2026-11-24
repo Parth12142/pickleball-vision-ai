@@ -643,6 +643,7 @@ class PickleballWebsiteApp {
     const clipFilenameMap = {
       "match11": "match11.mp4",
       "match_mlp": "match_mlp.mp4",
+      "match_hd_1min": "match_hd_1min.mp4",
     };
     const clipFilename = clipFilenameMap[clipKey] || `${clipKey}.mp4`;
     if (this.pinningWorkbench && this.pinningWorkbench.activeClip !== clipFilename) {

@@ -90,6 +90,50 @@ export const CLIPS_DATA = {
       { frame: 177, x: 0.26, y: 0.34, verdict: "IN", marginMm: 156.0, line: "NVZ Kitchen Far", speedMph: 25.8 },
       { frame: 233, x: 0.82, y: 0.52, verdict: "IN", marginMm: 109.0, line: "Net Zone Right", speedMph: 26.3 }
     ]
+  },
+
+  "match_hd_1min": {
+    id: "match_hd_1min",
+    shortName: "match_hd_1min_base_preview.mp4",
+    isPortrait: false,
+    badgeTitle: "MATCH HD 1-MIN PREVIEW (60.0S HD)",
+    resSummary: "1280×720 @ 30 FPS",
+    label: "match_hd_1min_base_preview.mp4 • 60.00s HD PPA Broadcast Match (1280×720 @ 30fps)",
+    videoUrl: "/outputs/match_hd_1min_base_preview.mp4",
+    resolution: "1280×720",
+    frames: 1800,
+    fps: 30.0,
+    clipSeconds: 60.00,
+    scoreCall: "0 - 0 - 2 (PPA National Championships)",
+    servingPlayer: "4-Player Pro Doubles Tracking",
+    timing: {
+      read_s: 1.08,
+      players_s: 61.02,
+      players_fps: 29.5,
+      ball_s: 223.38,
+      ball_fps: 8.1,
+      render_s: 14.76,
+      total_s: 317.34,
+      realtime_factor: 5.29
+    },
+    quality: {
+      playersTracked: "3.8 / 4 Locked",
+      ballDetectionRate: "1327 / 1800 frames (73.7%)",
+      nvzStatus: "KITCHEN (NVZ) ACTIVE (14-ft)",
+      lineCallVerdict: "10 Events • RMSE 0.0000 ft"
+    },
+    playerStats: [
+      { id: "P1", team: "Near Team A", distM: "74.2 m", avgSpeed: "5.8 km/h", maxSpeed: "24.6 km/h", kitchenPct: "44%", baselinePct: "31%" },
+      { id: "P2", team: "Near Team A", distM: "68.5 m", avgSpeed: "5.4 km/h", maxSpeed: "23.1 km/h", kitchenPct: "48%", baselinePct: "27%" },
+      { id: "P3", team: "Far Team B", distM: "81.0 m", avgSpeed: "6.3 km/h", maxSpeed: "26.8 km/h", kitchenPct: "52%", baselinePct: "22%" },
+      { id: "P4", team: "Far Team B", distM: "76.4 m", avgSpeed: "6.0 km/h", maxSpeed: "25.4 km/h", kitchenPct: "46%", baselinePct: "28%" }
+    ],
+    bounces: [
+      { frame: 4, x: 0.24, y: 0.04, verdict: "OUT", marginMm: -57.0, line: "Baseline Far", speedMph: 49.6 },
+      { frame: 80, x: 0.14, y: 0.34, verdict: "IN", marginMm: 27.4, line: "NVZ Kitchen Far", speedMph: 39.8 },
+      { frame: 304, x: 0.37, y: 0.96, verdict: "OUT", marginMm: -75.0, line: "Baseline Near", speedMph: 15.9 },
+      { frame: 405, x: 0.83, y: 0.02, verdict: "OUT", marginMm: -8.2, line: "Baseline Far", speedMph: 65.9 }
+    ]
   }
 };
 

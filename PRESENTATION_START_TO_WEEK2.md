@@ -564,6 +564,8 @@ Frame t+2: [Ball Re-acquired by Detector]   ---> Retroactive Degree-2 Vandermond
 ```
 
 ### 14.1 Kinematic Velocity Gating
+> *See full dedicated mathematical and code walkthrough in [`VELOCITY_CHECKING_EXPLAINED.md`](VELOCITY_CHECKING_EXPLAINED.md).*
+
 $$\mathbf{p}_{\text{pred}} = \mathbf{p}_{t-1} + \mathbf{v}_{t-1} + \begin{bmatrix} 0 \\ 0.5 \cdot g_y \end{bmatrix}$$
 $$\text{Gate Condition: } \|\mathbf{p}_{\text{cand}} - \mathbf{p}_{\text{pred}}\| \le d_{\max} \quad (d_{\max} = 135\text{ px})$$
 Rejects false jumps to white sneakers, chalk lines, and background signage.
