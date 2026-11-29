@@ -671,15 +671,14 @@ class Ball3DReconstructor:
                 if px_ok:
                     px_list = [round(px_proj[0], 1), round(px_proj[1], 1)]
                 elif chord_pt is not None:
+                    # The chord estimates the screen position during occlusion.
+                    # The ground point still comes from the fitted trajectory.
                     existing_px = ball.get("pixel") if ball else None
                     dev_lim = max(42.0 * norm_px, 0.40 * chord_dist + 18.0 * norm_px)
                     if existing_px and float(np.hypot(existing_px[0] - chord_pt[0], existing_px[1] - chord_pt[1])) <= dev_lim:
                         px_list = [round(float(existing_px[0]), 1), round(float(existing_px[1]), 1)]
                     else:
                         px_list = [round(chord_pt[0], 1), round(chord_pt[1], 1)]
-                    safe_cft = calibrator.pixel_to_court_at_height_ft(px_list[0], px_list[1], min(mz, 6.0))
-                    if safe_cft is not None:
-                        mx_r, my_r = round(float(safe_cft[0]), 2), round(float(safe_cft[1]), 2)
                 else:
                     px_list = ball.get("pixel") if ball else None
 

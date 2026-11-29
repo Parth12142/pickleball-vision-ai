@@ -4,6 +4,7 @@ Zero referee or scoring rules: strictly physical spatial rendering of court geom
 player positions, 3D-reconstructed ball trajectories, and bounce landing ripple rings.
 """
 from dataclasses import dataclass
+from math import hypot, isfinite
 from typing import Dict, List, Optional, Tuple, Any
 import cv2
 import numpy as np
@@ -19,6 +20,8 @@ COLOR_LINES = (245, 245, 245)       # USAP boundary lines (Crisp White)
 COLOR_NET = (190, 190, 190)         # Net line
 COLOR_NET_POST = (120, 120, 120)    # Net posts
 COLOR_BALL = (57, 255, 186)         # High-vis pickleball volt
+BALL_POSITION_ALPHA = 0.8
+BALL_TRAIL_HOLD_FRAMES = 5
 COLOR_BOUNCE_IN = (80, 220, 80)     # In-bounds bounce ring (Green)
 COLOR_BOUNCE_OUT = (60, 60, 230)    # Out-of-bounds bounce ring (Red)
 
@@ -54,6 +57,8 @@ class CourtMinimap:
         padding_y: Optional[int] = None,
         trail_len: int = 18,
         bounce_duration: int = 30,
+        freeze_hold_frames: int = 36,
+        reacquire_frames: int = 3,
     ):
         """
         Args:
@@ -63,6 +68,8 @@ class CourtMinimap:
             padding_y: Optional override vertical apron margin (deeper for baseline play).
             trail_len: Maximum historical ball trail length rendered.
             bounce_duration: Lifetime of bounce ripple animation in frames.
+            freeze_hold_frames: Render updates to hold the last displayed ball position.
+            reacquire_frames: Valid updates over which the marker rejoins a recovered track.
         """
         self.court_scale = court_scale
         self.padding = padding
@@ -70,6 +77,8 @@ class CourtMinimap:
         self.padding_y = int(padding_y if padding_y is not None else padding)
         self.trail_len = trail_len
         self.bounce_duration = bounce_duration
+        self.freeze_hold_frames = max(0, freeze_hold_frames)
+        self.reacquire_frames = max(0, reacquire_frames)
 
         self.court_w_px = int(round(CourtGeometry.WIDTH_FT * self.court_scale))
         self.court_h_px = int(round(CourtGeometry.LENGTH_FT * self.court_scale))
@@ -83,7 +92,7 @@ class CourtMinimap:
         # Dynamic state
         self.ball_trail: List[Tuple[float, float]] = []
         self.active_bounces: List[MinimapBounceMarker] = []
-        self.missing_ball_frames: int = 0
+        self.reset()
 
     def configure_for_frame(self, frame_w: int, frame_h: int):
         """
@@ -98,11 +107,11 @@ class CourtMinimap:
         else:
             target_h = max(240, min(int(round(frame_h * 0.66)), 680))
 
-        # Solve court_scale so (44 * scale + 2 * pad_y) ~= target_h
-        eff_scale = float(np.clip(target_h / 55.0, 3.2, 14.0))
+        # Allow room for players behind either baseline, including their badges.
+        eff_scale = float(np.clip(target_h / 61.0, 3.2, 14.0))
         self.court_scale = round(eff_scale, 2)
         self.padding_x = max(14, int(round(5.8 * self.court_scale)))
-        self.padding_y = max(14, int(round(5.4 * self.court_scale)))
+        self.padding_y = max(14, int(round(8.5 * self.court_scale)))
 
         self.court_w_px = int(round(CourtGeometry.WIDTH_FT * self.court_scale))
         self.court_h_px = int(round(CourtGeometry.LENGTH_FT * self.court_scale))
@@ -111,17 +120,101 @@ class CourtMinimap:
         self._static_base = self._draw_static_court()
 
     def reset(self):
-        """Reset dynamic trails and bounce markers."""
+        """Reset ball tracking, trails, and bounce markers."""
         self.ball_trail.clear()
         self.active_bounces.clear()
         self.missing_ball_frames = 0
         self._last_ball_tid = None
+        self._last_ball_observation: Optional[Tuple[float, float]] = None
+        self._display_ball: Optional[Tuple[float, float]] = None
+        self._reacquire_remaining = 0
+
+    def _ball_observation(
+        self, ball: Optional[Dict[str, Any]]
+    ) -> Tuple[Optional[Tuple[float, float]], bool]:
+        """Read the first valid court position, including reconstructed flight points."""
+        if not ball:
+            return None, False
+
+        min_x, min_y = self.canvas_to_court(0, 0)
+        max_x, max_y = self.canvas_to_court(self.canvas_w - 1, self.canvas_h - 1)
+        for key in ("minimap_court_ft", "ground_shadow_ft", "court_ft"):
+            coords = ball.get(key)
+            if coords is None:
+                continue
+            try:
+                x, y = map(float, coords)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if isfinite(x) and isfinite(y) and min_x <= x <= max_x and min_y <= y <= max_y:
+                return (x, y), key != "court_ft"
+        return None, False
+
+    def _update_ball(
+        self, ball: Optional[Dict[str, Any]]
+    ) -> Tuple[Optional[Tuple[float, float]], bool]:
+        """Advance the displayed marker and record only moving trail points."""
+        point, reconstructed = self._ball_observation(ball)
+        track_id = ball.get("track_id") if ball else None
+        track_changed = (
+            self._last_ball_tid is not None and track_id is not None
+            and track_id != self._last_ball_tid
+        )
+        previous = self._last_ball_observation
+        if point is not None and previous is not None and not track_changed:
+            # Allow for ball travel during missed frames. Compare observations so
+            # interpolation lag does not make a valid moving ball look like an outlier.
+            max_travel = 9.0 * (self.missing_ball_frames + 1)
+            if hypot(point[0] - previous[0], point[1] - previous[1]) > max_travel:
+                point = None
+
+        if point is None:
+            self.missing_ball_frames += 1
+            if self.missing_ball_frames > BALL_TRAIL_HOLD_FRAMES:
+                self.ball_trail.clear()
+            if self.missing_ball_frames > self.freeze_hold_frames:
+                self._display_ball = None
+                self._last_ball_observation = None
+                self._last_ball_tid = None
+                self._reacquire_remaining = 0
+                self.ball_trail.clear()
+            return self._display_ball, False
+
+        if track_changed or self.missing_ball_frames > BALL_TRAIL_HOLD_FRAMES:
+            self.ball_trail.clear()
+            if self._display_ball is not None:
+                self._reacquire_remaining = self.reacquire_frames
+
+        self._last_ball_observation = point
+        if track_id is not None:
+            self._last_ball_tid = track_id
+        self.missing_ball_frames = 0
+        if self._display_ball is None or self._reacquire_remaining == 1:
+            self._display_ball = point
+            self._reacquire_remaining = 0
+        else:
+            px, py = self._display_ball
+            alpha = BALL_POSITION_ALPHA
+            if self._reacquire_remaining > 1:
+                alpha = 1.0 / self._reacquire_remaining
+                self._reacquire_remaining -= 1
+            self._display_ball = (px + alpha * (point[0] - px), py + alpha * (point[1] - py))
+
+        if self.trail_len > 0 and (not self.ball_trail or self._display_ball != self.ball_trail[-1]):
+            self.ball_trail.append(self._display_ball)
+            if len(self.ball_trail) > self.trail_len:
+                self.ball_trail.pop(0)
+        return self._display_ball, reconstructed
 
     def court_to_canvas(self, x_ft: float, y_ft: float) -> Tuple[int, int]:
         """Convert metric court coordinates (feet) to minimap canvas pixel coordinates."""
         cx = int(round(self.padding_x + x_ft * self.court_scale))
         cy = int(round(self.padding_y + y_ft * self.court_scale))
         return cx, cy
+
+    def _is_on_canvas(self, point: Tuple[int, int]) -> bool:
+        x, y = point
+        return 0 <= x < self.canvas_w and 0 <= y < self.canvas_h
 
     def canvas_to_court(self, cx: int, cy: int) -> Tuple[float, float]:
         """Convert minimap canvas pixel coordinates to metric court coordinates (feet)."""
@@ -206,7 +299,7 @@ class CourtMinimap:
         - Static USAP court
         - Dynamic bounce ripples
         - 3D-reconstructed ball trajectory trail & current ball dot
-        - Player badges (P1-P4) with ID labels
+        - Player badges with centered ID numbers
         """
         canvas = self._static_base.copy()
 
@@ -235,39 +328,19 @@ class CourtMinimap:
 
         ui_scale = float(np.clip(self.court_scale / 9.0, 0.55, 1.5))
 
-        # 2. Extract best court coordinates for ball (prefer 3D-reconstructed minimap_court_ft)
-        ball_cft = None
-        ball_tid = None
-        if ball is not None:
-            ball_cft = ball.get("minimap_court_ft") or ball.get("court_ft")
-            ball_tid = ball.get("track_id")
-
-        if ball_cft is not None:
-            new_pt = (float(ball_cft[0]), float(ball_cft[1]))
-            prev_tid = getattr(self, "_last_ball_tid", None)
-            tid_changed = (prev_tid is not None and ball_tid is not None and prev_tid != ball_tid)
-            # Break trail if ball was lost, switched track ID, or jumped implausibly across court
-            if tid_changed or self.missing_ball_frames >= 2 or (
-                self.ball_trail and float(np.hypot(new_pt[0] - self.ball_trail[-1][0], new_pt[1] - self.ball_trail[-1][1])) > 9.0
-            ):
-                self.ball_trail.clear()
-            self._last_ball_tid = ball_tid
-            self.missing_ball_frames = 0
-            self.ball_trail.append(new_pt)
-            if len(self.ball_trail) > self.trail_len:
-                self.ball_trail.pop(0)
-        else:
-            self.missing_ball_frames += 1
-            if self.missing_ball_frames >= 2:
-                self.ball_trail.clear()
+        # 2. Resolve the shared display position for the marker and trail.
+        ball_cft, reconstructed = self._update_ball(ball)
 
         # 3. Render smooth tapered Ball Trajectory Ribbon (Orthographic Ground Shadow Path)
         if len(self.ball_trail) >= 2:
             trail_pts = [self.court_to_canvas(x, y) for x, y in self.ball_trail]
             n_pts = len(trail_pts)
+            outline_width = max(2, int(round(4.5 * ui_scale))) + 2
+            cv2.polylines(canvas, [np.asarray(trail_pts, dtype=np.int32)], False,
+                          (14, 22, 25), outline_width, cv2.LINE_AA)
             for i in range(1, n_pts):
-                frac = i / max(1, n_pts - 1)
-                thickness = max(1, int(round((1 + frac * 2.5) * ui_scale)))
+                frac = i / (n_pts - 1)
+                thickness = max(2, int(round((1 + frac * 3.5) * ui_scale)))
                 pt1, pt2 = trail_pts[i - 1], trail_pts[i]
                 # Blend ribbon brightness from subtle dark slate-volt at tail to bright volt at head
                 col = (
@@ -278,17 +351,16 @@ class CourtMinimap:
                 cv2.line(canvas, pt1, pt2, col, thickness, cv2.LINE_AA)
 
         # 4. Render Player Badges (proportional to court_scale)
-        p_outer_r = max(4, int(round(7 * ui_scale)))
-        p_inner_r = max(3, int(round(5 * ui_scale)))
-        p_font = max(0.24, round(0.32 * ui_scale, 2))
+        p_outer_r = max(7, int(round(10 * ui_scale)))
+        p_font = max(0.32, 0.48 * ui_scale)
         if players:
             for p in players:
                 cft = p.get("court_ft")
                 if not cft:
                     continue
                 px, py = self.court_to_canvas(cft[0], cft[1])
-                px_draw = int(np.clip(px, p_outer_r + 1, self.canvas_w - p_outer_r - 1))
-                py_draw = int(np.clip(py, p_outer_r + 6, self.canvas_h - p_outer_r - 1))
+                if not self._is_on_canvas((px, py)):
+                    continue
 
                 pid = p.get("id")
                 if pid is None:
@@ -311,49 +383,34 @@ class CourtMinimap:
 
                 slot = max(0, pid - 1)
                 p_color = PLAYER_COLORS[slot % len(PLAYER_COLORS)]
-                p_name = f"P{pid}"
+                p_name = str(pid)
 
-                cv2.circle(canvas, (px_draw, py_draw), p_outer_r, (15, 15, 15), -1, cv2.LINE_AA)
-                cv2.circle(canvas, (px_draw, py_draw), p_inner_r, p_color, -1, cv2.LINE_AA)
+                cv2.circle(canvas, (px, py), p_outer_r + 2, (15, 15, 15), -1, cv2.LINE_AA)
+                cv2.circle(canvas, (px, py), p_outer_r, p_color, -1, cv2.LINE_AA)
+                (label_w, label_h), _ = cv2.getTextSize(p_name, cv2.FONT_HERSHEY_SIMPLEX, p_font, 1)
 
                 cv2.putText(
                     canvas,
                     p_name,
-                    (px_draw - int(round(6 * ui_scale)), py_draw - p_outer_r - 2),
+                    (px - label_w // 2, py + label_h // 2),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     p_font,
-                    (255, 255, 255),
+                    (12, 15, 19),
                     1,
                     cv2.LINE_AA,
                 )
 
-        # 5. Render Current Ball Position with 2.5D Ground Shadow + Height Stem
+        # 5. Center the ball marker on the same ground point as the trail.
         if ball_cft is not None:
-            bx, by = self.court_to_canvas(ball_cft[0], ball_cft[1])
-            b_outer_r = max(4, int(round(7 * ui_scale)))
-            b_inner_r = max(3, int(round(5 * ui_scale)))
-            b_core_r = max(1, int(round(2 * ui_scale)))
-            bx_draw = int(np.clip(bx, b_outer_r, self.canvas_w - b_outer_r))
-            by_draw = int(np.clip(by, b_outer_r, self.canvas_h - b_outer_r))
-
-            height_ft = float(ball.get("height_ft", 0.0) or 0.0) if ball else 0.0
-            elev_px = int(round(min(9.0, max(0.0, height_ft)) * (self.court_scale * 0.22)))
-
-            if elev_px >= 2:
-                by_elev = max(b_outer_r, by_draw - elev_px)
-                # Draw orthographic ground shadow on court floor (Z=0)
-                cv2.circle(canvas, (bx_draw, by_draw), max(2, b_inner_r - 1), (18, 22, 28), -1, cv2.LINE_AA)
-                # Draw 2.5D vertical height stem connecting ground shadow to airborne ball
-                cv2.line(canvas, (bx_draw, by_draw), (bx_draw, by_elev), (150, 220, 190), 1, cv2.LINE_AA)
-                # Draw elevated airborne ball orb
-                cv2.circle(canvas, (bx_draw, by_elev), b_outer_r, (15, 20, 25), -1, cv2.LINE_AA)
-                cv2.circle(canvas, (bx_draw, by_elev), b_inner_r, COLOR_BALL, -1, cv2.LINE_AA)
-                cv2.circle(canvas, (bx_draw, by_elev), b_core_r, (255, 255, 255), -1, cv2.LINE_AA)
-            else:
-                # Floor-level ball (Z ~ 0): draw directly at ground coordinate
-                cv2.circle(canvas, (bx_draw, by_draw), b_outer_r, (15, 20, 25), -1, cv2.LINE_AA)
-                cv2.circle(canvas, (bx_draw, by_draw), b_inner_r, COLOR_BALL, -1, cv2.LINE_AA)
-                cv2.circle(canvas, (bx_draw, by_draw), b_core_r, (255, 255, 255), -1, cv2.LINE_AA)
+            center = self.court_to_canvas(*ball_cft)
+            if self._is_on_canvas(center):
+                radius = max(4, int(round(6 * ui_scale)))
+                cv2.circle(canvas, center, radius + 2, (15, 20, 25), -1, cv2.LINE_AA)
+                if reconstructed:
+                    cv2.circle(canvas, center, radius, COLOR_BALL, -1, cv2.LINE_AA)
+                    cv2.circle(canvas, center, max(1, radius // 3), (255, 255, 255), -1, cv2.LINE_AA)
+                else:
+                    cv2.circle(canvas, center, radius, COLOR_BALL, 2, cv2.LINE_AA)
 
         return canvas
 
@@ -363,7 +420,7 @@ class CourtMinimap:
         minimap_canvas: np.ndarray,
         position: str = "bottom-right",
         margin: int = 18,
-        alpha: float = 0.88,
+        alpha: float = 0.97,
     ) -> np.ndarray:
         """
         Composites the minimap onto the video frame at the designated corner.

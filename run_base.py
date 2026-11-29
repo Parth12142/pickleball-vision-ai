@@ -272,9 +272,11 @@ def main():
             sys.exit(1)
 
     os.makedirs(out_dir, exist_ok=True)
+    json_dir = os.path.join(PROJECT_ROOT, "output-JSON")
+    os.makedirs(json_dir, exist_ok=True)
 
     stem = os.path.splitext(os.path.basename(clip_path))[0]
-    out_json = os.path.join(out_dir, f"{stem}_base_telemetry.json")
+    out_json = os.path.join(json_dir, f"{stem}_base_telemetry.json")
     out_preview = None if args.no_preview else os.path.join(out_dir, f"{stem}_base_preview.mp4")
 
     custom_corners = None

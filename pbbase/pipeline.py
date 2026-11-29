@@ -543,24 +543,6 @@ class BasePerceptionPipeline:
             axes = (int(bw * 0.65), max(5, int(bw * 0.18)))
             cv2.ellipse(vis, (cx, min(h - 1, y2)), axes, 0, 0, 360, col, line_thick, lineType=cv2.LINE_AA)
 
-            # Player Floating Pill
-            lbl = f"P{pid}"
-            if p.get("court_ft"):
-                lbl += f" ({p['court_ft'][0]:.1f},{p['court_ft'][1]:.1f})ft"
-            if p.get("speed_mph", 0.0) > 1.0:
-                lbl += f" {p['speed_mph']:.1f}mph"
-
-            p_font = 0.27 if is_compact else (0.72 if is_hi_res else 0.38)
-            char_w = 5 if is_compact else (14 if is_hi_res else 8)
-            pill_h = 12 if is_compact else (34 if is_hi_res else 18)
-            pill_w = len(lbl) * char_w + (20 if is_hi_res else 12)
-            bx1 = max(4, min(w - pill_w - 4, cx - pill_w // 2))
-            by1 = max(4, y1 - (pill_h + 6 if is_hi_res else pill_h + 3))
-            cv2.rectangle(vis, (bx1, by1), (bx1 + pill_w, by1 + pill_h), (15, 23, 42), -1)
-            cv2.rectangle(vis, (bx1, by1), (bx1 + pill_w, by1 + pill_h), col, 2 if is_hi_res else 1, cv2.LINE_AA)
-            cv2.putText(vis, lbl, (bx1 + (9 if is_hi_res else 5), by1 + pill_h - (8 if is_hi_res else 4)),
-                        cv2.FONT_HERSHEY_SIMPLEX, p_font, (240, 240, 240), 2 if is_hi_res else 1, cv2.LINE_AA)
-
         # 3. Ball Trajectory Ribbon & Reticle
         ball = record["ball"]
         if ball is not None and ball.get("pixel"):
@@ -601,15 +583,9 @@ class BasePerceptionPipeline:
             if is_interpolated:
                 cv2.circle(vis, (bx, by), rad, (120, 200, 255), 2 if is_hi_res else 1, cv2.LINE_AA)
                 cv2.circle(vis, (bx, by), 4 if is_hi_res else 2, (120, 200, 255), -1, cv2.LINE_AA)
-                cv2.putText(vis, "3D-EST", (bx + (18 if is_hi_res else 10), by + (20 if is_hi_res else 12)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.65 if is_hi_res else 0.35, (120, 200, 255), 2 if is_hi_res else 1, cv2.LINE_AA)
             else:
                 cv2.circle(vis, (bx, by), rad, ret_col, 3 if is_hi_res else 2, cv2.LINE_AA)
                 cv2.circle(vis, (bx, by), 4 if is_hi_res else 2, (255, 255, 255), -1, cv2.LINE_AA)
-
-            if ball.get("speed_mph", 0.0) > 1.0:
-                cv2.putText(vis, f"{ball['speed_mph']:.1f} MPH", (bx + (20 if is_hi_res else 12), by - (8 if is_hi_res else 4)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.78 if is_hi_res else 0.42, (0, 255, 220), 2 if is_hi_res else 1, cv2.LINE_AA)
 
         # 4. Bounce Ripple Indicator on Camera Frame (Week 3)
         bounce = record.get("bounce")
@@ -636,7 +612,6 @@ class BasePerceptionPipeline:
                 vis,
                 minimap_canvas,
                 position=eff_pos,
-                alpha=0.88,
             )
 
         # 6. Clean Telemetry Header HUD (scales compactly for <= 720px clips)

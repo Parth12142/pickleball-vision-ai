@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0.0",
   "producer": "Pickleball Base Perception Engine (Zero-Rule Core)",
-  "timestamp": "2026-11-18 15:13:04",
-  "video_path": "/home/pce118/Desktop/pickleball-vision-ai-main/clips/match_mlp.mp4",
+  "timestamp": "2026-11-29 14:29:07",
+  "video_path": "C:\\Users\\Parth\\Documents\\Codex\\2026-11-29\\github-plugin-github-openai-curated-remote\\pickleball-vision-ai\\clips\\match_mlp.mp4",
   "total_frames_processed": 300,
   "fps": 30.0,
   "resolution": "1280x720",
-  "elapsed_s": 51.52,
-  "processing_fps": 5.82,
+  "elapsed_s": 43.72,
+  "processing_fps": 6.86,
   "court": {
     "calibrated": true,
     "reprojection_rmse_ft": 0.0,
@@ -43,20 +43,20 @@
     ]
   },
   "benchmark_summary": {
-    "ball_detection_rate_pct": 82.0,
-    "raw_ball_detection_rate_pct": 78.7,
-    "frames_with_ball": 246,
-    "raw_frames_with_ball": 236,
+    "ball_detection_rate_pct": 84.0,
+    "raw_ball_detection_rate_pct": 80.0,
+    "frames_with_ball": 252,
+    "raw_frames_with_ball": 240,
     "mean_players_per_frame": 4.0,
     "multiscale_inference": false,
     "total_bounces_detected": 2,
-    "ball_3d_reconstruction_ms": 275.4,
+    "ball_3d_reconstruction_ms": 584.7,
     "stage_latencies_ms": {
-      "player_ms": 35.1,
-      "ball_ms": 120.2,
-      "bounce_ms": 0.03,
+      "player_ms": 36.7,
+      "ball_ms": 92.0,
+      "bounce_ms": 0.02,
       "court_ms": 0.02,
-      "render_ms": 7.1
+      "render_ms": 5.8
     }
   },
   "bounces": [
@@ -100,13 +100,13 @@
   "court_reprojection_rmse_ft": 0.0,
   "multiscale_inference": false,
   "mean_players_per_frame": 4.0,
-  "frames_with_ball": 246,
-  "ball_detection_rate_pct": 82.0,
-  "player_ms": 35.1,
-  "ball_ms": 120.2,
-  "bounce_ms": 0.03,
+  "frames_with_ball": 252,
+  "ball_detection_rate_pct": 84.0,
+  "player_ms": 36.7,
+  "ball_ms": 92.0,
+  "bounce_ms": 0.02,
   "court_ms": 0.02,
-  "render_ms": 7.1,
+  "render_ms": 5.8,
   "telemetry_stream": [
     {
       "frame_idx": 0,
@@ -2430,7 +2430,7 @@
           "box": [
             532.77,
             67.28,
-            567.59,
+            567.6,
             181.52
           ],
           "foot_px": [
@@ -14998,8 +14998,8 @@
         "speed_mph": 16.8,
         "speed_px_per_frame": 6.3,
         "court_ft": [
-          9.55,
-          43.7
+          10.57,
+          42.79
         ],
         "interpolated": true,
         "coast_frame": 1,
@@ -15010,12 +15010,12 @@
           430.15
         ],
         "minimap_court_ft": [
-          9.55,
-          43.7
+          10.57,
+          42.79
         ],
         "ground_shadow_ft": [
-          9.55,
-          43.7
+          10.57,
+          42.79
         ],
         "height_ft": 3.23
       },
@@ -39656,8 +39656,8 @@
         "speed_mph": 17.8,
         "speed_px_per_frame": 32.9,
         "court_ft": [
-          9.44,
-          42.66
+          9.29,
+          42.52
         ],
         "interpolated": false,
         "track_id": 1,
@@ -39666,12 +39666,12 @@
           558.2
         ],
         "minimap_court_ft": [
-          9.44,
-          42.66
+          9.29,
+          42.52
         ],
         "ground_shadow_ft": [
-          9.44,
-          42.66
+          9.29,
+          42.52
         ],
         "height_ft": 0.0
       },
@@ -40208,8 +40208,8 @@
         "speed_mph": 7.0,
         "speed_px_per_frame": 18.1,
         "court_ft": [
-          8.63,
-          43.09
+          8.51,
+          42.99
         ],
         "interpolated": false,
         "track_id": 1,
@@ -40218,12 +40218,12 @@
           561.59
         ],
         "minimap_court_ft": [
-          8.63,
-          43.09
+          8.51,
+          42.99
         ],
         "ground_shadow_ft": [
-          8.63,
-          43.09
+          8.51,
+          42.99
         ],
         "height_ft": 0.39
       },
@@ -40744,8 +40744,8 @@
         "speed_mph": 6.7,
         "speed_px_per_frame": 17.2,
         "court_ft": [
-          8.44,
-          43.36
+          8.33,
+          43.28
         ],
         "interpolated": false,
         "track_id": 1,
@@ -40754,12 +40754,12 @@
           544.56
         ],
         "minimap_court_ft": [
-          8.44,
-          43.36
+          8.33,
+          43.28
         ],
         "ground_shadow_ft": [
-          8.44,
-          43.36
+          8.33,
+          43.28
         ],
         "height_ft": 1.12
       },
@@ -41280,8 +41280,8 @@
         "speed_mph": 32.3,
         "speed_px_per_frame": 52.2,
         "court_ft": [
-          8.49,
-          43.34
+          8.39,
+          43.26
         ],
         "interpolated": false,
         "track_id": 1,
@@ -41290,12 +41290,12 @@
           514.37
         ],
         "minimap_court_ft": [
-          8.49,
-          43.34
+          8.39,
+          43.26
         ],
         "ground_shadow_ft": [
-          8.49,
-          43.34
+          8.39,
+          43.26
         ],
         "height_ft": 1.82
       },
@@ -41816,8 +41816,8 @@
         "speed_mph": 45.7,
         "speed_px_per_frame": 63.6,
         "court_ft": [
-          8.57,
-          43.13
+          8.48,
+          43.05
         ],
         "interpolated": false,
         "track_id": 1,
@@ -41826,12 +41826,12 @@
           462.85
         ],
         "minimap_court_ft": [
-          8.57,
-          43.13
+          8.48,
+          43.05
         ],
         "ground_shadow_ft": [
-          8.57,
-          43.13
+          8.48,
+          43.05
         ],
         "height_ft": 2.52
       },
@@ -42352,8 +42352,8 @@
         "speed_mph": 51.8,
         "speed_px_per_frame": 58.5,
         "court_ft": [
-          8.68,
-          42.88
+          8.59,
+          42.81
         ],
         "interpolated": false,
         "track_id": 1,
@@ -42362,12 +42362,12 @@
           405.15
         ],
         "minimap_court_ft": [
-          8.68,
-          42.88
+          8.59,
+          42.81
         ],
         "ground_shadow_ft": [
-          8.68,
-          42.88
+          8.59,
+          42.81
         ],
         "height_ft": 3.18
       },
@@ -42888,8 +42888,8 @@
         "speed_mph": 55.2,
         "speed_px_per_frame": 51.1,
         "court_ft": [
-          8.82,
-          42.66
+          8.73,
+          42.58
         ],
         "interpolated": false,
         "track_id": 1,
@@ -42898,12 +42898,12 @@
           355.86
         ],
         "minimap_court_ft": [
-          8.82,
-          42.66
+          8.73,
+          42.58
         ],
         "ground_shadow_ft": [
-          8.82,
-          42.66
+          8.73,
+          42.58
         ],
         "height_ft": 3.81
       },
@@ -43424,8 +43424,8 @@
         "speed_mph": 61.0,
         "speed_px_per_frame": 45.8,
         "court_ft": [
-          8.96,
-          42.47
+          8.88,
+          42.39
         ],
         "interpolated": false,
         "track_id": 1,
@@ -43434,12 +43434,12 @@
           314.7
         ],
         "minimap_court_ft": [
-          8.96,
-          42.47
+          8.88,
+          42.39
         ],
         "ground_shadow_ft": [
-          8.96,
-          42.47
+          8.88,
+          42.39
         ],
         "height_ft": 4.43
       },
@@ -43960,8 +43960,8 @@
         "speed_mph": 69.7,
         "speed_px_per_frame": 42.8,
         "court_ft": [
-          9.1,
-          42.34
+          9.03,
+          42.26
         ],
         "interpolated": false,
         "track_id": 1,
@@ -43970,12 +43970,12 @@
           278.16
         ],
         "minimap_court_ft": [
-          9.1,
-          42.34
+          9.03,
+          42.26
         ],
         "ground_shadow_ft": [
-          9.1,
-          42.34
+          9.03,
+          42.26
         ],
         "height_ft": 5.01
       },
@@ -44496,8 +44496,8 @@
         "speed_mph": 60.2,
         "speed_px_per_frame": 31.9,
         "court_ft": [
-          9.24,
-          42.28
+          9.17,
+          42.21
         ],
         "interpolated": false,
         "track_id": 1,
@@ -44506,12 +44506,12 @@
           245.36
         ],
         "minimap_court_ft": [
-          9.24,
-          42.28
+          9.17,
+          42.21
         ],
         "ground_shadow_ft": [
-          9.24,
-          42.28
+          9.17,
+          42.21
         ],
         "height_ft": 5.57
       },
@@ -45032,8 +45032,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 36.4,
         "court_ft": [
-          9.38,
-          42.24
+          9.31,
+          42.17
         ],
         "interpolated": false,
         "track_id": 1,
@@ -45042,12 +45042,12 @@
           216.3
         ],
         "minimap_court_ft": [
-          9.38,
-          42.24
+          9.31,
+          42.17
         ],
         "ground_shadow_ft": [
-          9.38,
-          42.24
+          9.31,
+          42.17
         ],
         "height_ft": 6.12
       },
@@ -45568,8 +45568,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 29.4,
         "court_ft": [
-          9.5,
-          42.26
+          9.44,
+          42.18
         ],
         "interpolated": false,
         "track_id": 1,
@@ -45578,12 +45578,12 @@
           190.17
         ],
         "minimap_court_ft": [
-          9.5,
-          42.26
+          9.44,
+          42.18
         ],
         "ground_shadow_ft": [
-          9.5,
-          42.26
+          9.44,
+          42.18
         ],
         "height_ft": 6.63
       },
@@ -46104,8 +46104,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 25.8,
         "court_ft": [
-          9.62,
-          42.34
+          9.56,
+          42.27
         ],
         "interpolated": false,
         "track_id": 1,
@@ -46114,12 +46114,12 @@
           166.64
         ],
         "minimap_court_ft": [
-          9.62,
-          42.34
+          9.56,
+          42.27
         ],
         "ground_shadow_ft": [
-          9.62,
-          42.34
+          9.56,
+          42.27
         ],
         "height_ft": 7.12
       },
@@ -46640,8 +46640,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 24.6,
         "court_ft": [
-          9.73,
-          42.49
+          9.67,
+          42.43
         ],
         "interpolated": false,
         "track_id": 1,
@@ -46650,12 +46650,12 @@
           146.68
         ],
         "minimap_court_ft": [
-          9.73,
-          42.49
+          9.67,
+          42.43
         ],
         "ground_shadow_ft": [
-          9.73,
-          42.49
+          9.67,
+          42.43
         ],
         "height_ft": 7.59
       },
@@ -47176,8 +47176,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 19.7,
         "court_ft": [
-          9.83,
-          42.72
+          9.78,
+          42.66
         ],
         "interpolated": false,
         "track_id": 1,
@@ -47186,12 +47186,12 @@
           129.03
         ],
         "minimap_court_ft": [
-          9.83,
-          42.72
+          9.78,
+          42.66
         ],
         "ground_shadow_ft": [
-          9.83,
-          42.72
+          9.78,
+          42.66
         ],
         "height_ft": 8.03
       },
@@ -47712,8 +47712,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 20.6,
         "court_ft": [
-          9.93,
-          43.02
+          9.88,
+          42.97
         ],
         "interpolated": false,
         "track_id": 1,
@@ -47722,12 +47722,12 @@
           113.75
         ],
         "minimap_court_ft": [
-          9.93,
-          43.02
+          9.88,
+          42.97
         ],
         "ground_shadow_ft": [
-          9.93,
-          43.02
+          9.88,
+          42.97
         ],
         "height_ft": 8.44
       },
@@ -48248,8 +48248,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 14.2,
         "court_ft": [
-          10.01,
-          43.48
+          9.96,
+          43.43
         ],
         "interpolated": false,
         "track_id": 1,
@@ -48258,12 +48258,12 @@
           100.89
         ],
         "minimap_court_ft": [
-          10.01,
-          43.48
+          9.96,
+          43.43
         ],
         "ground_shadow_ft": [
-          10.01,
-          43.48
+          9.96,
+          43.43
         ],
         "height_ft": 8.84
       },
@@ -48784,8 +48784,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 14.4,
         "court_ft": [
-          10.07,
-          44.02
+          10.03,
+          43.97
         ],
         "interpolated": false,
         "track_id": 1,
@@ -48794,12 +48794,12 @@
           90.02
         ],
         "minimap_court_ft": [
-          10.07,
-          44.02
+          10.03,
+          43.97
         ],
         "ground_shadow_ft": [
-          10.07,
-          44.02
+          10.03,
+          43.97
         ],
         "height_ft": 9.21
       },
@@ -49320,8 +49320,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 12.0,
         "court_ft": [
-          10.11,
-          44.59
+          10.06,
+          44.54
         ],
         "interpolated": false,
         "track_id": 1,
@@ -49330,12 +49330,12 @@
           81.56
         ],
         "minimap_court_ft": [
-          10.11,
-          44.59
+          10.06,
+          44.54
         ],
         "ground_shadow_ft": [
-          10.11,
-          44.59
+          10.06,
+          44.54
         ],
         "height_ft": 9.55
       },
@@ -49856,8 +49856,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 10.4,
         "court_ft": [
-          10.12,
-          45.12
+          10.07,
+          45.07
         ],
         "interpolated": false,
         "track_id": 1,
@@ -49866,12 +49866,12 @@
           74.22
         ],
         "minimap_court_ft": [
-          10.12,
-          45.12
+          10.07,
+          45.07
         ],
         "ground_shadow_ft": [
-          10.12,
-          45.12
+          10.07,
+          45.07
         ],
         "height_ft": 9.87
       },
@@ -50392,8 +50392,8 @@
         "speed_mph": 69.3,
         "speed_px_per_frame": 9.3,
         "court_ft": [
-          10.1,
-          45.51
+          10.06,
+          45.45
         ],
         "interpolated": false,
         "track_id": 1,
@@ -50402,12 +50402,12 @@
           68.56
         ],
         "minimap_court_ft": [
-          10.1,
-          45.51
+          10.06,
+          45.45
         ],
         "ground_shadow_ft": [
-          10.1,
-          45.51
+          10.06,
+          45.45
         ],
         "height_ft": 10.17
       },
@@ -50928,8 +50928,8 @@
         "speed_mph": 57.8,
         "speed_px_per_frame": 8.0,
         "court_ft": [
-          10.08,
-          45.69
+          10.04,
+          45.63
         ],
         "interpolated": false,
         "track_id": 1,
@@ -50938,12 +50938,12 @@
           64.13
         ],
         "minimap_court_ft": [
-          10.08,
-          45.69
+          10.04,
+          45.63
         ],
         "ground_shadow_ft": [
-          10.08,
-          45.69
+          10.04,
+          45.63
         ],
         "height_ft": 10.43
       },
@@ -51464,8 +51464,8 @@
         "speed_mph": 49.0,
         "speed_px_per_frame": 7.1,
         "court_ft": [
-          10.05,
-          45.69
+          10.01,
+          45.62
         ],
         "interpolated": false,
         "track_id": 1,
@@ -51474,12 +51474,12 @@
           60.87
         ],
         "minimap_court_ft": [
-          10.05,
-          45.69
+          10.01,
+          45.62
         ],
         "ground_shadow_ft": [
-          10.05,
-          45.69
+          10.01,
+          45.62
         ],
         "height_ft": 10.68
       },
@@ -52000,8 +52000,8 @@
         "speed_mph": 29.2,
         "speed_px_per_frame": 6.0,
         "court_ft": [
-          10.03,
-          45.56
+          9.99,
+          45.5
         ],
         "interpolated": false,
         "track_id": 1,
@@ -52010,12 +52010,12 @@
           58.93
         ],
         "minimap_court_ft": [
-          10.03,
-          45.56
+          9.99,
+          45.5
         ],
         "ground_shadow_ft": [
-          10.03,
-          45.56
+          9.99,
+          45.5
         ],
         "height_ft": 10.9
       },
@@ -52536,8 +52536,8 @@
         "speed_mph": 19.5,
         "speed_px_per_frame": 5.5,
         "court_ft": [
-          10.01,
-          45.18
+          9.97,
+          45.11
         ],
         "interpolated": false,
         "track_id": 1,
@@ -52546,12 +52546,12 @@
           57.96
         ],
         "minimap_court_ft": [
-          10.01,
-          45.18
+          9.97,
+          45.11
         ],
         "ground_shadow_ft": [
-          10.01,
-          45.18
+          9.97,
+          45.11
         ],
         "height_ft": 11.1
       },
@@ -53072,8 +53072,8 @@
         "speed_mph": 12.0,
         "speed_px_per_frame": 5.5,
         "court_ft": [
-          10.0,
-          44.52
+          9.97,
+          44.47
         ],
         "interpolated": false,
         "track_id": 1,
@@ -53082,12 +53082,12 @@
           58.06
         ],
         "minimap_court_ft": [
-          10.0,
-          44.52
+          9.97,
+          44.47
         ],
         "ground_shadow_ft": [
-          10.0,
-          44.52
+          9.97,
+          44.47
         ],
         "height_ft": 11.27
       },
@@ -53608,8 +53608,8 @@
         "speed_mph": 9.0,
         "speed_px_per_frame": 4.2,
         "court_ft": [
-          10.01,
-          44.31
+          9.98,
+          44.26
         ],
         "interpolated": false,
         "track_id": 1,
@@ -53618,12 +53618,12 @@
           59.15
         ],
         "minimap_court_ft": [
-          10.01,
-          44.31
+          9.98,
+          44.26
         ],
         "ground_shadow_ft": [
-          10.01,
-          44.31
+          9.98,
+          44.26
         ],
         "height_ft": 11.42
       },
@@ -54144,8 +54144,8 @@
         "speed_mph": 33.2,
         "speed_px_per_frame": 5.4,
         "court_ft": [
-          10.03,
-          44.36
+          10.0,
+          44.32
         ],
         "interpolated": false,
         "track_id": 1,
@@ -54154,12 +54154,12 @@
           61.22
         ],
         "minimap_court_ft": [
-          10.03,
-          44.36
+          10.0,
+          44.32
         ],
         "ground_shadow_ft": [
-          10.03,
-          44.36
+          10.0,
+          44.32
         ],
         "height_ft": 11.54
       },
@@ -54680,8 +54680,8 @@
         "speed_mph": 40.6,
         "speed_px_per_frame": 5.3,
         "court_ft": [
-          10.05,
-          44.41
+          10.02,
+          44.37
         ],
         "interpolated": false,
         "track_id": 1,
@@ -54690,12 +54690,12 @@
           64.1
         ],
         "minimap_court_ft": [
-          10.05,
-          44.41
+          10.02,
+          44.37
         ],
         "ground_shadow_ft": [
-          10.05,
-          44.41
+          10.02,
+          44.37
         ],
         "height_ft": 11.64
       },
@@ -55216,8 +55216,8 @@
         "speed_mph": 45.2,
         "speed_px_per_frame": 5.3,
         "court_ft": [
-          10.06,
-          44.46
+          10.04,
+          44.42
         ],
         "interpolated": false,
         "track_id": 1,
@@ -55226,12 +55226,12 @@
           67.75
         ],
         "minimap_court_ft": [
-          10.06,
-          44.46
+          10.04,
+          44.42
         ],
         "ground_shadow_ft": [
-          10.06,
-          44.46
+          10.04,
+          44.42
         ],
         "height_ft": 11.72
       },
@@ -55752,8 +55752,8 @@
         "speed_mph": 47.7,
         "speed_px_per_frame": 5.2,
         "court_ft": [
-          10.08,
-          44.5
+          10.06,
+          44.47
         ],
         "interpolated": false,
         "track_id": 1,
@@ -55762,12 +55762,12 @@
           71.76
         ],
         "minimap_court_ft": [
-          10.08,
-          44.5
+          10.06,
+          44.47
         ],
         "ground_shadow_ft": [
-          10.08,
-          44.5
+          10.06,
+          44.47
         ],
         "height_ft": 11.77
       },
@@ -56288,8 +56288,8 @@
         "speed_mph": 49.7,
         "speed_px_per_frame": 5.6,
         "court_ft": [
-          10.1,
-          44.55
+          10.08,
+          44.51
         ],
         "interpolated": false,
         "track_id": 1,
@@ -56298,12 +56298,12 @@
           76.18
         ],
         "minimap_court_ft": [
-          10.1,
-          44.55
+          10.08,
+          44.51
         ],
         "ground_shadow_ft": [
-          10.1,
-          44.55
+          10.08,
+          44.51
         ],
         "height_ft": 11.8
       },
@@ -56824,8 +56824,8 @@
         "speed_mph": 53.0,
         "speed_px_per_frame": 5.7,
         "court_ft": [
-          10.11,
-          44.59
+          10.1,
+          44.56
         ],
         "interpolated": false,
         "track_id": 1,
@@ -56834,12 +56834,12 @@
           81.22
         ],
         "minimap_court_ft": [
-          10.11,
-          44.59
+          10.1,
+          44.56
         ],
         "ground_shadow_ft": [
-          10.11,
-          44.59
+          10.1,
+          44.56
         ],
         "height_ft": 11.8
       },
@@ -57360,8 +57360,8 @@
         "speed_mph": 55.1,
         "speed_px_per_frame": 6.4,
         "court_ft": [
-          10.13,
-          44.64
+          10.11,
+          44.61
         ],
         "interpolated": false,
         "track_id": 1,
@@ -57370,12 +57370,12 @@
           86.95
         ],
         "minimap_court_ft": [
-          10.13,
-          44.64
+          10.11,
+          44.61
         ],
         "ground_shadow_ft": [
-          10.13,
-          44.64
+          10.11,
+          44.61
         ],
         "height_ft": 11.77
       },
@@ -57896,8 +57896,8 @@
         "speed_mph": 55.1,
         "speed_px_per_frame": 1.9,
         "court_ft": [
-          13.62,
-          25.74
+          10.13,
+          44.65
         ],
         "interpolated": true,
         "coast_frame": 1,
@@ -57908,12 +57908,12 @@
           93.14
         ],
         "minimap_court_ft": [
-          13.62,
-          25.74
+          10.13,
+          44.65
         ],
         "ground_shadow_ft": [
-          13.62,
-          25.74
+          10.13,
+          44.65
         ],
         "height_ft": 11.73
       },
@@ -58434,8 +58434,8 @@
         "speed_mph": 75.0,
         "speed_px_per_frame": 12.5,
         "court_ft": [
-          10.16,
-          44.72
+          10.15,
+          44.7
         ],
         "interpolated": false,
         "track_id": 1,
@@ -58444,12 +58444,12 @@
           100.05
         ],
         "minimap_court_ft": [
-          10.16,
-          44.72
+          10.15,
+          44.7
         ],
         "ground_shadow_ft": [
-          10.16,
-          44.72
+          10.15,
+          44.7
         ],
         "height_ft": 11.65
       },
@@ -58971,7 +58971,7 @@
         "speed_px_per_frame": 6.7,
         "court_ft": [
           10.17,
-          44.76
+          44.74
         ],
         "interpolated": false,
         "track_id": 1,
@@ -58981,11 +58981,11 @@
         ],
         "minimap_court_ft": [
           10.17,
-          44.76
+          44.74
         ],
         "ground_shadow_ft": [
           10.17,
-          44.76
+          44.74
         ],
         "height_ft": 11.56
       },
@@ -59507,7 +59507,7 @@
         "speed_px_per_frame": 8.5,
         "court_ft": [
           10.18,
-          44.8
+          44.78
         ],
         "interpolated": false,
         "track_id": 1,
@@ -59517,11 +59517,11 @@
         ],
         "minimap_court_ft": [
           10.18,
-          44.8
+          44.78
         ],
         "ground_shadow_ft": [
           10.18,
-          44.8
+          44.78
         ],
         "height_ft": 11.44
       },
@@ -60042,8 +60042,8 @@
         "speed_mph": 57.5,
         "speed_px_per_frame": 2.5,
         "court_ft": [
-          13.19,
-          30.34
+          10.2,
+          45.09
         ],
         "interpolated": true,
         "coast_frame": 1,
@@ -60054,12 +60054,12 @@
           119.65
         ],
         "minimap_court_ft": [
-          13.19,
-          30.34
+          10.2,
+          45.09
         ],
         "ground_shadow_ft": [
-          13.19,
-          30.34
+          10.2,
+          45.09
         ],
         "height_ft": 11.29
       },
@@ -60580,8 +60580,8 @@
         "speed_mph": 62.5,
         "speed_px_per_frame": 17.2,
         "court_ft": [
-          10.22,
-          45.85
+          10.23,
+          45.83
         ],
         "interpolated": false,
         "track_id": 1,
@@ -60590,12 +60590,12 @@
           126.61
         ],
         "minimap_court_ft": [
-          10.22,
-          45.85
+          10.23,
+          45.83
         ],
         "ground_shadow_ft": [
-          10.22,
-          45.85
+          10.23,
+          45.83
         ],
         "height_ft": 11.12
       },
@@ -61117,7 +61117,7 @@
         "speed_px_per_frame": 15.1,
         "court_ft": [
           10.25,
-          46.27
+          46.26
         ],
         "interpolated": false,
         "track_id": 1,
@@ -61127,11 +61127,11 @@
         ],
         "minimap_court_ft": [
           10.25,
-          46.27
+          46.26
         ],
         "ground_shadow_ft": [
           10.25,
-          46.27
+          46.26
         ],
         "height_ft": 10.93
       },
@@ -61652,8 +61652,8 @@
         "speed_mph": 53.9,
         "speed_px_per_frame": 14.4,
         "court_ft": [
-          10.27,
-          46.45
+          10.28,
+          46.44
         ],
         "interpolated": false,
         "track_id": 1,
@@ -61662,12 +61662,12 @@
           144.08
         ],
         "minimap_court_ft": [
-          10.27,
-          46.45
+          10.28,
+          46.44
         ],
         "ground_shadow_ft": [
-          10.27,
-          46.45
+          10.28,
+          46.44
         ],
         "height_ft": 10.71
       },
@@ -62188,8 +62188,8 @@
         "speed_mph": 57.3,
         "speed_px_per_frame": 15.2,
         "court_ft": [
-          10.29,
-          46.6
+          10.3,
+          46.59
         ],
         "interpolated": false,
         "track_id": 1,
@@ -62198,12 +62198,12 @@
           156.25
         ],
         "minimap_court_ft": [
-          10.29,
-          46.6
+          10.3,
+          46.59
         ],
         "ground_shadow_ft": [
-          10.29,
-          46.6
+          10.3,
+          46.59
         ],
         "height_ft": 10.47
       },
@@ -62724,8 +62724,8 @@
         "speed_mph": 62.5,
         "speed_px_per_frame": 18.5,
         "court_ft": [
-          10.31,
-          46.7
+          10.32,
+          46.69
         ],
         "interpolated": false,
         "track_id": 1,
@@ -62734,12 +62734,12 @@
           169.31
         ],
         "minimap_court_ft": [
-          10.31,
-          46.7
+          10.32,
+          46.69
         ],
         "ground_shadow_ft": [
-          10.31,
-          46.7
+          10.32,
+          46.69
         ],
         "height_ft": 10.2
       },
@@ -63260,7 +63260,7 @@
         "speed_mph": 70.8,
         "speed_px_per_frame": 22.5,
         "court_ft": [
-          10.31,
+          10.32,
           46.75
         ],
         "interpolated": false,
@@ -63270,11 +63270,11 @@
           184.98
         ],
         "minimap_court_ft": [
-          10.31,
+          10.32,
           46.75
         ],
         "ground_shadow_ft": [
-          10.31,
+          10.32,
           46.75
         ],
         "height_ft": 9.91
@@ -63796,7 +63796,7 @@
         "speed_mph": 53.1,
         "speed_px_per_frame": 18.8,
         "court_ft": [
-          10.31,
+          10.32,
           46.76
         ],
         "interpolated": false,
@@ -63806,11 +63806,11 @@
           203.22
         ],
         "minimap_court_ft": [
-          10.31,
+          10.32,
           46.76
         ],
         "ground_shadow_ft": [
-          10.31,
+          10.32,
           46.76
         ],
         "height_ft": 9.6
@@ -64332,7 +64332,7 @@
         "speed_mph": 67.9,
         "speed_px_per_frame": 26.5,
         "court_ft": [
-          10.3,
+          10.32,
           46.4
         ],
         "interpolated": false,
@@ -64342,11 +64342,11 @@
           222.97
         ],
         "minimap_court_ft": [
-          10.3,
+          10.32,
           46.4
         ],
         "ground_shadow_ft": [
-          10.3,
+          10.32,
           46.4
         ],
         "height_ft": 9.25
@@ -64868,8 +64868,8 @@
         "speed_mph": 67.9,
         "speed_px_per_frame": 25.1,
         "court_ft": [
-          10.03,
-          41.66
+          10.3,
+          45.84
         ],
         "interpolated": true,
         "coast_frame": 1,
@@ -64880,12 +64880,12 @@
           244.93
         ],
         "minimap_court_ft": [
-          10.03,
-          41.66
+          10.3,
+          45.84
         ],
         "ground_shadow_ft": [
-          10.03,
-          41.66
+          10.3,
+          45.84
         ],
         "height_ft": 8.89
       },
@@ -65406,7 +65406,7 @@
         "speed_mph": 55.2,
         "speed_px_per_frame": 28.6,
         "court_ft": [
-          10.22,
+          10.24,
           46.3
         ],
         "interpolated": false,
@@ -65416,11 +65416,11 @@
           270.5
         ],
         "minimap_court_ft": [
-          10.22,
+          10.24,
           46.3
         ],
         "ground_shadow_ft": [
-          10.22,
+          10.24,
           46.3
         ],
         "height_ft": 8.5
@@ -65942,7 +65942,7 @@
         "speed_mph": 55.7,
         "speed_px_per_frame": 32.6,
         "court_ft": [
-          10.15,
+          10.17,
           46.58
         ],
         "interpolated": false,
@@ -65952,11 +65952,11 @@
           298.94
         ],
         "minimap_court_ft": [
-          10.15,
+          10.17,
           46.58
         ],
         "ground_shadow_ft": [
-          10.15,
+          10.17,
           46.58
         ],
         "height_ft": 8.08
@@ -66478,8 +66478,8 @@
         "speed_mph": 48.6,
         "speed_px_per_frame": 32.9,
         "court_ft": [
-          10.09,
-          46.51
+          10.11,
+          46.52
         ],
         "interpolated": false,
         "track_id": 1,
@@ -66488,12 +66488,12 @@
           324.58
         ],
         "minimap_court_ft": [
-          10.09,
-          46.51
+          10.11,
+          46.52
         ],
         "ground_shadow_ft": [
-          10.09,
-          46.51
+          10.11,
+          46.52
         ],
         "height_ft": 7.64
       },
@@ -67014,7 +67014,7 @@
         "speed_mph": 35.7,
         "speed_px_per_frame": 28.9,
         "court_ft": [
-          10.01,
+          10.03,
           46.39
         ],
         "interpolated": false,
@@ -67024,11 +67024,11 @@
           343.5
         ],
         "minimap_court_ft": [
-          10.01,
+          10.03,
           46.39
         ],
         "ground_shadow_ft": [
-          10.01,
+          10.03,
           46.39
         ],
         "height_ft": 7.19
@@ -67550,7 +67550,7 @@
         "speed_mph": 9.5,
         "speed_px_per_frame": 15.2,
         "court_ft": [
-          9.9,
+          9.92,
           46.14
         ],
         "interpolated": false,
@@ -67560,11 +67560,11 @@
           353.85
         ],
         "minimap_court_ft": [
-          9.9,
+          9.92,
           46.14
         ],
         "ground_shadow_ft": [
-          9.9,
+          9.92,
           46.14
         ],
         "height_ft": 6.69
@@ -68086,7 +68086,7 @@
         "speed_mph": 10.6,
         "speed_px_per_frame": 16.3,
         "court_ft": [
-          9.77,
+          9.8,
           45.83
         ],
         "interpolated": false,
@@ -68096,11 +68096,11 @@
           358.45
         ],
         "minimap_court_ft": [
-          9.77,
+          9.8,
           45.83
         ],
         "ground_shadow_ft": [
-          9.77,
+          9.8,
           45.83
         ],
         "height_ft": 6.18
@@ -68622,8 +68622,8 @@
         "speed_mph": 11.7,
         "speed_px_per_frame": 17.2,
         "court_ft": [
-          9.64,
-          45.51
+          9.67,
+          45.52
         ],
         "interpolated": false,
         "track_id": 1,
@@ -68632,12 +68632,12 @@
           362.28
         ],
         "minimap_court_ft": [
-          9.64,
-          45.51
+          9.67,
+          45.52
         ],
         "ground_shadow_ft": [
-          9.64,
-          45.51
+          9.67,
+          45.52
         ],
         "height_ft": 5.65
       },
@@ -69158,8 +69158,8 @@
         "speed_mph": 13.8,
         "speed_px_per_frame": 19.9,
         "court_ft": [
-          9.52,
-          45.23
+          9.55,
+          45.24
         ],
         "interpolated": false,
         "track_id": 1,
@@ -69168,12 +69168,12 @@
           370.31
         ],
         "minimap_court_ft": [
-          9.52,
-          45.23
+          9.55,
+          45.24
         ],
         "ground_shadow_ft": [
-          9.52,
-          45.23
+          9.55,
+          45.24
         ],
         "height_ft": 5.08
       },
@@ -69694,8 +69694,8 @@
         "speed_mph": 15.3,
         "speed_px_per_frame": 21.2,
         "court_ft": [
-          9.42,
-          45.01
+          9.45,
+          45.02
         ],
         "interpolated": false,
         "track_id": 1,
@@ -69704,12 +69704,12 @@
           380.67
         ],
         "minimap_court_ft": [
-          9.42,
-          45.01
+          9.45,
+          45.02
         ],
         "ground_shadow_ft": [
-          9.42,
-          45.01
+          9.45,
+          45.02
         ],
         "height_ft": 4.5
       },
@@ -70230,8 +70230,8 @@
         "speed_mph": 16.9,
         "speed_px_per_frame": 23.6,
         "court_ft": [
-          9.35,
-          44.86
+          9.38,
+          44.87
         ],
         "interpolated": false,
         "track_id": 1,
@@ -70240,12 +70240,12 @@
           393.72
         ],
         "minimap_court_ft": [
-          9.35,
-          44.86
+          9.38,
+          44.87
         ],
         "ground_shadow_ft": [
-          9.35,
-          44.86
+          9.38,
+          44.87
         ],
         "height_ft": 3.9
       },
@@ -70766,8 +70766,8 @@
         "speed_mph": 18.6,
         "speed_px_per_frame": 26.2,
         "court_ft": [
-          9.3,
-          44.79
+          9.35,
+          44.81
         ],
         "interpolated": false,
         "track_id": 1,
@@ -70776,12 +70776,12 @@
           409.26
         ],
         "minimap_court_ft": [
-          9.3,
-          44.79
+          9.35,
+          44.81
         ],
         "ground_shadow_ft": [
-          9.3,
-          44.79
+          9.35,
+          44.81
         ],
         "height_ft": 3.25
       },
@@ -71302,8 +71302,8 @@
         "speed_mph": 20.0,
         "speed_px_per_frame": 28.8,
         "court_ft": [
-          9.54,
-          44.94
+          9.59,
+          44.96
         ],
         "interpolated": false,
         "track_id": 1,
@@ -71312,12 +71312,12 @@
           427.5
         ],
         "minimap_court_ft": [
-          9.54,
-          44.94
+          9.59,
+          44.96
         ],
         "ground_shadow_ft": [
-          9.54,
-          44.94
+          9.59,
+          44.96
         ],
         "height_ft": 2.6
       },
@@ -71838,8 +71838,8 @@
         "speed_mph": 20.0,
         "speed_px_per_frame": 8.4,
         "court_ft": [
-          5.34,
-          41.12
+          10.24,
+          45.4
         ],
         "interpolated": true,
         "coast_frame": 1,
@@ -71850,12 +71850,12 @@
           418.01
         ],
         "minimap_court_ft": [
-          5.34,
-          41.12
+          10.24,
+          45.4
         ],
         "ground_shadow_ft": [
-          5.34,
-          41.12
+          10.24,
+          45.4
         ],
         "height_ft": 1.92
       },
@@ -72376,8 +72376,8 @@
         "speed_mph": 20.0,
         "speed_px_per_frame": 2.5,
         "court_ft": [
-          5.11,
-          40.8
+          9.3,
+          46.7
         ],
         "interpolated": true,
         "coast_frame": 2,
@@ -72388,12 +72388,12 @@
           407.04
         ],
         "minimap_court_ft": [
-          5.11,
-          40.8
+          9.3,
+          46.7
         ],
         "ground_shadow_ft": [
-          5.11,
-          40.8
+          9.3,
+          46.7
         ],
         "height_ft": 2.0
       },
@@ -72914,8 +72914,8 @@
         "speed_mph": 20.0,
         "speed_px_per_frame": 0.8,
         "court_ft": [
-          5.1,
-          40.83
+          8.73,
+          44.91
         ],
         "interpolated": true,
         "coast_frame": 3,
@@ -72926,14 +72926,14 @@
           391.09
         ],
         "minimap_court_ft": [
-          5.1,
-          40.83
+          8.73,
+          44.91
         ],
         "ground_shadow_ft": [
-          5.1,
-          40.83
+          8.73,
+          44.91
         ],
-        "height_ft": 2.42
+        "height_ft": 2.41
       },
       "bounce": null
     },
@@ -73452,7 +73452,7 @@
         "speed_mph": 64.6,
         "speed_px_per_frame": 59.1,
         "court_ft": [
-          7.76,
+          7.8,
           42.93
         ],
         "interpolated": false,
@@ -73462,11 +73462,11 @@
           371.51
         ],
         "minimap_court_ft": [
-          7.76,
+          7.8,
           42.93
         ],
         "ground_shadow_ft": [
-          7.76,
+          7.8,
           42.93
         ],
         "height_ft": 2.8
@@ -73988,8 +73988,8 @@
         "speed_mph": 43.2,
         "speed_px_per_frame": 34.5,
         "court_ft": [
-          7.24,
-          41.34
+          7.27,
+          41.33
         ],
         "interpolated": false,
         "track_id": 1,
@@ -73998,12 +73998,12 @@
           344.54
         ],
         "minimap_court_ft": [
-          7.24,
-          41.34
+          7.27,
+          41.33
         ],
         "ground_shadow_ft": [
-          7.24,
-          41.34
+          7.27,
+          41.33
         ],
         "height_ft": 3.17
       },
@@ -74524,8 +74524,8 @@
         "speed_mph": 50.9,
         "speed_px_per_frame": 34.9,
         "court_ft": [
-          6.98,
-          39.98
+          7.0,
+          39.97
         ],
         "interpolated": false,
         "track_id": 1,
@@ -74534,14 +74534,14 @@
           312.79
         ],
         "minimap_court_ft": [
-          6.98,
-          39.98
+          7.0,
+          39.97
         ],
         "ground_shadow_ft": [
-          6.98,
-          39.98
+          7.0,
+          39.97
         ],
-        "height_ft": 3.51
+        "height_ft": 3.5
       },
       "bounce": null
     },
@@ -75060,8 +75060,8 @@
         "speed_mph": 57.2,
         "speed_px_per_frame": 33.1,
         "court_ft": [
-          6.75,
-          38.65
+          6.76,
+          38.63
         ],
         "interpolated": false,
         "track_id": 1,
@@ -75070,14 +75070,14 @@
           280.2
         ],
         "minimap_court_ft": [
-          6.75,
-          38.65
+          6.76,
+          38.63
         ],
         "ground_shadow_ft": [
-          6.75,
-          38.65
+          6.76,
+          38.63
         ],
-        "height_ft": 3.81
+        "height_ft": 3.8
       },
       "bounce": null
     },
@@ -75596,8 +75596,8 @@
         "speed_mph": 53.4,
         "speed_px_per_frame": 26.5,
         "court_ft": [
-          6.53,
-          37.37
+          6.54,
+          37.35
         ],
         "interpolated": false,
         "track_id": 1,
@@ -75606,14 +75606,14 @@
           253.18
         ],
         "minimap_court_ft": [
-          6.53,
-          37.37
+          6.54,
+          37.35
         ],
         "ground_shadow_ft": [
-          6.53,
-          37.37
+          6.54,
+          37.35
         ],
-        "height_ft": 4.09
+        "height_ft": 4.08
       },
       "bounce": null
     },
@@ -76132,8 +76132,8 @@
         "speed_mph": 58.3,
         "speed_px_per_frame": 25.0,
         "court_ft": [
-          6.33,
-          36.15
+          6.34,
+          36.12
         ],
         "interpolated": false,
         "track_id": 1,
@@ -76142,14 +76142,14 @@
           230.04
         ],
         "minimap_court_ft": [
-          6.33,
-          36.15
+          6.34,
+          36.12
         ],
         "ground_shadow_ft": [
-          6.33,
-          36.15
+          6.34,
+          36.12
         ],
-        "height_ft": 4.34
+        "height_ft": 4.33
       },
       "bounce": null
     },
@@ -76669,7 +76669,7 @@
         "speed_px_per_frame": 20.5,
         "court_ft": [
           6.16,
-          34.97
+          34.94
         ],
         "interpolated": false,
         "track_id": 1,
@@ -76679,13 +76679,13 @@
         ],
         "minimap_court_ft": [
           6.16,
-          34.97
+          34.94
         ],
         "ground_shadow_ft": [
           6.16,
-          34.97
+          34.94
         ],
-        "height_ft": 4.55
+        "height_ft": 4.54
       },
       "bounce": null
     },
@@ -77205,7 +77205,7 @@
         "speed_px_per_frame": 19.5,
         "court_ft": [
           5.99,
-          33.81
+          33.77
         ],
         "interpolated": false,
         "track_id": 1,
@@ -77215,13 +77215,13 @@
         ],
         "minimap_court_ft": [
           5.99,
-          33.81
+          33.77
         ],
         "ground_shadow_ft": [
           5.99,
-          33.81
+          33.77
         ],
-        "height_ft": 4.75
+        "height_ft": 4.74
       },
       "bounce": null
     },
@@ -77741,7 +77741,7 @@
         "speed_px_per_frame": 17.3,
         "court_ft": [
           5.83,
-          32.68
+          32.64
         ],
         "interpolated": false,
         "track_id": 1,
@@ -77751,13 +77751,13 @@
         ],
         "minimap_court_ft": [
           5.83,
-          32.68
+          32.64
         ],
         "ground_shadow_ft": [
           5.83,
-          32.68
+          32.64
         ],
-        "height_ft": 4.91
+        "height_ft": 4.9
       },
       "bounce": null
     },
@@ -78276,8 +78276,8 @@
         "speed_mph": 51.1,
         "speed_px_per_frame": 13.8,
         "court_ft": [
-          5.69,
-          31.6
+          5.68,
+          31.55
         ],
         "interpolated": false,
         "track_id": 1,
@@ -78286,14 +78286,14 @@
           163.15
         ],
         "minimap_court_ft": [
-          5.69,
-          31.6
+          5.68,
+          31.55
         ],
         "ground_shadow_ft": [
-          5.69,
-          31.6
+          5.68,
+          31.55
         ],
-        "height_ft": 5.04
+        "height_ft": 5.03
       },
       "bounce": null
     },
@@ -78813,7 +78813,7 @@
         "speed_px_per_frame": 13.5,
         "court_ft": [
           5.55,
-          30.55
+          30.49
         ],
         "interpolated": false,
         "track_id": 1,
@@ -78823,13 +78823,13 @@
         ],
         "minimap_court_ft": [
           5.55,
-          30.55
+          30.49
         ],
         "ground_shadow_ft": [
           5.55,
-          30.55
+          30.49
         ],
-        "height_ft": 5.15
+        "height_ft": 5.13
       },
       "bounce": null
     },
@@ -79349,7 +79349,7 @@
         "speed_px_per_frame": 10.5,
         "court_ft": [
           5.43,
-          29.55
+          29.49
         ],
         "interpolated": false,
         "track_id": 1,
@@ -79359,13 +79359,13 @@
         ],
         "minimap_court_ft": [
           5.43,
-          29.55
+          29.49
         ],
         "ground_shadow_ft": [
           5.43,
-          29.55
+          29.49
         ],
-        "height_ft": 5.22
+        "height_ft": 5.21
       },
       "bounce": null
     },
@@ -79884,8 +79884,8 @@
         "speed_mph": 42.8,
         "speed_px_per_frame": 9.5,
         "court_ft": [
-          5.31,
-          28.57
+          5.3,
+          28.5
         ],
         "interpolated": false,
         "track_id": 1,
@@ -79894,14 +79894,14 @@
           134.73
         ],
         "minimap_court_ft": [
-          5.31,
-          28.57
+          5.3,
+          28.5
         ],
         "ground_shadow_ft": [
-          5.31,
-          28.57
+          5.3,
+          28.5
         ],
-        "height_ft": 5.27
+        "height_ft": 5.26
       },
       "bounce": null
     },
@@ -80420,8 +80420,8 @@
         "speed_mph": 38.3,
         "speed_px_per_frame": 7.8,
         "court_ft": [
-          5.19,
-          27.6
+          5.18,
+          27.53
         ],
         "interpolated": false,
         "track_id": 1,
@@ -80430,14 +80430,14 @@
           128.51
         ],
         "minimap_court_ft": [
-          5.19,
-          27.6
+          5.18,
+          27.53
         ],
         "ground_shadow_ft": [
-          5.19,
-          27.6
+          5.18,
+          27.53
         ],
-        "height_ft": 5.29
+        "height_ft": 5.27
       },
       "bounce": null
     },
@@ -80956,8 +80956,8 @@
         "speed_mph": 28.8,
         "speed_px_per_frame": 6.9,
         "court_ft": [
-          5.08,
-          26.69
+          5.07,
+          26.62
         ],
         "interpolated": false,
         "track_id": 1,
@@ -80966,14 +80966,14 @@
           123.39
         ],
         "minimap_court_ft": [
-          5.08,
-          26.69
+          5.07,
+          26.62
         ],
         "ground_shadow_ft": [
-          5.08,
-          26.69
+          5.07,
+          26.62
         ],
-        "height_ft": 5.28
+        "height_ft": 5.26
       },
       "bounce": null
     },
@@ -81492,8 +81492,8 @@
         "speed_mph": 23.4,
         "speed_px_per_frame": 5.5,
         "court_ft": [
-          4.97,
-          25.8
+          4.96,
+          25.73
         ],
         "interpolated": false,
         "track_id": 1,
@@ -81502,14 +81502,14 @@
           119.65
         ],
         "minimap_court_ft": [
-          4.97,
-          25.8
+          4.96,
+          25.73
         ],
         "ground_shadow_ft": [
-          4.97,
-          25.8
+          4.96,
+          25.73
         ],
-        "height_ft": 5.24
+        "height_ft": 5.23
       },
       "bounce": null
     },
@@ -82028,8 +82028,8 @@
         "speed_mph": 18.5,
         "speed_px_per_frame": 4.8,
         "court_ft": [
-          4.87,
-          24.93
+          4.85,
+          24.86
         ],
         "interpolated": false,
         "track_id": 1,
@@ -82038,14 +82038,14 @@
           117.19
         ],
         "minimap_court_ft": [
-          4.87,
-          24.93
+          4.85,
+          24.86
         ],
         "ground_shadow_ft": [
-          4.87,
-          24.93
+          4.85,
+          24.86
         ],
-        "height_ft": 5.17
+        "height_ft": 5.16
       },
       "bounce": null
     },
@@ -82564,8 +82564,8 @@
         "speed_mph": 10.3,
         "speed_px_per_frame": 4.3,
         "court_ft": [
-          4.77,
-          24.11
+          4.76,
+          24.03
         ],
         "interpolated": false,
         "track_id": 1,
@@ -82574,14 +82574,14 @@
           115.62
         ],
         "minimap_court_ft": [
-          4.77,
-          24.11
+          4.76,
+          24.03
         ],
         "ground_shadow_ft": [
-          4.77,
-          24.11
+          4.76,
+          24.03
         ],
-        "height_ft": 5.08
+        "height_ft": 5.06
       },
       "bounce": null
     },
@@ -83100,8 +83100,8 @@
         "speed_mph": 5.1,
         "speed_px_per_frame": 3.6,
         "court_ft": [
-          4.68,
-          23.3
+          4.66,
+          23.23
         ],
         "interpolated": false,
         "track_id": 1,
@@ -83110,14 +83110,14 @@
           114.96
         ],
         "minimap_court_ft": [
-          4.68,
-          23.3
+          4.66,
+          23.23
         ],
         "ground_shadow_ft": [
-          4.68,
-          23.3
+          4.66,
+          23.23
         ],
-        "height_ft": 4.95
+        "height_ft": 4.94
       },
       "bounce": null
     },
@@ -83636,8 +83636,8 @@
         "speed_mph": 4.5,
         "speed_px_per_frame": 3.2,
         "court_ft": [
-          4.58,
-          22.5
+          4.56,
+          22.43
         ],
         "interpolated": false,
         "track_id": 1,
@@ -83646,14 +83646,14 @@
           115.44
         ],
         "minimap_court_ft": [
-          4.58,
-          22.5
+          4.56,
+          22.43
         ],
         "ground_shadow_ft": [
-          4.58,
-          22.5
+          4.56,
+          22.43
         ],
-        "height_ft": 4.8
+        "height_ft": 4.78
       },
       "bounce": null
     },
@@ -84172,8 +84172,8 @@
         "speed_mph": 10.3,
         "speed_px_per_frame": 3.9,
         "court_ft": [
-          4.48,
-          21.76
+          4.46,
+          21.68
         ],
         "interpolated": false,
         "track_id": 1,
@@ -84182,14 +84182,14 @@
           116.84
         ],
         "minimap_court_ft": [
-          4.48,
-          21.76
+          4.46,
+          21.68
         ],
         "ground_shadow_ft": [
-          4.48,
-          21.76
+          4.46,
+          21.68
         ],
-        "height_ft": 4.62
+        "height_ft": 4.6
       },
       "bounce": null
     },
@@ -84708,8 +84708,8 @@
         "speed_mph": 19.1,
         "speed_px_per_frame": 4.0,
         "court_ft": [
-          4.39,
-          21.05
+          4.37,
+          20.97
         ],
         "interpolated": false,
         "track_id": 1,
@@ -84718,14 +84718,14 @@
           118.88
         ],
         "minimap_court_ft": [
-          4.39,
-          21.05
+          4.37,
+          20.97
         ],
         "ground_shadow_ft": [
-          4.39,
-          21.05
+          4.37,
+          20.97
         ],
-        "height_ft": 4.41
+        "height_ft": 4.4
       },
       "bounce": null
     },
@@ -85244,8 +85244,8 @@
         "speed_mph": 17.0,
         "speed_px_per_frame": 4.1,
         "court_ft": [
-          4.3,
-          20.33
+          4.27,
+          20.25
         ],
         "interpolated": false,
         "track_id": 1,
@@ -85254,14 +85254,14 @@
           121.67
         ],
         "minimap_court_ft": [
-          4.3,
-          20.33
+          4.27,
+          20.25
         ],
         "ground_shadow_ft": [
-          4.3,
-          20.33
+          4.27,
+          20.25
         ],
-        "height_ft": 4.17
+        "height_ft": 4.15
       },
       "bounce": null
     },
@@ -85780,8 +85780,8 @@
         "speed_mph": 17.6,
         "speed_px_per_frame": 3.8,
         "court_ft": [
-          4.21,
-          19.61
+          4.18,
+          19.53
         ],
         "interpolated": false,
         "track_id": 1,
@@ -85790,14 +85790,14 @@
           124.68
         ],
         "minimap_court_ft": [
-          4.21,
-          19.61
+          4.18,
+          19.53
         ],
         "ground_shadow_ft": [
-          4.21,
-          19.61
+          4.18,
+          19.53
         ],
-        "height_ft": 3.9
+        "height_ft": 3.89
       },
       "bounce": null
     },
@@ -86316,8 +86316,8 @@
         "speed_mph": 24.8,
         "speed_px_per_frame": 5.0,
         "court_ft": [
-          4.12,
-          18.92
+          4.09,
+          18.84
         ],
         "interpolated": false,
         "track_id": 1,
@@ -86326,14 +86326,14 @@
           128.4
         ],
         "minimap_court_ft": [
-          4.12,
-          18.92
+          4.09,
+          18.84
         ],
         "ground_shadow_ft": [
-          4.12,
-          18.92
+          4.09,
+          18.84
         ],
-        "height_ft": 3.61
+        "height_ft": 3.59
       },
       "bounce": null
     },
@@ -86852,8 +86852,8 @@
         "speed_mph": 23.7,
         "speed_px_per_frame": 4.9,
         "court_ft": [
-          4.03,
-          18.25
+          4.0,
+          18.17
         ],
         "interpolated": false,
         "track_id": 1,
@@ -86862,14 +86862,14 @@
           133.11
         ],
         "minimap_court_ft": [
-          4.03,
-          18.25
+          4.0,
+          18.17
         ],
         "ground_shadow_ft": [
-          4.03,
-          18.25
+          4.0,
+          18.17
         ],
-        "height_ft": 3.27
+        "height_ft": 3.26
       },
       "bounce": null
     },
@@ -87388,8 +87388,8 @@
         "speed_mph": 34.5,
         "speed_px_per_frame": 7.0,
         "court_ft": [
-          3.95,
-          17.64
+          3.91,
+          17.56
         ],
         "interpolated": false,
         "track_id": 1,
@@ -87398,14 +87398,14 @@
           138.16
         ],
         "minimap_court_ft": [
-          3.95,
-          17.64
+          3.91,
+          17.56
         ],
         "ground_shadow_ft": [
-          3.95,
-          17.64
+          3.91,
+          17.56
         ],
-        "height_ft": 2.92
+        "height_ft": 2.91
       },
       "bounce": null
     },
@@ -87924,8 +87924,8 @@
         "speed_mph": 28.0,
         "speed_px_per_frame": 5.6,
         "court_ft": [
-          3.86,
-          17.01
+          3.83,
+          16.93
         ],
         "interpolated": false,
         "track_id": 1,
@@ -87934,12 +87934,12 @@
           143.51
         ],
         "minimap_court_ft": [
-          3.86,
-          17.01
+          3.83,
+          16.93
         ],
         "ground_shadow_ft": [
-          3.86,
-          17.01
+          3.83,
+          16.93
         ],
         "height_ft": 2.54
       },
@@ -88460,8 +88460,8 @@
         "speed_mph": 23.9,
         "speed_px_per_frame": 5.3,
         "court_ft": [
-          3.78,
-          16.35
+          3.74,
+          16.27
         ],
         "interpolated": false,
         "track_id": 1,
@@ -88470,12 +88470,12 @@
           149.34
         ],
         "minimap_court_ft": [
-          3.78,
-          16.35
+          3.74,
+          16.27
         ],
         "ground_shadow_ft": [
-          3.78,
-          16.35
+          3.74,
+          16.27
         ],
         "height_ft": 2.12
       },
@@ -88996,8 +88996,8 @@
         "speed_mph": 32.7,
         "speed_px_per_frame": 7.2,
         "court_ft": [
-          3.49,
-          15.61
+          3.45,
+          15.53
         ],
         "interpolated": false,
         "track_id": 1,
@@ -89006,14 +89006,14 @@
           155.47
         ],
         "minimap_court_ft": [
-          3.49,
-          15.61
+          3.45,
+          15.53
         ],
         "ground_shadow_ft": [
-          3.49,
-          15.61
+          3.45,
+          15.53
         ],
-        "height_ft": 1.69
+        "height_ft": 1.68
       },
       "bounce": null
     },
@@ -89519,21 +89519,21 @@
         "frame_idx": 175,
         "timestamp_s": 5.833,
         "pixel": [
-          496.8,
-          154.0
+          496.2,
+          153.6
         ],
         "box": [
-          490.0,
-          147.2,
-          503.6,
-          160.8
+          489.4,
+          146.8,
+          503.0,
+          160.4
         ],
         "conf": 0.595,
         "speed_mph": 32.7,
         "speed_px_per_frame": 2.0,
         "court_ft": [
-          3.09,
-          14.81
+          3.05,
+          14.72
         ],
         "interpolated": true,
         "coast_frame": 1,
@@ -89544,12 +89544,12 @@
           161.98
         ],
         "minimap_court_ft": [
-          3.09,
-          14.81
+          3.05,
+          14.72
         ],
         "ground_shadow_ft": [
-          3.09,
-          14.81
+          3.05,
+          14.72
         ],
         "height_ft": 1.22
       },
@@ -90070,8 +90070,8 @@
         "speed_mph": 52.9,
         "speed_px_per_frame": 12.7,
         "court_ft": [
-          3.11,
-          14.34
+          3.07,
+          14.25
         ],
         "interpolated": false,
         "track_id": 1,
@@ -90080,14 +90080,14 @@
           168.93
         ],
         "minimap_court_ft": [
-          3.11,
-          14.34
+          3.07,
+          14.25
         ],
         "ground_shadow_ft": [
-          3.11,
-          14.34
+          3.07,
+          14.25
         ],
-        "height_ft": 0.72
+        "height_ft": 0.71
       },
       "bounce": null
     },
@@ -90606,8 +90606,8 @@
         "speed_mph": 26.1,
         "speed_px_per_frame": 6.9,
         "court_ft": [
-          3.66,
-          13.23
+          3.61,
+          13.13
         ],
         "interpolated": false,
         "track_id": 1,
@@ -90616,12 +90616,12 @@
           175.9
         ],
         "minimap_court_ft": [
-          3.66,
-          13.23
+          3.61,
+          13.13
         ],
         "ground_shadow_ft": [
-          3.66,
-          13.23
+          3.61,
+          13.13
         ],
         "height_ft": 0.0
       },
@@ -91158,8 +91158,8 @@
         "speed_mph": 1.9,
         "speed_px_per_frame": 0.7,
         "court_ft": [
-          4.38,
-          13.87
+          4.35,
+          13.8
         ],
         "interpolated": false,
         "track_id": 1,
@@ -91168,12 +91168,12 @@
           172.45
         ],
         "minimap_court_ft": [
-          4.38,
-          13.87
+          4.35,
+          13.8
         ],
         "ground_shadow_ft": [
-          4.38,
-          13.87
+          4.35,
+          13.8
         ],
         "height_ft": 0.23
       },
@@ -91694,8 +91694,8 @@
         "speed_mph": 33.3,
         "speed_px_per_frame": 8.3,
         "court_ft": [
-          4.7,
-          13.98
+          4.67,
+          13.93
         ],
         "interpolated": false,
         "track_id": 1,
@@ -91704,12 +91704,12 @@
           166.81
         ],
         "minimap_court_ft": [
-          4.7,
-          13.98
+          4.67,
+          13.93
         ],
         "ground_shadow_ft": [
-          4.7,
-          13.98
+          4.67,
+          13.93
         ],
         "height_ft": 0.57
       },
@@ -92217,21 +92217,21 @@
         "frame_idx": 180,
         "timestamp_s": 6.0,
         "pixel": [
-          533.9,
-          156.4
+          533.6,
+          156.2
         ],
         "box": [
-          527.1,
-          149.6,
-          540.7,
-          163.2
+          526.8,
+          149.4,
+          540.4,
+          163.0
         ],
         "conf": 0.581,
         "speed_mph": 33.3,
         "speed_px_per_frame": 1.8,
         "court_ft": [
-          4.81,
-          13.88
+          4.79,
+          13.82
         ],
         "interpolated": true,
         "coast_frame": 1,
@@ -92242,12 +92242,12 @@
           160.94
         ],
         "minimap_court_ft": [
-          4.81,
-          13.88
+          4.79,
+          13.82
         ],
         "ground_shadow_ft": [
-          4.81,
-          13.88
+          4.79,
+          13.82
         ],
         "height_ft": 0.87
       },
@@ -92768,8 +92768,8 @@
         "speed_mph": 52.6,
         "speed_px_per_frame": 11.8,
         "court_ft": [
-          5.11,
-          14.02
+          5.09,
+          13.98
         ],
         "interpolated": false,
         "track_id": 1,
@@ -92778,12 +92778,12 @@
           153.62
         ],
         "minimap_court_ft": [
-          5.11,
-          14.02
+          5.09,
+          13.98
         ],
         "ground_shadow_ft": [
-          5.11,
-          14.02
+          5.09,
+          13.98
         ],
         "height_ft": 1.15
       },
@@ -93304,8 +93304,8 @@
         "speed_mph": 29.4,
         "speed_px_per_frame": 6.1,
         "court_ft": [
-          5.35,
-          14.12
+          5.34,
+          14.08
         ],
         "interpolated": false,
         "track_id": 1,
@@ -93314,12 +93314,12 @@
           147.89
         ],
         "minimap_court_ft": [
-          5.35,
-          14.12
+          5.34,
+          14.08
         ],
         "ground_shadow_ft": [
-          5.35,
-          14.12
+          5.34,
+          14.08
         ],
         "height_ft": 1.4
       },
@@ -93335,7 +93335,7 @@
           "slot": "P1",
           "box": [
             787.15,
-            264.06,
+            264.07,
             870.23,
             515.39
           ],
@@ -93841,7 +93841,7 @@
         "speed_px_per_frame": 4.6,
         "court_ft": [
           5.5,
-          14.15
+          14.13
         ],
         "interpolated": false,
         "track_id": 1,
@@ -93851,11 +93851,11 @@
         ],
         "minimap_court_ft": [
           5.5,
-          14.15
+          14.13
         ],
         "ground_shadow_ft": [
           5.5,
-          14.15
+          14.13
         ],
         "height_ft": 1.62
       },
@@ -94376,8 +94376,8 @@
         "speed_mph": 21.2,
         "speed_px_per_frame": 4.0,
         "court_ft": [
-          5.65,
-          14.2
+          5.64,
+          14.18
         ],
         "interpolated": false,
         "track_id": 1,
@@ -94386,12 +94386,12 @@
           138.91
         ],
         "minimap_court_ft": [
-          5.65,
-          14.2
+          5.64,
+          14.18
         ],
         "ground_shadow_ft": [
-          5.65,
-          14.2
+          5.64,
+          14.18
         ],
         "height_ft": 1.81
       },
@@ -94913,7 +94913,7 @@
         "speed_px_per_frame": 3.2,
         "court_ft": [
           5.78,
-          14.27
+          14.25
         ],
         "interpolated": false,
         "track_id": 1,
@@ -94923,13 +94923,13 @@
         ],
         "minimap_court_ft": [
           5.78,
-          14.27
+          14.25
         ],
         "ground_shadow_ft": [
           5.78,
-          14.27
+          14.25
         ],
-        "height_ft": 1.98
+        "height_ft": 1.97
       },
       "bounce": null
     },
@@ -95449,7 +95449,7 @@
         "speed_px_per_frame": 2.9,
         "court_ft": [
           5.96,
-          14.34
+          14.32
         ],
         "interpolated": false,
         "track_id": 1,
@@ -95459,13 +95459,13 @@
         ],
         "minimap_court_ft": [
           5.96,
-          14.34
+          14.32
         ],
         "ground_shadow_ft": [
           5.96,
-          14.34
+          14.32
         ],
-        "height_ft": 2.11
+        "height_ft": 2.1
       },
       "bounce": null
     },
@@ -95985,7 +95985,7 @@
         "speed_px_per_frame": 10.7,
         "court_ft": [
           6.24,
-          14.43
+          14.42
         ],
         "interpolated": false,
         "track_id": 1,
@@ -95995,11 +95995,11 @@
         ],
         "minimap_court_ft": [
           6.24,
-          14.43
+          14.42
         ],
         "ground_shadow_ft": [
           6.24,
-          14.43
+          14.42
         ],
         "height_ft": 2.21
       },
@@ -96537,7 +96537,7 @@
           6.51,
           14.53
         ],
-        "height_ft": 2.29
+        "height_ft": 2.28
       },
       "bounce": null
     },
@@ -97057,7 +97057,7 @@
         "speed_px_per_frame": 11.7,
         "court_ft": [
           7.23,
-          14.64
+          14.65
         ],
         "interpolated": false,
         "track_id": 1,
@@ -97067,11 +97067,11 @@
         ],
         "minimap_court_ft": [
           7.23,
-          14.64
+          14.65
         ],
         "ground_shadow_ft": [
           7.23,
-          14.64
+          14.65
         ],
         "height_ft": 2.47
       },
@@ -97593,7 +97593,7 @@
         "speed_px_per_frame": 11.8,
         "court_ft": [
           7.92,
-          16.86
+          16.87
         ],
         "interpolated": false,
         "track_id": 1,
@@ -97603,11 +97603,11 @@
         ],
         "minimap_court_ft": [
           7.92,
-          16.86
+          16.87
         ],
         "ground_shadow_ft": [
           7.92,
-          16.86
+          16.87
         ],
         "height_ft": 2.82
       },
@@ -101345,7 +101345,7 @@
         "speed_px_per_frame": 19.4,
         "court_ft": [
           11.86,
-          29.13
+          29.14
         ],
         "interpolated": false,
         "track_id": 1,
@@ -101355,11 +101355,11 @@
         ],
         "minimap_court_ft": [
           11.86,
-          29.13
+          29.14
         ],
         "ground_shadow_ft": [
           11.86,
-          29.13
+          29.14
         ],
         "height_ft": 4.26
       },
@@ -145906,7 +145906,33 @@
           ]
         }
       ],
-      "ball": null,
+      "ball": {
+        "frame_idx": 283,
+        "timestamp_s": 9.433333333333334,
+        "pixel": [
+          764.5,
+          268.3
+        ],
+        "box": [
+          759.6,
+          263.8,
+          769.4,
+          272.8
+        ],
+        "conf": 0.381,
+        "speed_mph": 0.0,
+        "speed_px_per_frame": 0.0,
+        "court_ft": [
+          14.73,
+          27.23
+        ],
+        "interpolated": false,
+        "track_id": 4,
+        "trail_pixel": [
+          764.5,
+          268.3
+        ]
+      },
       "bounce": null
     },
     {
@@ -146407,7 +146433,33 @@
           ]
         }
       ],
-      "ball": null,
+      "ball": {
+        "frame_idx": 284,
+        "timestamp_s": 9.466666666666667,
+        "pixel": [
+          763.6,
+          268.2
+        ],
+        "box": [
+          759.1,
+          263.9,
+          768.0,
+          272.4
+        ],
+        "conf": 0.472,
+        "speed_mph": 0.7,
+        "speed_px_per_frame": 0.9,
+        "court_ft": [
+          14.7,
+          27.22
+        ],
+        "interpolated": false,
+        "track_id": 4,
+        "trail_pixel": [
+          764.25,
+          268.63
+        ]
+      },
       "bounce": null
     },
     {
@@ -146908,7 +146960,33 @@
           ]
         }
       ],
-      "ball": null,
+      "ball": {
+        "frame_idx": 285,
+        "timestamp_s": 9.5,
+        "pixel": [
+          763.2,
+          268.1
+        ],
+        "box": [
+          758.6,
+          263.6,
+          767.8,
+          272.6
+        ],
+        "conf": 0.539,
+        "speed_mph": 0.3,
+        "speed_px_per_frame": 0.4,
+        "court_ft": [
+          14.68,
+          27.21
+        ],
+        "interpolated": false,
+        "track_id": 4,
+        "trail_pixel": [
+          762.83,
+          268.39
+        ]
+      },
       "bounce": null
     },
     {
@@ -147409,7 +147487,33 @@
           ]
         }
       ],
-      "ball": null,
+      "ball": {
+        "frame_idx": 286,
+        "timestamp_s": 9.533333333333333,
+        "pixel": [
+          761.0,
+          268.2
+        ],
+        "box": [
+          757.0,
+          263.9,
+          765.0,
+          272.5
+        ],
+        "conf": 0.17,
+        "speed_mph": 1.7,
+        "speed_px_per_frame": 2.2,
+        "court_ft": [
+          14.6,
+          27.23
+        ],
+        "interpolated": false,
+        "track_id": 4,
+        "trail_pixel": [
+          760.1,
+          267.33
+        ]
+      },
       "bounce": null
     },
     {
@@ -147910,7 +148014,35 @@
           ]
         }
       ],
-      "ball": null,
+      "ball": {
+        "frame_idx": 287,
+        "timestamp_s": 9.567,
+        "pixel": [
+          756.04,
+          265.52
+        ],
+        "box": [
+          749.5,
+          261.2,
+          761.5,
+          273.2
+        ],
+        "conf": 0.145,
+        "speed_mph": 1.7,
+        "speed_px_per_frame": 0.5,
+        "court_ft": [
+          14.41,
+          27.13
+        ],
+        "interpolated": true,
+        "coast_frame": 1,
+        "track_id": 4,
+        "retro_parabolic_refined": true,
+        "trail_pixel": [
+          756.04,
+          265.52
+        ]
+      },
       "bounce": null
     },
     {
@@ -148411,7 +148543,35 @@
           ]
         }
       ],
-      "ball": null,
+      "ball": {
+        "frame_idx": 288,
+        "timestamp_s": 9.6,
+        "pixel": [
+          750.38,
+          262.81
+        ],
+        "box": [
+          744.0,
+          258.3,
+          756.0,
+          270.3
+        ],
+        "conf": 0.123,
+        "speed_mph": 1.7,
+        "speed_px_per_frame": 0.2,
+        "court_ft": [
+          14.24,
+          26.83
+        ],
+        "interpolated": true,
+        "coast_frame": 2,
+        "track_id": 4,
+        "retro_parabolic_refined": true,
+        "trail_pixel": [
+          750.38,
+          262.81
+        ]
+      },
       "bounce": null
     },
     {
@@ -148926,17 +149086,17 @@
           264.4
         ],
         "conf": 0.719,
-        "speed_mph": 0.0,
-        "speed_px_per_frame": 0.0,
+        "speed_mph": 21.0,
+        "speed_px_per_frame": 18.0,
         "court_ft": [
           14.08,
           26.32
         ],
         "interpolated": false,
-        "track_id": 5,
+        "track_id": 4,
         "trail_pixel": [
-          744.5,
-          259.5
+          744.21,
+          259.51
         ]
       },
       "bounce": null
@@ -149460,10 +149620,10 @@
           25.9
         ],
         "interpolated": false,
-        "track_id": 5,
+        "track_id": 4,
         "trail_pixel": [
-          736.8,
-          255.6
+          737.18,
+          255.53
         ]
       },
       "bounce": null
@@ -149987,7 +150147,7 @@
           25.37
         ],
         "interpolated": false,
-        "track_id": 5,
+        "track_id": 4,
         "trail_pixel": [
           729.5,
           250.9
@@ -153634,7 +153794,7 @@
           "id": 2,
           "slot": "P2",
           "box": [
-            599.91,
+            599.92,
             152.79,
             699.59,
             317.65

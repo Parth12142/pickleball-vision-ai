@@ -1,7 +1,7 @@
 # 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
-> **Last Updated**: `2026-11-18 15:13:04`  
-> **Total Pipeline Runs Recorded**: `48`  
+> **Last Updated**: `2026-11-29 14:29:07`  
+> **Total Pipeline Runs Recorded**: `58`  
 > **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
 
 ---
@@ -13,14 +13,14 @@
 | **Clip Name** | `match_mlp.mp4` | — | — |
 | **Resolution & Video FPS** | `1280x720` @ `30.0 FPS` | — | — |
 | **Frames Processed** | `300` frames | Full Rally | ✅ Analyzed |
-| **Inference Throughput** | **`5.82 FPS`** | > 30 FPS (Real-Time) | ⚡ Real-Time |
-| **Ball Detection Rate** | **`82.0%`** (246 frames) | > 85% Sustained | ✅ Target Met |
+| **Inference Throughput** | **`6.86 FPS`** | > 30 FPS (Real-Time) | ⚡ Real-Time |
+| **Ball Detection Rate** | **`84.0%`** (252 frames) | > 85% Sustained | ✅ Target Met |
 | **Active Players Tracked** | **`4.0 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
 | **Court Calibration (RMSE)** | **`0.0000 ft`** | < 0.05 ft Error | ✅ Sub-Millimeter |
 
 ### Generated Outputs for Latest Run:
-- 📊 **Structured JSON Telemetry**: [`/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_mlp_base_telemetry.json`](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_mlp_base_telemetry.json)
-- 🎥 **Visual Overlay MP4**: [`/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_mlp_base_preview.mp4`](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_mlp_base_preview.mp4)
+- 📊 **Structured JSON Telemetry**: [`C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json`](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json)
+- 🎥 **Visual Overlay MP4**: [`C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4`](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4)
 
 ---
 
@@ -28,6 +28,16 @@
 
 | Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | Court RMSE (ft) | FPS | Outputs |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| #58 | `2026-11-29 14:29:07` | **match_mlp.mp4** | 1280x720 | 300 | **84.0%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 6.9 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4) |
+| #57 | `2026-11-29 14:28:19` | **match2.mp4** | 1296x738 | 280 | **90.7%** (254f) | 4.0 / 4.0 | ✅ 0.0000 | 7.2 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_preview.mp4) |
+| #56 | `2026-11-29 14:27:36` | **match1.mp4** | 1302x740 | 289 | **87.2%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 6.7 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_preview.mp4) |
+| #55 | `2026-11-29 14:21:19` | **match_mlp.mp4** | 1280x720 | 300 | **84.0%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 7.4 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4) |
+| #54 | `2026-11-29 14:20:06` | **match2.mp4** | 1296x738 | 280 | **90.7%** (254f) | 4.0 / 4.0 | ✅ 0.0000 | 7.2 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_preview.mp4) |
+| #53 | `2026-11-29 14:17:09` | **match1.mp4** | 1302x740 | 289 | **87.2%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 6.5 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_preview.mp4) |
+| #52 | `2026-11-29 13:20:49` | **match_mlp.mp4** | 1280x720 | 300 | **84.0%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 6.5 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4) |
+| #51 | `2026-11-29 13:19:10` | **match2.mp4** | 1296x738 | 280 | **90.7%** (254f) | 4.0 / 4.0 | ✅ 0.0000 | 6.7 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_preview.mp4) |
+| #50 | `2026-11-29 13:17:55` | **match1.mp4** | 1302x740 | 289 | **87.2%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 6.9 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_preview.mp4) |
+| #49 | `2026-11-29 13:16:28` | **match1.mp4** | 1302x740 | 10 | **100.0%** (10f) | 4.0 / 4.0 | ✅ 0.0000 | 2.4 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_preview.mp4) |
 | #48 | `2026-11-18 15:13:04` | **match_mlp.mp4** | 1280x720 | 300 | **82.0%** (246f) | 4.0 / 4.0 | ✅ 0.0000 | 5.8 | [JSON](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_mlp_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_mlp_base_preview.mp4) |
 | #47 | `2026-11-18 14:51:30` | **match_hd_1min.mp4** | 1280x720 | 1800 | **60.2%** (1084f) | 3.76 / 4.0 | ✅ 0.0000 | 4.5 | [JSON](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_hd_1min_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_hd_1min_base_preview.mp4) |
 | #46 | `2026-11-18 14:33:57` | **match_hd_1min.mp4** | 1280x720 | 1800 | **73.7%** (1327f) | 3.76 / 4.0 | ✅ 0.0000 | 5.7 | [JSON](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_hd_1min_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai-main/outputs/match_hd_1min_base_preview.mp4) |

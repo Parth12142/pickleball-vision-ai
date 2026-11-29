@@ -390,6 +390,85 @@ class TestWeek3MinimapAndBounce(unittest.TestCase):
         )
         self.assertEqual(canvas.shape, (minimap.canvas_h, minimap.canvas_w, 3))
 
+    def test_minimap_preserves_apron_positions_without_pinning_offscreen_markers(self):
+        minimap = CourtMinimap()
+        minimap.configure_for_frame(1280, 720)
+        empty = minimap.render()
+        offscreen = minimap.render(
+            players=[{"id": 3, "court_ft": (10.0, -20.0)}],
+            ball={"court_ft": (16.84, -64.29)},
+        )
+        np.testing.assert_array_equal(empty, offscreen)
+        self.assertFalse(minimap.ball_trail)
+
+        apron_ball = (0.0, 47.0)
+        apron_player = (13.43, -6.9)
+        canvas = minimap.render(
+            players=[{"id": 3, "court_ft": apron_player}],
+            ball={"minimap_court_ft": apron_ball, "height_ft": 5.0},
+        )
+        bx, by = minimap.court_to_canvas(*apron_ball)
+        px, py = minimap.court_to_canvas(*apron_player)
+        np.testing.assert_array_equal(canvas[by, bx], (255, 255, 255))
+        self.assertFalse(np.array_equal(canvas[py, px], empty[py, px]))
+
+
+    def test_minimap_holds_invalid_and_unobserved_ball_until_timeout(self):
+        minimap = CourtMinimap(freeze_hold_frames=5)
+        minimap.render(ball={"minimap_court_ft": (9.0, 10.0)})
+        minimap.render(ball={"minimap_court_ft": (10.0, 10.0)})
+        trail = minimap.ball_trail.copy()
+        invalid_samples = [
+            {"minimap_court_ft": (10.0, 40.0)},
+            {"interpolated": True},
+            {"minimap_court_ft": (1e308, 10.0)},
+            {"minimap_court_ft": (float("nan"), 10.0)},
+            None,
+        ]
+        x, y = minimap.court_to_canvas(*trail[-1])
+        for sample in invalid_samples:
+            held = minimap.render(ball=sample)
+            self.assertEqual(minimap.ball_trail, trail)
+            np.testing.assert_array_equal(held[y, x], (15, 20, 25))
+
+        np.testing.assert_array_equal(minimap.render(), minimap._static_base)
+        self.assertFalse(minimap.ball_trail)
+
+    def test_minimap_advances_on_interpolated_ball_and_preserves_trail_across_short_gap(self):
+        minimap = CourtMinimap()
+        minimap.render(ball={"minimap_court_ft": (5.0, 10.0)})
+        minimap.render(ball={"minimap_court_ft": (7.0, 10.0), "interpolated": True})
+        np.testing.assert_allclose(minimap.ball_trail, [(5.0, 10.0), (6.6, 10.0)])
+
+        minimap.render()
+        canvas = minimap.render(ball={
+            "minimap_court_ft": (float("nan"), 10.0),
+            "ground_shadow_ft": (9.6, 10.0),
+            "interpolated": True,
+        })
+        np.testing.assert_allclose(minimap.ball_trail, [(5.0, 10.0), (6.6, 10.0), (9.0, 10.0)])
+        x, y = minimap.court_to_canvas(9.0, 10.0)
+        np.testing.assert_array_equal(canvas[y, x], (255, 255, 255))
+
+    def test_minimap_reacquires_smoothly_and_starts_a_new_trail(self):
+        minimap = CourtMinimap()
+        minimap.render(ball={"minimap_court_ft": (5.0, 10.0)})
+        for _ in range(5):
+            minimap.render()
+        self.assertEqual(minimap.ball_trail, [(5.0, 10.0)])
+        minimap.render()
+        self.assertFalse(minimap.ball_trail)
+        target = {"minimap_court_ft": np.array([11.0, 10.0])}
+        for x in (7.0, 9.0, 11.0):
+            canvas = minimap.render(ball=target)
+            self.assertEqual(minimap.ball_trail[-1], (x, 10.0))
+            px, py = minimap.court_to_canvas(x, 10.0)
+            np.testing.assert_array_equal(canvas[py, px], (255, 255, 255))
+
+        self.assertEqual(minimap.ball_trail, [(7.0, 10.0), (9.0, 10.0), (11.0, 10.0)])
+        minimap.reset()
+        np.testing.assert_array_equal(minimap.render(), minimap._static_base)
+
 
 if __name__ == "__main__":
     unittest.main()
