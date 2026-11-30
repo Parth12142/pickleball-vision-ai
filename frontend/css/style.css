@@ -3491,3 +3491,31 @@ body,
 body.theater-active {
   overflow-x: hidden;
 }
+
+/* Telemetry coach */
+.coach-page { max-width: 920px; padding-top: 70px; padding-bottom: 90px; }
+.coach-page h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); line-height: 1.05; max-width: 760px; margin: 12px 0 20px; }
+.coach-page > p { max-width: 720px; line-height: 1.6; }
+.coach-eyebrow { font-weight: 800; letter-spacing: .14em; font-size: .75rem; }
+.coach-form, .coach-results { margin: 28px 0; padding: 26px; border: 1px solid #a9b6a6; border-radius: 18px; background: #f5f9ed; color: #17271c; }
+.coach-form { display: flex; flex-wrap: wrap; align-items: end; gap: 18px; }
+.coach-form label { display: grid; gap: 8px; font-weight: 700; }
+.coach-form input, .coach-form select { max-width: 100%; padding: 10px; border: 1px solid #a9b6a6; border-radius: 8px; background: white; color: #17271c; }
+.coach-form button { border: 0; border-radius: 8px; padding: 13px 20px; background: #183d2d; color: white; font-weight: 700; cursor: pointer; }
+.coach-metrics { display: flex; flex-wrap: wrap; gap: 28px; margin: 25px 0; }
+.coach-metrics div { display: grid; gap: 4px; }
+.coach-metrics strong { font-size: 2.2rem; }
+.coach-results h2 { font-size: 1.1rem; margin-top: 24px; }
+.coach-results p, .coach-note { line-height: 1.6; }
+.coach-note { font-size: .9rem; opacity: .8; }
+#coach-status { color: #b33a30; }
+.coach-live { margin: 28px 0 45px; padding: 26px; border: 1px solid #a9b6a6; border-radius: 18px; background: #f5f9ed; color: #17271c; }
+.coach-live p { line-height: 1.6; }
+.coach-controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.coach-controls button, .coach-video-label { padding: 11px 15px; border: 0; border-radius: 8px; background: #183d2d; color: white; font-weight: 700; cursor: pointer; }
+.coach-video-label input { display: block; margin-top: 8px; max-width: 230px; }
+#coach-video { width: 100%; max-height: 180px; }
+#coach-pose-canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: #15231a; }
+.coach-measurements { display: grid; gap: 8px; }
+.coach-measurements > div { padding: 12px 14px; border-radius: 8px; background: #e5eddf; }
+.coach-measurements p { margin: 5px 0 0; font-size: .9rem; }

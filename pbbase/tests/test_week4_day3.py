@@ -163,7 +163,7 @@ class TestWeek4Day3TwoBounceAndNVZ(unittest.TestCase):
     def test_06_nvz_direct_volley_foot_fault_triggers_side_out(self):
         # After 2 bounces (f.15, f.30), Team A P2 steps onto Kitchen (Y=27.8) and volleys at f.45!
         pls_by_f = {fi: _make_players(p2=(5.0, 27.8)) for fi in range(40, 55)}
-        b_map_y = {0: 42.0, 10: 18.0, 15: 8.0, 25: 25.0, 30: 33.0, 45: 27.0}
+        b_map_y = {0: 42.0, 10: 18.0, 15: 8.0, 25: 25.0, 30: 33.0, 35: 18.0, 40: 25.0, 45: 27.0}
         b_h = {15: 0.1, 30: 0.1, 45: 3.1}
         bounces = [
             {"frame_idx": 15, "court_ft": [4.0, 8.0], "is_ground_bounce": True},
@@ -186,7 +186,7 @@ class TestWeek4Day3TwoBounceAndNVZ(unittest.TestCase):
         pls_by_f = {}
         for fi in range(50, 62):
             pls_by_f[fi] = _make_players(p2=(5.0, 28.2))
-        b_map_y = {0: 42.0, 10: 18.0, 15: 8.0, 25: 25.0, 30: 33.0, 45: 30.2}
+        b_map_y = {0: 42.0, 10: 18.0, 15: 8.0, 25: 25.0, 30: 33.0, 35: 18.0, 40: 25.0, 45: 30.2}
         b_h = {15: 0.1, 30: 0.1, 45: 3.4}
         bounces = [
             {"frame_idx": 15, "court_ft": [4.0, 8.0], "is_ground_bounce": True},

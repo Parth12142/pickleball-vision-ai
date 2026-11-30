@@ -300,5 +300,32 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "clip4.mp4": {
+    "resolution": [
+      1280,
+      720
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        495.5,
+        152.5
+      ],
+      [
+        785.5,
+        151.0
+      ],
+      [
+        1144.5,
+        505.5
+      ],
+      [
+        122.5,
+        505.5
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }

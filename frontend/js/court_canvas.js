@@ -333,27 +333,7 @@ export class WorkbenchCourtRenderer {
       ctx.fill();
     });
 
-    // 5. Live Ball Velocity Pill
-    if (ball.speedMph) {
-      ctx.save();
-      ctx.font = "bold 9px 'JetBrains Mono', monospace";
-      const spdText = `${ball.speedMph} MPH`;
-      const tw = ctx.measureText(spdText).width;
-      const tagX = bx + 10;
-      const tagY = by - 8;
 
-      ctx.fillStyle = isDark ? "rgba(10, 17, 26, 0.9)" : "rgba(255, 255, 255, 0.95)";
-      ctx.beginPath();
-      ctx.roundRect(tagX, tagY - 9, tw + 8, 14, 4);
-      ctx.fill();
-      ctx.strokeStyle = isDark ? "#52C4A0" : "#0F4C81";
-      ctx.lineWidth = 1.0;
-      ctx.stroke();
-
-      ctx.fillStyle = isDark ? "#8DE0C4" : "#0B2545";
-      ctx.fillText(spdText, tagX + 4, tagY + 1.5);
-      ctx.restore();
-    }
   }
 
   drawHUD(ctx, telemetry, isDark = true) {
@@ -373,7 +353,7 @@ export class WorkbenchCourtRenderer {
     ctx.font = "700 10px 'JetBrains Mono', monospace";
     ctx.textAlign = "left";
     ctx.fillText(
-      `${telemetry.ball.shotType} • ${telemetry.ball.speedMph} MPH`,
+      `${telemetry.ball.shotType}`,
       20,
       27
     );

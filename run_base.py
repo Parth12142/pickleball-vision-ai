@@ -9,9 +9,12 @@ import argparse
 import csv
 import datetime
 import json
+import math
 import os
 import sys
-from typing import Optional
+import time
+from typing import Optional, Tuple
+import cv2
 import yaml
 
 # Ensure project root is in sys.path and define anchor directories
@@ -19,7 +22,13 @@ PROJECT_ROOT = os.path.abspath(os.path.dirname(__file__))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from pbbase.pipeline import BasePerceptionPipeline
+from pbbase.court.broadcast_fx import BroadcastAnimator
+from pbbase.court.homography import CourtCalibrator
+from pbbase.pipeline import BasePerceptionPipeline, encode_h264
+from pbbase.rules import MatchScoreTracker
+from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
+from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
+from scripts.render_broadcast_animation import apply_confirmed_score
 
 DEFAULT_CONFIG_PATH = os.path.join(PROJECT_ROOT, "config.yaml")
 DEFAULT_CLIP = os.path.join(PROJECT_ROOT, "clips/match1.mp4")
@@ -81,7 +90,13 @@ def update_timing_log_csv(summary: dict, csv_path: str = DEFAULT_TIMING_CSV):
         writer.writerow(row)
 
 
-def update_run_accuracy_report(summary: dict, report_path: str = DEFAULT_REPORT_PATH, history_path: str = DEFAULT_HISTORY_PATH):
+def update_run_accuracy_report(
+    summary: dict,
+    report_path: str = DEFAULT_REPORT_PATH,
+    history_path: str = DEFAULT_HISTORY_PATH,
+    out_json: Optional[str] = None,
+    out_video: Optional[str] = None,
+):
     """
     Appends the latest execution metrics to reports/run_history.json and
     regenerates RUN_ACCURACY_REPORT.md with a cumulative historical ledger.
@@ -101,8 +116,10 @@ def update_run_accuracy_report(summary: dict, report_path: str = DEFAULT_REPORT_
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     stem = os.path.splitext(clip_basename)[0]
-    json_path = os.path.join(DEFAULT_OUT_DIR, f"{stem}_base_telemetry.json")
-    mp4_path = os.path.join(DEFAULT_OUT_DIR, f"{stem}_base_preview.mp4")
+    raw_json_path = out_json or os.path.join(PROJECT_ROOT, "output-JSON", f"{stem}_base_telemetry.json")
+    raw_mp4_path = out_video or os.path.join(DEFAULT_OUT_DIR, f"{stem}.mp4")
+    json_path = os.path.relpath(raw_json_path, PROJECT_ROOT)
+    mp4_path = os.path.relpath(raw_mp4_path, PROJECT_ROOT)
 
     entry = {
         "run_id": len(history) + 1,
@@ -144,6 +161,13 @@ def update_run_accuracy_report(summary: dict, report_path: str = DEFAULT_REPORT_
 
     table_body = "\n".join(rows)
 
+    proc_fps = float(summary["processing_fps"])
+    fps_status = "🚀 Ultra-Fast" if proc_fps >= 45.0 else ("⚡ Real-Time" if proc_fps >= 30.0 else "⚠️ Offline (< 30 FPS)")
+    ball_rate = float(summary["ball_detection_rate_pct"])
+    ball_status = "✅ Target Met" if ball_rate >= 85.0 else "⚠️ Tuning Required"
+    rmse_val = float(summary["court_reprojection_rmse_ft"])
+    calib_status = "✅ 4-Corner Fit Converged" if (summary["court_calibrated"] and rmse_val < 0.05) else "⚠️ Check Calibration"
+
     md_content = f"""# 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
 > **Last Updated**: `{now_str}`  
@@ -159,10 +183,10 @@ def update_run_accuracy_report(summary: dict, report_path: str = DEFAULT_REPORT_
 | **Clip Name** | `{clip_basename}` | — | — |
 | **Resolution & Video FPS** | `{summary['resolution']}` @ `{summary['fps']} FPS` | — | — |
 | **Frames Processed** | `{summary['total_frames_processed']}` frames | Full Rally | ✅ Analyzed |
-| **Inference Throughput** | **`{summary['processing_fps']} FPS`** | > 30 FPS (Real-Time) | {'🚀 Ultra-Fast' if summary['processing_fps'] > 30 else '⚡ Real-Time'} |
-| **Ball Detection Rate** | **`{summary['ball_detection_rate_pct']}%`** ({summary['frames_with_ball']} frames) | > 85% Sustained | {'✅ Target Met' if summary['ball_detection_rate_pct'] >= 80 else '⚠️ Tuning Required'} |
+| **Inference Throughput** | **`{summary['processing_fps']} FPS`** | >= 30 FPS (Real-Time) | {fps_status} |
+| **Ball Detection Rate** | **`{summary['ball_detection_rate_pct']}%`** ({summary['frames_with_ball']} frames) | >= 85% Sustained | {ball_status} |
 | **Active Players Tracked** | **`{summary['mean_players_per_frame']} / 4.0`** | 4.0 Players (Doubles) | {'✅ Locked (4/4)' if summary['mean_players_per_frame'] >= 3.8 else '⚠️ Tracking Gap'} |
-| **Court Calibration (RMSE)** | **`{summary['court_reprojection_rmse_ft']:.4f} ft`** | < 0.05 ft Error | {'✅ Sub-Millimeter' if summary['court_reprojection_rmse_ft'] < 0.01 else '✅ Validated'} |
+| **4-Corner Homography Fit Residual** | **`{summary['court_reprojection_rmse_ft']:.4f} ft`** | < 0.05 ft Corner Fit | {calib_status} |
 
 ### Generated Outputs for Latest Run:
 - 📊 **Structured JSON Telemetry**: [`{json_path}`]({json_path})
@@ -172,7 +196,7 @@ def update_run_accuracy_report(summary: dict, report_path: str = DEFAULT_REPORT_
 
 ## 📜 Historical Execution Ledger (All Runs)
 
-| Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | Court RMSE (ft) | FPS | Outputs |
+| Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | 4-Corner Fit Residual (ft) | FPS | Outputs |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 {table_body}
 
@@ -180,14 +204,182 @@ def update_run_accuracy_report(summary: dict, report_path: str = DEFAULT_REPORT_
 
 ## 💡 How to Read the Metrics
 
-1. **Ball Detection Rate (%)**: Percentage of video frames where the ball was localized and verified with velocity gating. Higher is better (Target: >85%).
+1. **Ball Detection Rate (%)**: Percentage of video frames where the ball was localized and verified with velocity gating. Higher is better (Target: >=85%).
 2. **Players / 4.0**: Mean active player count inside the court envelope. A score of 3.9 to 4.0 indicates zero lost player slots across the rally.
-3. **Court RMSE (ft)**: Root mean square error of homography reprojection from video pixels to court ground coordinates in feet. Under 0.05 ft guarantees precise line-call accuracy.
+3. **4-Corner Homography Fit Residual (ft)**: Reprojection residual of the 4-point planar homography fit (0 DOF -> ~0.0000 ft when corners converge). Independent line-call accuracy requires held-out interior court line landmarks.
 4. **Auto-Update**: This document is automatically refreshed on every video execution by `run_base.py`.
 """
 
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(md_content)
+
+
+def verify_and_refine_telemetry(
+    telem: dict,
+    rule_res: dict,
+) -> Tuple[dict, dict, dict]:
+    """
+    Pass 2 self-check & refinement:
+      1. Court calibration alignment & athletic-apron bounds check.
+      2. Ball track continuity (remove isolated 1-frame jump glitches).
+      3. Bounce vs. paddle disambiguation (demote mid-air paddle-reach false positives).
+      4. Scoreboard & rally-outcome consistency (re-run MatchScoreTracker if refined).
+    Returns `(refined_telem, refined_rule_res, check_report)`.
+    """
+    stream = telem.get("telemetry_stream", [])
+    n = len(stream)
+    court_info = telem.get("court", {})
+    corners_px = [tuple(pt) for pt in court_info.get("corners_px", [])]
+    calibrator = CourtCalibrator(corners_px=corners_px if len(corners_px) == 4 else None)
+    fps = float(telem.get("fps") or 30.0)
+    scale_px = calibrator.get_court_pixel_scale() if calibrator.result.calibrated else 1.0
+    norm_s = max(0.42, scale_px)
+
+    # 1. Court calibration alignment
+    court_ok = bool(court_info.get("calibrated", False))
+    rmse_ft = float(court_info.get("reprojection_rmse_ft", 99.0))
+    if rmse_ft > 0.5:
+        court_ok = False
+
+    # 2. Ball track continuity: detect isolated single-frame jump outliers
+    outliers_removed = 0
+    for idx in range(1, n - 1):
+        b_prev = stream[idx - 1].get("ball")
+        b_cur = stream[idx].get("ball")
+        b_next = stream[idx + 1].get("ball")
+        if not (b_prev and b_cur and b_next):
+            continue
+        c0, c1, c2 = b_prev.get("court_ft"), b_cur.get("court_ft"), b_next.get("court_ft")
+        if not (c0 and c1 and c2):
+            continue
+        d_prev = math.hypot(float(c1[0]) - float(c0[0]), float(c1[1]) - float(c0[1]))
+        d_next = math.hypot(float(c2[0]) - float(c1[0]), float(c2[1]) - float(c1[1]))
+        d_span = math.hypot(float(c2[0]) - float(c0[0]), float(c2[1]) - float(c0[1]))
+        if d_prev > 12.0 and d_next > 12.0 and d_span < 8.0:
+            stream[idx]["ball"] = None
+            stream[idx]["bounce"] = None
+            outliers_removed += 1
+
+    refined = outliers_removed > 0
+    if outliers_removed > 0 and calibrator.result.calibrated:
+        sg_res = SavitzkyGolayBounceAnalyzer().analyze_stream(stream, calibrator, fps=fps)
+        telem["telemetry_stream"] = sg_res["smoothed_stream"]
+        telem["bounces"] = sg_res["bounces"]
+        stream = telem["telemetry_stream"]
+
+    # 3. Bounce vs. paddle disambiguation & apron bounds check
+    kept_bounces = []
+    demoted_bounces = 0
+    for b in telem.get("bounces", []):
+        if not b.get("is_ground_bounce", True):
+            kept_bounces.append(b)
+            continue
+        fi = int(b["frame_idx"])
+        cft = b.get("court_ft")
+        px = b.get("pixel")
+        if not cft or not (-6.0 <= float(cft[0]) <= 26.0 and -8.0 <= float(cft[1]) <= 52.0):
+            demoted_bounces += 1
+            if 0 <= fi < len(stream):
+                stream[fi]["bounce"] = None
+            refined = True
+            continue
+
+        in_paddle_zone = False
+        if px and 0 <= fi < len(stream):
+            for player in stream[fi].get("players", []):
+                box = player.get("box")
+                if not box or len(box) < 4:
+                    continue
+                bx1, by1, bx2, by2 = box
+                bw = max(12.0 * norm_s, bx2 - bx1)
+                bh = max(20.0 * norm_s, by2 - by1)
+                reach = max(16.0 * norm_s, 0.35 * bw)
+                if (bx1 - reach) <= float(px[0]) <= (bx2 + reach) and by1 <= float(px[1]) <= (by2 - 0.20 * bh):
+                    in_paddle_zone = True
+                    break
+
+        clear_rebound = SavitzkyGolayBounceAnalyzer._clear_ground_rebound(stream, fi, norm_s)
+        if in_paddle_zone and not clear_rebound:
+            demoted_bounces += 1
+            if 0 <= fi < len(stream):
+                stream[fi]["bounce"] = None
+            refined = True
+        else:
+            kept_bounces.append(b)
+
+    if demoted_bounces > 0:
+        telem["bounces"] = kept_bounces
+        telem["total_bounces_detected"] = len(kept_bounces)
+
+    # 4. Scoreboard / rally-outcome consistency
+    if refined:
+        rule_res = MatchScoreTracker().analyze_clip_telemetry(telem, assume_serve_start=None)
+
+    frame_rules = rule_res.get("frame_rules", [])
+    rules_consistent = (len(frame_rules) == len(stream))
+    term_f = rule_res.get("terminal_event_frame")
+    if term_f is not None and 0 <= int(term_f) < len(frame_rules):
+        if frame_rules[int(term_f)].get("rally_state") not in (
+            "RALLY_ENDED_SIDE_OUT", "RALLY_ENDED_POINT", "RALLY_ENDED_SECOND_SERVER", "MATCH_OVER"
+        ):
+            rules_consistent = False
+
+    report = {
+        "court_ok": court_ok,
+        "court_rmse_ft": round(rmse_ft, 4),
+        "outliers_removed": outliers_removed,
+        "bounces_demoted": demoted_bounces,
+        "ground_bounces_final": len([b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]),
+        "rules_consistent": rules_consistent,
+        "refined": refined,
+    }
+    return telem, rule_res, report
+
+
+def apply_cli_score_overrides(
+    frame_rules: list,
+    rally_score: Optional[list] = None,
+    serving_team: Optional[str] = None,
+    winner: Optional[str] = None,
+    outcome_frame: Optional[int] = None,
+    server_number: int = 2,
+) -> None:
+    """Apply optional CLI score/outcome overrides using the broadcast_fx HUD contract."""
+    if not frame_rules:
+        return
+    if outcome_frame is not None and outcome_frame > int(frame_rules[-1]["frame_idx"]):
+        raise ValueError(f"--outcome-frame ({outcome_frame}) exceeds last telemetry frame ({frame_rules[-1]['frame_idx']}).")
+
+    eff_winner = winner
+    eff_outcome_frame = outcome_frame
+    if eff_winner is None:
+        for rule in frame_rules:
+            ev = rule.get("event_emitted")
+            if isinstance(ev, dict) and ev.get("rally_winner_team") in ("A", "B"):
+                eff_winner = ev["rally_winner_team"]
+                if eff_outcome_frame is None:
+                    eff_outcome_frame = int(rule["frame_idx"])
+                break
+
+    if rally_score is not None:
+        if len(rally_score) != 2 or min(rally_score) < 0:
+            raise ValueError("--rally-score requires two non-negative integers (e.g. --rally-score 0 0).")
+        scoring_mode = "side-out" if serving_team in ("A", "B") else "rally"
+        apply_confirmed_score(
+            frame_rules,
+            starting_score=list(rally_score),
+            scoring=scoring_mode,
+            winner=eff_winner,
+            outcome_frame=eff_outcome_frame,
+            serving_team=serving_team,
+            server_number=server_number if scoring_mode == "side-out" else None,
+        )
+    elif winner in ("A", "B"):
+        eff_frame = int(frame_rules[-1]["frame_idx"]) if outcome_frame is None else int(outcome_frame)
+        for rule in frame_rules:
+            if int(rule["frame_idx"]) >= eff_frame:
+                rule["rally_state"] = "RALLY_ENDED_POINT"
+                rule["rally_winner"] = winner
 
 
 def parse_args():
@@ -206,11 +398,46 @@ def parse_args():
     parser.add_argument("--out-dir", "--output", "-o", dest="out_dir", default=None, help="Output directory")
     parser.add_argument("--no-preview", action="store_true", help="Disable generating diagnostic preview video")
     parser.add_argument("--minimap", action="store_true", help="Overlay 2D minimap inside rendered preview video")
+    parser.add_argument("--rally-score", nargs=2, type=int, metavar=("A", "B"), default=None, help="Confirmed entering rally score (e.g. --rally-score 0 0) for mid-rally clips")
+    parser.add_argument("--serving-team", choices=("A", "B"), default=None, help="Serving team ('A' or 'B') when supplying --rally-score")
+    parser.add_argument("--server-number", type=int, choices=(1, 2), default=None, help="Starting doubles server number")
+    parser.add_argument("--score-format", choices=("doubles", "singles", "rally"), default="doubles", help="Scoring format: doubles side-out, singles side-out, or rally scoring")
+    parser.add_argument("--score-events", default=None, help="JSON array of reviewed rally results: frame_idx and winner_team (A, B, or null)")
+    parser.add_argument("--score-snapshots", default=None, help="JSON array of reviewed source score snapshots: frame_idx and score [A, B]")
+    parser.add_argument("--winner", choices=("A", "B"), default=None, help="Confirmed rally winner ('A' or 'B')")
+    parser.add_argument("--outcome-frame", type=int, default=None, help="Frame index at which --winner takes effect")
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+    if args.score_snapshots and (args.rally_score is not None or args.serving_team or args.server_number or args.winner or args.score_events):
+        raise SystemExit("--score-snapshots cannot be combined with starting state or rally events")
+    if args.rally_score is not None:
+        if min(args.rally_score) < 0 or args.serving_team is None:
+            raise SystemExit("--rally-score requires non-negative scores and --serving-team A or B")
+        if args.score_format == "doubles" and args.server_number is None:
+            raise SystemExit("Doubles scoring requires --server-number 1 or 2")
+    elif args.score_events or args.winner or args.serving_team or args.server_number:
+        raise SystemExit("Scoring options require --rally-score A B and --serving-team A or B")
+    if args.outcome_frame is not None and args.winner is None:
+        raise SystemExit("--outcome-frame requires --winner")
+    if args.score_events and args.winner:
+        raise SystemExit("Use either --score-events or --winner, not both")
+    score_events = None
+    if args.score_events:
+        with open(args.score_events, encoding="utf-8") as src:
+            score_events = json.load(src)
+        if not isinstance(score_events, list) or not all(isinstance(e, dict) for e in score_events):
+            raise SystemExit("--score-events must contain a JSON array of event objects")
+        score_events = [{**e, "source": "reviewed"} for e in score_events]
+
+    score_snapshots = None
+    if args.score_snapshots:
+        with open(args.score_snapshots, encoding="utf-8") as src:
+            score_snapshots = json.load(src)
+        if not isinstance(score_snapshots, list) or not all(isinstance(e, dict) for e in score_snapshots):
+            raise SystemExit("--score-snapshots must contain a JSON array of snapshot objects")
 
     # 1. Load config.yaml if available
     config_file = resolve_path(args.config, DEFAULT_CONFIG_PATH)
@@ -253,6 +480,23 @@ def main():
         print("  Please specify an existing video with --video or --clip (e.g. --video clips/match1.mp4).")
         sys.exit(1)
 
+    if score_events is not None or score_snapshots is not None:
+        probe = cv2.VideoCapture(clip_path)
+        total = int(probe.get(cv2.CAP_PROP_FRAME_COUNT))
+        probe.release()
+        if args.max_frames is not None:
+            total = min(total, args.max_frames) if total > 0 else args.max_frames
+        if total > 0:
+            try:
+                sample = [{"frame_idx": 0}, {"frame_idx": total - 1}]
+                if score_snapshots is not None:
+                    apply_observed_score_timeline(sample, score_snapshots)
+                else:
+                    apply_score_timeline(sample, args.rally_score, args.serving_team, args.server_number,
+                                         args.score_format, score_events)
+            except ValueError as exc:
+                raise SystemExit(f"Invalid --score-events: {exc}") from exc
+
     if not player_weights or not os.path.exists(player_weights):
         fallback_player = os.path.join(PROJECT_ROOT, "weights/yolo26n.pt")
         if os.path.exists(fallback_player):
@@ -277,7 +521,7 @@ def main():
 
     stem = os.path.splitext(os.path.basename(clip_path))[0]
     out_json = os.path.join(json_dir, f"{stem}_base_telemetry.json")
-    out_preview = None if args.no_preview else os.path.join(out_dir, f"{stem}_base_preview.mp4")
+    out_video = None if args.no_preview else os.path.join(out_dir, f"{stem}.mp4")
 
     custom_corners = None
     if args.corners:
@@ -296,8 +540,11 @@ def main():
         except Exception as e:
             print(f"[Warning] Failed to parse --corners: {e}")
 
+    t_total_start = time.time()
+    ts_start = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
     print("=" * 80)
-    print(" 🏓 PICKLEBALL BASE VISION MODEL — RUNNER (ZERO RULES)")
+    print(f" 🏓 PICKLEBALL VISION AI — UNIFIED RUNNER (Start: {ts_start})")
     print("=" * 80)
     print(f"  • Input Video        : {clip_path}")
     print(f"  • Player Weights     : {player_weights}")
@@ -305,10 +552,14 @@ def main():
     print(f"  • Multi-Scale Mode   : {'Enabled (Adaptive Far-Court ROI Zoom)' if multiscale else 'Disabled (Single Full-Frame Pass)'}")
     print(f"  • Occlusion Coasting : {ball_max_coast} frames ballistic interpolation")
     print(f"  • Output Telemetry   : {out_json}")
-    print(f"  • Output Video       : {out_preview or 'Disabled'}")
+    print(f"  • Output Video       : {out_video or 'Disabled'} (Scoreboard + Minimap + Bounce FX)")
     print(f"  • Timing Log (CSV)   : {timing_csv}")
     print("=" * 80)
 
+    # Stage 1: Model & Pipeline Initialization
+    t_s1 = time.time()
+    ts_s1 = datetime.datetime.now().strftime("%H:%M:%S")
+    print(f"[{ts_s1}] Stage 1/4: Initializing models & pipeline...")
     render_minimap = args.minimap or bool(cfg_render.get("minimap", False))
     pipeline = BasePerceptionPipeline(
         player_weights=player_weights,
@@ -318,33 +569,185 @@ def main():
         ball_max_coast=ball_max_coast,
         render_minimap=render_minimap,
     )
+    dt_s1 = time.time() - t_s1
 
+    # Stage 2: Pass 1 - Perception (Court, Players, Ball, Savitzky-Golay Bounce & 3D)
+    t_s2 = time.time()
+    ts_s2 = datetime.datetime.now().strftime("%H:%M:%S")
+    print(f"[{ts_s2}] Stage 2/4: Pass 1 — Running perception pass (court, players, ball, bounces)...")
     summary = pipeline.process_video(
         video_path=clip_path,
         max_frames=args.max_frames,
         out_json=out_json,
-        out_preview=out_preview,
+        out_preview=None,  # Single unified output rendered in Stage 4 with Scoreboard
         court_corners=custom_corners,
     )
+    dt_s2 = time.time() - t_s2
+
+    # Stage 3: Pass 1 Rules + Pass 2 Self-Check Verification & Refinement
+    t_s3 = time.time()
+    ts_s3 = datetime.datetime.now().strftime("%H:%M:%S")
+    print(f"[{ts_s3}] Stage 3/4: Pass 1 Rules + Pass 2 Self-Check Verification & Refinement...")
+    with open(out_json, "r", encoding="utf-8") as f:
+        telem = json.load(f)
+    rule_res = MatchScoreTracker().analyze_clip_telemetry(telem, assume_serve_start=None)
+    telem, rule_res, verify_report = verify_and_refine_telemetry(telem, rule_res)
+    if verify_report["refined"]:
+        with open(out_json, "w", encoding="utf-8") as f:
+            json.dump(telem, f, indent=2)
+    # Re-evaluate with the supplied serving side after refinement. In a general
+    # clip the serve itself may be missing, so do not infer a service fault from
+    # an assumed formation when the initial state is supplied.
+    if args.rally_score is not None:
+        rule_res = MatchScoreTracker().analyze_clip_telemetry(
+            telem, assume_serve_start=False, initial_serving_team=args.serving_team)
+    frame_rules = rule_res["frame_rules"]
+    for rule in frame_rules:
+        rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
+    audit = []
+    if score_snapshots is not None:
+        audit = apply_observed_score_timeline(frame_rules, score_snapshots)
+    elif args.rally_score is not None:
+        if score_events is not None:
+            events = score_events
+        elif args.winner:
+            events = [{"frame_idx": args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"]),
+                       "winner_team": args.winner, "source": "reviewed"}]
+        elif rule_res.get("suggested_outcome"):
+            suggestion = rule_res["suggested_outcome"]
+            events = [{"frame_idx": suggestion["frame_idx"], "winner_team": suggestion["winner_team"],
+                       "source": "inferred", "reason": suggestion["reason"]}]
+        else:
+            events = []
+        audit = apply_score_timeline(frame_rules, args.rally_score, args.serving_team,
+                                     args.server_number, args.score_format, events,
+                                     highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))))
+    else:
+        # Visible serve formation does not establish an actual starting score.
+        for rule in frame_rules:
+            rule["score_unverified"] = True
+    score_report_path = os.path.join(os.path.dirname(out_json), f"{stem}_score_review.json")
+    with open(score_report_path, "w", encoding="utf-8") as dst:
+        json.dump({"video_path": clip_path, "score_format": args.score_format,
+                   "starting_score": args.rally_score, "starting_serving_team": args.serving_team,
+                   "starting_server_number": args.server_number, "events": audit,
+                   "score_source": "reviewed_broadcast" if score_snapshots is not None else "rally_events",
+                   "suggested_outcome": rule_res.get("suggested_outcome"),
+                   "limitations": "At most one outcome is inferred automatically; additional rallies require reviewed events."}, dst, indent=2)
+    dt_s3 = time.time() - t_s3
+
+    # Stage 4: Single Unified Broadcast Video Render (Scoreboard + Minimap + Bounce FX)
+    dt_s4 = 0.0
+    if out_video:
+        t_s4 = time.time()
+        ts_s4 = datetime.datetime.now().strftime("%H:%M:%S")
+        print(f"[{ts_s4}] Stage 4/4: Rendering single unified video with Scoreboard -> {out_video}...")
+        os.makedirs(os.path.dirname(os.path.abspath(out_video)), exist_ok=True)
+        raw_tmp = out_video + ".tmp.mp4"
+
+        cap = cv2.VideoCapture(clip_path)
+        fps_v = cap.get(cv2.CAP_PROP_FPS) or summary["fps"]
+        vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        writer = cv2.VideoWriter(raw_tmp, cv2.VideoWriter_fourcc(*"mp4v"), fps_v, (vw, vh))
+
+        court_corners_px = [tuple(pt) for pt in telem.get("court", {}).get("corners_px", [])]
+        calibrator = CourtCalibrator(corners_px=court_corners_px if len(court_corners_px) == 4 else None)
+        if not calibrator.result.calibrated and len(court_corners_px) == 4:
+            calibrator.calibrate(court_corners_px, image_size=(vw, vh))
+
+        stream = telem.get("telemetry_stream", [])
+        bounces_by_f = {
+            int(b["frame_idx"]): b
+            for b in telem.get("bounces", [])
+            if b.get("is_ground_bounce", True)
+        }
+        animator = BroadcastAnimator(
+            calibrator=calibrator,
+            trail_len=20,
+            total_frames=len(stream),
+            fps=fps_v,
+            clip_name=stem,
+        )
+
+        for idx, rec in enumerate(stream):
+            ret, frame = cap.read()
+            if not ret:
+                break
+            fi = int(rec["frame_idx"])
+            vis = animator.render_frame(
+                frame=frame,
+                frame_idx=fi,
+                players=rec.get("players", []),
+                ball=rec.get("ball"),
+                bounce_event=bounces_by_f.get(fi),
+                rule_frame=frame_rules[idx] if idx < len(frame_rules) else None,
+            )
+            writer.write(vis)
+
+        cap.release()
+        writer.release()
+        encode_h264(raw_tmp, out_video)
+        dt_s4 = time.time() - t_s4
+        summary["render_ms"] = round((dt_s4 / max(1, len(stream))) * 1000.0, 2)
+
+    dt_total = time.time() - t_total_start
+    ts_end = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    n_frames = summary["total_frames_processed"]
+    overall_fps = round(n_frames / max(0.001, dt_total), 2)
+
+    ground_bounces = [b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]
+    tb_sum = rule_res["two_bounce_summary"]
+    nvz_sum = rule_res["nvz_summary"]
+    score_call = (frame_rules[-1]["score_call"] if args.rally_score is not None and not frame_rules[-1].get("score_unverified") else "SCORE REVIEW")
 
     print("\n" + "=" * 80)
-    print(" ✅ EXECUTION COMPLETED SUCCESSFULLY:")
+    print(f" ✅ EXECUTION COMPLETED SUCCESSFULLY (End: {ts_end})")
     print("=" * 80)
-    print(f"  • Frames Processed   : {summary['total_frames_processed']} ({summary['resolution']} @ {summary['fps']} FPS)")
-    print(f"  • Processing Speed   : {summary['processing_fps']} FPS (Elapsed: {summary['elapsed_s']}s)")
-    print(f"  • Feature Latency    : Players: {summary.get('player_ms', 0):.1f}ms | Ball: {summary.get('ball_ms', 0):.1f}ms | Render: {summary.get('render_ms', 0):.1f}ms")
+    print(" ⏱️  STAGE TIMING BREAKDOWN:")
+    print(f"  • [{ts_s1}] Stage 1 (Model & Pipeline Init)      : {dt_s1:6.2f}s")
+    print(f"  • [{ts_s2}] Stage 2 (Perception + 3D + Bounces)  : {dt_s2:6.2f}s  "
+          f"(Players: {summary.get('player_ms', 0):.1f}ms | Ball: {summary.get('ball_ms', 0):.1f}ms | Bounce: {summary.get('bounce_ms', 0):.1f}ms | Court: {summary.get('court_ms', 0):.1f}ms)")
+    print(f"  • [{ts_s3}] Stage 3 (Rules + Pass-2 Self-Check)   : {dt_s3:6.2f}s  "
+          f"(Outliers: -{verify_report['outliers_removed']} | Demoted: -{verify_report['bounces_demoted']} | Consistent: {verify_report['rules_consistent']})")
+    if out_video:
+        print(f"  • [{ts_s4}] Stage 4 (Broadcast Render + H.264)   : {dt_s4:6.2f}s  ({summary.get('render_ms', 0):.1f}ms/frame)")
+    print(f"  • 🏁 TOTAL WALL TIME                           : {dt_total:6.2f}s  (Overall: {overall_fps} FPS for {n_frames} frames)")
+    print("-" * 80)
+    print(" 📊 PERCEPTION & RULES SUMMARY:")
+    print(f"  • Clip               : {os.path.basename(clip_path)} ({summary['resolution']} @ {summary['fps']} FPS)")
     print(f"  • Court Calibrated   : {summary['court_calibrated']} (Reprojection RMSE: {summary['court_reprojection_rmse_ft']} ft)")
-    print(f"  • Mean Players/Frame : {summary['mean_players_per_frame']} / 4.0")
-    print(f"  • Ball Detection Rate: {summary['ball_detection_rate_pct']}% ({summary['frames_with_ball']} frames tracked)")
-    print(f"  • Structured JSON    : {out_json}")
-    if out_preview:
-        print(f"  • Preview Video      : {out_preview}")
+    print(f"  • Players Tracked    : {summary['mean_players_per_frame']} / 4.0")
+    print(f"  • Ball Detection     : {summary['ball_detection_rate_pct']}% ({summary['frames_with_ball']} / {n_frames} frames)")
+    if score_snapshots is not None:
+        last_score = frame_rules[-1].get("rally_score")
+        serve_lbl = f"{last_score[0]}-{last_score[1]} (reviewed source scoreboard)" if last_score else "SCORE REVIEW"
+    elif args.rally_score is None or frame_rules[-1].get("score_unverified"):
+        serve_lbl = "SCORE REVIEW (starting score or rally outcome unknown)"
+    else:
+        c0, c1 = frame_rules[0]["score_call"], frame_rules[-1]["score_call"]
+        quality = "estimated from video" if frame_rules[-1].get("score_estimated") else "starting state / reviewed events"
+        serve_lbl = f"{c0} -> {c1} ({quality})" if c0 != c1 else f"{c1} ({quality})"
+    print(f"  • Scoreboard Call    : {serve_lbl}")
+    print(f"  • Score Review       : {score_report_path}")
+    print(f"  • Two-Bounce Rule    : {tb_sum['final_phase']} (Serve Bounce: f.{tb_sum['serve_bounce_frame']} | Return Bounce: f.{tb_sum['return_bounce_frame']})")
+    print(f"  • Kitchen (NVZ)      : {'FAULT @ f.' + str(nvz_sum['fault_event']['frame_idx']) if nvz_sum['fault_detected'] else 'OK (No Fault)'}")
+    print(f"  • Ground Bounces ({len(ground_bounces)}):")
+    for idx_b, b in enumerate(ground_bounces, 1):
+        cft = b.get("court_ft", [0.0, 0.0])
+        in_out = "IN" if (-0.5 <= cft[0] <= 20.5 and -0.5 <= cft[1] <= 44.5) else "OUT"
+        print(f"      #{idx_b}: Frame {b['frame_idx']:>3d} ({b['timestamp_s']:5.2f}s) | Pos: ({cft[0]:5.2f}, {cft[1]:5.2f}) ft [{in_out}] | Conf: {b.get('confidence', 0)*100:4.1f}%")
+    print("-" * 80)
+    print(" 📁 GENERATED OUTPUTS:")
+    if out_video:
+        print(f"  • 🎥 Video (with Scoreboard) : {out_video}")
+    print(f"  • 📊 Telemetry JSON          : {out_json}")
 
     # Auto-update RUN_ACCURACY_REPORT.md and timing_log.csv
-    update_run_accuracy_report(summary, report_path=report_md)
+    update_run_accuracy_report(summary, report_path=report_md, out_json=out_json, out_video=out_video)
     update_timing_log_csv(summary, csv_path=timing_csv)
-    print(f"  • Run Accuracy Report: {report_md} (Updated)")
-    print(f"  • Feature Timing Log : {timing_csv} (Appended)")
+    print(f"  • 📈 Run Accuracy Report     : {report_md} (Updated)")
+    print(f"  • ⏱️  Feature Timing Log      : {timing_csv} (Appended)")
     print("=" * 80)
 
 

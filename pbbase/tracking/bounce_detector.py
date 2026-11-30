@@ -472,7 +472,7 @@ class SavitzkyGolayBounceAnalyzer:
             return True
 
         px, py = px_xy
-        margin_x = 45.0 * scale_px
+        margin_x = 16.0 * scale_px
         margin_y = 10.0 * scale_px
         for p in players:
             box = p.get("box")
@@ -485,6 +485,24 @@ class SavitzkyGolayBounceAnalyzer:
                 if rel_y < 0.78 and (height_ft is None or height_ft >= 1.35):
                     return True
         return False
+
+    @staticmethod
+    def _clear_ground_rebound(stream: List[Dict[str, Any]], fi: int, scale_px: float = 1.0) -> bool:
+        """Recognize a sharp rebound with uninterrupted sideways motion near a player."""
+        if fi < 1 or fi + 2 >= len(stream):
+            return False
+        balls = [stream[i].get("ball") or {} for i in (fi - 1, fi, fi + 1, fi + 2)]
+        if any(not b.get("pixel") or b.get("interpolated", False) for b in balls):
+            return False
+        ids = {b.get("track_id") for b in balls if b.get("track_id") is not None}
+        if len(ids) > 1:
+            return False
+        pts = [b["pixel"] for b in balls]
+        dx = [pts[i + 1][0] - pts[i][0] for i in range(3)]
+        incoming = pts[1][1] - pts[0][1]
+        dy = [pts[i + 1][1] - pts[i][1] for i in (1, 2)]
+        return (incoming >= 10 * scale_px and all(d < -1.0 * scale_px for d in dy)
+                and (all(d > 2 * scale_px for d in dx) or all(d < -2 * scale_px for d in dx)))
 
     def analyze_stream(
         self,
@@ -528,6 +546,69 @@ class SavitzkyGolayBounceAnalyzer:
         ground_bounces: List[BounceEvent] = []
         vertex_frames: List[int] = []
 
+        # A bounce coming towards the camera may continue moving down in image
+        # coordinates after impact. Detect the sharp velocity arrest directly
+        # from consecutive observations, before smoothing can erase it.
+        for fi in range(1, n - 2):
+            records = [stream[j].get("ball") or {} for j in (fi - 1, fi, fi + 1, fi + 2)]
+            if any(not b.get("pixel") or b.get("interpolated", False) for b in records):
+                continue
+            tids = {b.get("track_id") for b in records if b.get("track_id") is not None}
+            if len(tids) > 1:
+                continue
+            pts = [(float(b["pixel"][0]), float(b["pixel"][1])) for b in records]
+            # Reject telecine / duplicate freeze frames where stale coordinates create artificial arrest
+            if any(math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) < 0.5 for k in range(3)):
+                continue
+            ys = [p[1] for p in pts]
+            incoming = ys[1] - ys[0]
+            dy1 = ys[2] - ys[1]
+            dy2 = ys[3] - ys[2]
+            outgoing = (ys[3] - ys[1]) / 2.0
+            if incoming < 10.0 * norm_px_scale or not (-0.5 * incoming <= outgoing <= 0.3 * incoming):
+                continue
+            # Require both post-impact steps to arrest (not a single-frame glitch or delayed drop)
+            if dy1 > 0.45 * incoming or dy2 > 0.45 * incoming:
+                continue
+            # Reject sudden tracking jump glitches
+            step_in = math.hypot(pts[1][0] - pts[0][0], incoming)
+            step_out = math.hypot(pts[2][0] - pts[1][0], dy1)
+            if step_out > max(55.0 * norm_px_scale, 2.8 * max(step_in, 12.0 * norm_px_scale)):
+                continue
+            px = pts[1]
+            cft = calibrator.pixel_to_court_ft(*px)
+            if cft is None or not (-6 <= cft[0] <= 26 and -8 <= cft[1] <= 52):
+                continue
+            # Ignore an obvious contact inside a player's body box or extended paddle reach
+            # (above shoe level). The stored 3D height is reconstructed from prior bounce
+            # guesses and cannot independently validate a new bounce.
+            players_fi = stream[fi].get("players", [])
+            clear_rebound = self._clear_ground_rebound(stream, fi, norm_px_scale)
+            if not clear_rebound and self._is_airborne_volley(px, None, players_fi, norm_px_scale):
+                continue
+            in_paddle_reach = False
+            for player in players_fi:
+                box = player.get("box")
+                if not box or len(box) < 4:
+                    continue
+                bx1, by1, bx2, by2 = box
+                bw = max(12.0 * norm_px_scale, bx2 - bx1)
+                bh = max(20.0 * norm_px_scale, by2 - by1)
+                reach = max(16.0 * norm_px_scale, 0.35 * bw)
+                if (bx1 - reach) <= px[0] <= (bx2 + reach) and by1 <= px[1] <= (by2 - 0.20 * bh):
+                    in_paddle_reach = True
+                    break
+            if in_paddle_reach and not clear_rebound:
+                continue
+            if vertex_frames and fi - vertex_frames[-1] < max(4, int(round(fps * self.min_bounce_interval_s))):
+                continue
+            event = BounceEvent(fi, float(stream[fi].get("timestamp_s", fi / fps)), 0.0,
+                                px, cft, True, 0.65, incoming - outgoing,
+                                float(records[1].get("speed_mph", 0.0)))
+            ground_bounces.append(event)
+            all_events.append(event)
+            vertex_frames.append(fi)
+
         min_dist = max(4, int(round(fps * self.min_bounce_interval_s)))
         fps_scale = (fps / 30.0) ** 2
 
@@ -565,7 +646,7 @@ class SavitzkyGolayBounceAnalyzer:
                 fi = self._snap_to_exact_impact_frame(fi_sg, st, en, y_clean)
                 if fi < 2 or fi > (n - 3):
                     continue
-                if vertex_frames and (fi - vertex_frames[-1]) < min_dist:
+                if any(abs(fi - vf) < min_dist for vf in vertex_frames):
                     continue
 
                 p_snap = max(0, min(seg_len - 1, fi - st))
@@ -589,7 +670,23 @@ class SavitzkyGolayBounceAnalyzer:
                 rec = stream[fi]
                 ball_rec = rec.get("ball") or {}
                 h_ft = float(ball_rec["height_ft"]) if ball_rec.get("height_ft") is not None else None
-                is_volley = self._is_airborne_volley((sub_x, sub_y), h_ft, rec.get("players", []), scale_px=norm_px_scale)
+                players_fi = rec.get("players", [])
+                is_volley = self._is_airborne_volley((sub_x, sub_y), h_ft, players_fi, scale_px=norm_px_scale)
+                # A subsequent reversal close to a player after a detected ground bounce
+                # is a return stroke, regardless of reconstructed height_ft.
+                is_post_bounce_return = any(0 < fi - ev.frame_idx <= round(0.5 * fps) for ev in ground_bounces)
+                if not is_volley and (is_post_bounce_return or h_ft is None or h_ft >= 1.35):
+                    for player in players_fi:
+                        box = player.get("box")
+                        if not box or len(box) < 4:
+                            continue
+                        x1, y1, x2, y2 = box
+                        bw = max(12.0 * norm_px_scale, x2 - x1)
+                        bh = max(20.0 * norm_px_scale, y2 - y1)
+                        reach = max(16.0 * norm_px_scale, 0.35 * bw)
+                        if (x1 - reach) <= sub_x <= (x2 + reach) and y1 <= sub_y <= (y2 - 0.20 * bh):
+                            is_volley = True
+                            break
                 is_ground = not is_volley
 
                 conf = float(np.clip(0.45 + 0.35 * min(1.0, norm_accel / 8.0) + 0.20 * (1.0 - abs(t_star)), 0.25, 0.99))

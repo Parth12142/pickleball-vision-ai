@@ -137,7 +137,7 @@ class NVZFootFaultDetector:
         self.needs_outside_reset: Dict[str, bool] = {}
         self.pending_momentum_volleys: Dict[str, int] = {}  # slot -> volley_frame_idx
         self.last_ball_half: Optional[str] = None
-        self.bounced_on_half: Dict[str, bool] = {"A": True, "B": True}
+        self.bounced_on_half: Dict[str, bool] = {"A": False, "B": False}
         self.last_ground_bounce_frame: Dict[str, int] = {"A": -999, "B": -999}
         self.fault_event: Optional[NVZFaultEvent] = None
 
@@ -250,9 +250,9 @@ class NVZFootFaultDetector:
             if c_ft_raw is not None:
                 c_ft = (float(c_ft_raw[0]), float(c_ft_raw[1]))
                 v_half = "A" if c_ft[1] >= CourtGeometry.NET_Y_FT else "B"
-                since_bounce = frame_idx - self.last_ground_bounce_frame.get(v_half, -999)
-                b_height = float(ball.get("height_ft") or 0.0) if ball is not None else 0.0
-                is_post_bounce_pickup = (0 < since_bounce <= 12) and (b_height < 2.2)
+                # Once the ball has bounced on this side, the ensuing stroke is a
+                # groundstroke regardless of its height or time since the bounce.
+                is_post_bounce_pickup = self.bounced_on_half[v_half]
                 striker = None if is_post_bounce_pickup else _find_volley_striker(players, c_ft, v_half)
                 if striker is not None:
                     s_slot = str(striker.get("slot") or f"P{striker.get('id', '?')}")

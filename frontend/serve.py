@@ -14,6 +14,8 @@ PostgreSQL Connection:
   Automatically falls back to a local SQLAlchemy database if PostgreSQL credentials
   are not yet configured so the UI works out of the box.
 """
+import base64
+import binascii
 import hashlib
 import hmac
 import http.server
@@ -593,6 +595,23 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path).path
+        if parsed == "/api/coach/pose":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 2_000_000:
+                    return self.send_json(413, {"ok": False, "error": "Frame is too large"})
+                payload = json.loads(self.rfile.read(length))
+                jpeg = base64.b64decode(payload["image"], validate=True)
+                from pbbase.models.pose_coach import infer_pose
+                return self.send_json(200, {"ok": True, **infer_pose(jpeg)})
+            except (ValueError, KeyError, binascii.Error):
+                return self.send_json(400, {"ok": False, "error": "Invalid frame"})
+            except FileNotFoundError as exc:
+                return self.send_json(503, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                print(f"Pose inference failed: {exc}", file=sys.stderr)
+                return self.send_json(500, {"ok": False, "error": "Pose inference failed; check the server log."})
+
         try:
             data = self.read_json_body()
         except Exception:

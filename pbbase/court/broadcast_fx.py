@@ -126,8 +126,6 @@ class BroadcastAnimator:
         self.cumulative_bounces = 0
         self.ball_trail_px: List[Optional[Tuple[float, float]]] = []
         self.smoothed_feet: Dict[str, Tuple[float, float]] = {}
-        self.prev_feet_ft: Dict[str, Tuple[float, float]] = {}
-        self.smoothed_player_mph: Dict[str, float] = {}
         self.active_bounces: List[Dict[str, Any]] = []
         self._minimap_trail: List[Optional[Tuple[float, float]]] = []
 
@@ -135,8 +133,6 @@ class BroadcastAnimator:
         self.cumulative_bounces = 0
         self.ball_trail_px.clear()
         self.smoothed_feet.clear()
-        self.prev_feet_ft.clear()
-        self.smoothed_player_mph.clear()
         self.active_bounces.clear()
         self.active_bounces.clear()
         self._minimap_trail.clear()
@@ -232,11 +228,7 @@ class BroadcastAnimator:
                 if age < 14:
                     b_fade = max(0.0, 1.0 - age / 14.0)
                     badge_over = frame.copy()
-                    c_ft_ev = ev.get("court_ft")
-                    if c_ft_ev:
-                        txt = f"BOUNCE OUT ({c_ft_ev[0]:.1f},{c_ft_ev[1]:.1f})ft" if rect_ft is None else f"BOUNCE ({c_ft_ev[0]:.1f},{c_ft_ev[1]:.1f})ft"
-                    else:
-                        txt = "BOUNCE (OUT)" if rect_ft is None else "BOUNCE"
+                    txt = "BOUNCE (OUT)" if rect_ft is None else "BOUNCE"
                     fsc = 0.44 * max(1.0, sc)
                     (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, fsc, 2)
                     bx1 = max(8, min(frame.shape[1] - tw - 24, cx - tw // 2 - 8))
@@ -303,24 +295,8 @@ class BroadcastAnimator:
                 p_out = (int(round(cx + (rx + max(5, rx * 0.22)) * ca)), int(round(cy + (ry + max(3, ry * 0.28)) * sa)))
                 cv2.line(frame, p_in, p_out, col, 2, cv2.LINE_AA)
 
-            # Floating Player Telemetry Pill: P# (X.X, Y.Y)ft + speed mph (matching website preview output)
-            cft = p.get("court_ft")
-            p_spd = float(p.get("speed_mph") or 0.0)
-            if cft and len(cft) >= 2:
-                cx_ft, cy_ft = float(cft[0]), float(cft[1])
-                if p_spd <= 0.1 and slot in self.prev_feet_ft:
-                    px_ft, py_ft = self.prev_feet_ft[slot]
-                    inst_mph = math.hypot(cx_ft - px_ft, cy_ft - py_ft) * self.fps * 0.6818
-                    if inst_mph < 22.0:
-                        p_spd = 0.35 * inst_mph + 0.65 * self.smoothed_player_mph.get(slot, inst_mph)
-                        self.smoothed_player_mph[slot] = p_spd
-                self.prev_feet_ft[slot] = (cx_ft, cy_ft)
-
+            # Keep the player marker compact and readable.
             lbl = slot
-            if cft and len(cft) >= 2:
-                lbl += f" ({float(cft[0]):.1f}, {float(cft[1]):.1f})ft"
-            if p_spd >= 0.8:
-                lbl += f" {p_spd:.1f}mph"
 
             p_font = 0.65 if is_hi_res else 0.37
             p_th = 2 if is_hi_res else 1
@@ -348,8 +324,7 @@ class BroadcastAnimator:
     def _draw_ball_ribbon(self, frame: np.ndarray, ball: Optional[Dict[str, Any]], ui_scale: float) -> np.ndarray:
         """
         Draw spline-interpolated neon magenta trail using Savitzky-Golay smoothed trail coordinates
-        while pinning the current tip and ball orb strictly to the un-lagged observed `ball['pixel']`,
-        plus live Speed (MPH) & Height (ft) callout beside the ball.
+        while pinning the current tip and ball orb to the observed ball position.
         """
         fh, fw = frame.shape[:2]
         is_hi_res = max(fw, fh) >= 1800
@@ -402,21 +377,6 @@ class BroadcastAnimator:
             r = max(5, int(round(6 * ui_scale)))
             cv2.circle(frame, (bx, by), r + 1, (255, 255, 255), -1, cv2.LINE_AA)
             cv2.circle(frame, (bx, by), r, BALL_MAGENTA, -1, cv2.LINE_AA)
-
-            # Live Ball Speed (MPH) & 3D Height (ft) callout next to ball
-            spd_mph = float(ball.get("speed_mph") or 0.0)
-            if spd_mph <= 0.5 and len(recent) >= 2:
-                dx_p = recent[-1][0] - recent[-2][0]
-                dy_p = recent[-1][1] - recent[-2][1]
-                spd_mph = min(58.0, math.hypot(dx_p, dy_p) * self.fps * 0.042)
-            h_ft = float(ball.get("height_ft") or 0.0)
-            ball_lbl = f"{spd_mph:.1f} MPH | H:{h_ft:.1f}ft"
-            b_font = 0.64 if is_hi_res else 0.38
-            b_th = 2 if is_hi_res else 1
-            tx = min(fw - (210 if is_hi_res else 125), bx + r + 8)
-            ty = max(24, by - 6)
-            cv2.putText(frame, ball_lbl, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, b_font, (15, 23, 42), b_th + 2, cv2.LINE_AA)
-            cv2.putText(frame, ball_lbl, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, b_font, (0, 255, 220), b_th, cv2.LINE_AA)
 
         return frame
 
@@ -544,8 +504,8 @@ class BroadcastAnimator:
 
         box_w = int(round(415 * sc))
         box_h = int(round(70 * sc))
-        # Place top-right on clips that have a top-left broadcast scorebug (match2, match_mlp, screencast)
-        if self.clip_name in ("match2", "match_mlp", "screencast"):
+        # Keep the telemetry header away from these clips' top-left scorebugs.
+        if self.clip_name in ("match2", "match_mlp", "clip1", "screencast"):
             x1 = max(16, fw - box_w - int(round(16 * sc)))
         else:
             x1 = int(round(16 * sc))
@@ -558,12 +518,6 @@ class BroadcastAnimator:
         cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 220), 2 if is_hi_res else 1, cv2.LINE_AA)
 
         ball_status = "3D-EST" if (ball and ball.get("interpolated")) else ("LOCKED" if (ball and ball.get("pixel")) else "SEARCH")
-        spd_mph = float((ball or {}).get("speed_mph") or 0.0)
-        if spd_mph <= 0.5 and len(self.ball_trail_px) >= 2 and self.ball_trail_px[-1] and self.ball_trail_px[-2]:
-            dx_p = self.ball_trail_px[-1][0] - self.ball_trail_px[-2][0]
-            dy_p = self.ball_trail_px[-1][1] - self.ball_trail_px[-2][1]
-            spd_mph = min(58.0, math.hypot(dx_p, dy_p) * self.fps * 0.042)
-        h_ft = float((ball or {}).get("height_ft") or 0.0)
         sec = frame_idx / max(1.0, self.fps)
 
         pad_x = int(round(12 * sc))
@@ -589,7 +543,7 @@ class BroadcastAnimator:
             th,
             cv2.LINE_AA,
         )
-        line3 = f"Time: {int(sec // 60):02d}:{int(sec % 60):02d}.{int((sec % 1) * 100):02d} | Speed: {spd_mph:.1f} MPH | Height: {h_ft:.1f} ft"
+        line3 = f"Time: {int(sec // 60):02d}:{int(sec % 60):02d}.{int((sec % 1) * 100):02d}"
         cv2.putText(
             frame,
             line3,
@@ -617,33 +571,61 @@ class BroadcastAnimator:
         by1 = by2 - box_h
 
         r_state = rule_frame.get("rally_state", "RALLY_LIVE")
-        is_sideout = r_state == "RALLY_ENDED_SIDE_OUT"
-        is_point = r_state == "RALLY_ENDED_POINT"
-        border_col = (80, 225, 145) if (is_sideout or is_point) else (0, 225, 200)
+        review_score = bool(rule_frame.get("score_unverified"))
+        rally_score = rule_frame.get("rally_score")
+        # An unverified starting serve cannot support a USAP point or side-out
+        # call. A separately confirmed rally winner may still be displayed.
+        is_sideout = not review_score and r_state == "RALLY_ENDED_SIDE_OUT"
+        is_point = bool(rule_frame.get("rally_winner")) or (
+            not review_score and r_state == "RALLY_ENDED_POINT"
+        )
+        is_second_server = not review_score and r_state == "RALLY_ENDED_SECOND_SERVER"
+        is_game_over = not review_score and r_state == "MATCH_OVER"
+        has_result = is_sideout or is_point or is_second_server or is_game_over
+        border_col = (80, 225, 145) if has_result else (0, 225, 200)
 
         bug_over = frame.copy()
         cv2.rectangle(bug_over, (bx1, by1), (bx2, by2), (12, 18, 30), -1)
         cv2.addWeighted(bug_over, 0.86, frame, 0.14, 0.0, frame)
-        cv2.rectangle(frame, (bx1, by1), (bx2, by2), border_col, 2 if (is_sideout or is_point) else 1, cv2.LINE_AA)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), border_col, 2 if has_result else 1, cv2.LINE_AA)
 
         px_pad = int(round(12 * sc))
         th = 2 if sc > 1.1 else 1
 
+
         # Top Row: Simple Title + Score Call Pill (0-0-2)
-        state_lbl = "SIDE-OUT!" if is_sideout else ("POINT!" if is_point else "SCOREBOARD")
+        if is_game_over:
+            state_lbl = "GAME OVER"
+        elif is_sideout:
+            state_lbl = "SIDE-OUT!"
+        elif is_second_server:
+            state_lbl = "2ND SERVER"
+        elif is_point:
+            state_lbl = "POINT!"
+        else:
+            state_lbl = "SCORE REVIEW" if review_score and rally_score is None else "SCOREBOARD"
+        if rule_frame.get("score_source") == "reviewed_broadcast":
+            state_lbl = "SOURCE SCORE"
+        if rule_frame.get("score_estimated") and not review_score:
+            state_lbl = "ESTIMATED SCORE"
+        if rule_frame.get("display_server_number") is not None:
+            display_num = rule_frame["display_server_number"]
+            state_lbl = f"POINT! | {display_num}: DEMO" if is_point else f"SERVER {display_num}: DEMO"
         cv2.putText(
             frame,
             state_lbl,
             (bx1 + px_pad, by1 + int(round(26 * sc))),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.44 * sc,
-            (85, 240, 175) if (is_sideout or is_point) else (0, 255, 220),
+            (85, 240, 175) if has_result else (0, 255, 220),
             th,
             cv2.LINE_AA,
         )
 
-        score_call = rule_frame.get("score_call", "0-0-2")
-        pill_bg = (30, 115, 75) if (is_sideout or is_point) else (25, 70, 125)
+        display_server = rule_frame.get("display_server_number")
+        score_call = (f"{rally_score[0]}-{rally_score[1]}" + (f"-{display_server}" if display_server is not None else "") if rally_score is not None
+                      else "?-?" if review_score else rule_frame.get("score_call", "0-0-2"))
+        pill_bg = (30, 115, 75) if has_result else (25, 70, 125)
         sx1, sy1 = bx2 - int(round(108 * sc)), by1 + int(round(8 * sc))
         sx2, sy2 = bx2 - int(round(10 * sc)), by1 + int(round(42 * sc))
         cv2.rectangle(frame, (sx1, sy1), (sx2, sy2), pill_bg, -1)
@@ -651,10 +633,12 @@ class BroadcastAnimator:
         cv2.putText(frame, score_call, (sx1 + int(round(12 * sc)), sy1 + int(round(25 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.72 * sc, (255, 255, 255), 2, cv2.LINE_AA)
 
         # Bottom Row: Team A vs Team B + 2-Bounce Pips
-        srv_team = rule_frame.get("serving_team", "A")
+        srv_team = None if review_score else rule_frame.get("serving_team", "A")
         mark_a = "*" if srv_team == "A" else ""
         mark_b = "*" if srv_team == "B" else ""
-        team_txt = f"{mark_a}TEAM A: {rule_frame.get('score_a', 0)}   |   {mark_b}TEAM B: {rule_frame.get('score_b', 0)}"
+        score_a = rally_score[0] if rally_score is not None else "?" if review_score else rule_frame.get("score_a", 0)
+        score_b = rally_score[1] if rally_score is not None else "?" if review_score else rule_frame.get("score_b", 0)
+        team_txt = f"{mark_a}TEAM A: {score_a}   |   {mark_b}TEAM B: {score_b}"
         cv2.putText(
             frame,
             team_txt,
@@ -667,13 +651,17 @@ class BroadcastAnimator:
         )
 
         tb_cnt = int(rule_frame.get("two_bounce_count", 0))
+        bounce_unverified = not rule_frame.get("two_bounce_verified", not review_score)
         cv2.putText(frame, "2-BOUNCE:", (bx1 + px_pad, by1 + int(round(78 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (185, 210, 230), 1, cv2.LINE_AA)
         for idx_p in range(2):
             cx_p = bx1 + px_pad + int(round((82 + idx_p * 18) * sc))
             cy_p = by1 + int(round(73 * sc))
-            filled = idx_p < tb_cnt
+            filled = not bounce_unverified and idx_p < tb_cnt
             pcol = (85, 235, 160) if filled else (80, 100, 125)
             cv2.circle(frame, (cx_p, cy_p), int(round(5 * sc)), pcol, -1 if filled else 1, cv2.LINE_AA)
+        if bounce_unverified:
+            cv2.putText(frame, "?", (bx1 + px_pad + int(round(104 * sc)), by1 + int(round(78 * sc))),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (185, 210, 230), 1, cv2.LINE_AA)
 
         nvz_in = rule_frame.get("nvz_players_in_zone", [])
         nvz_short = "KITCHEN: IN" if nvz_in else "KITCHEN: OK"

@@ -32,7 +32,7 @@ render:
   preview: true
   hud: true
   ball_ribbon: true
-  minimap: false
+  minimap: true
 
 paths:
   out_dir: "outputs"

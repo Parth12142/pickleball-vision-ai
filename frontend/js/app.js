@@ -6,6 +6,7 @@
  * - Real PostgreSQL + SQLAlchemy Authentication & Subscription API integration
  */
 
+import { initCoach, initLiveCoach } from "./coach.mjs";
 import { CLIPS_DATA, getFrameTelemetry } from "./mock_data.js";
 import {
   WorkbenchCourtRenderer,
@@ -163,6 +164,8 @@ class PickleballWebsiteApp {
       }
     });
 
+    initCoach();
+    this.stopLiveCoach = initLiveCoach();
     this.bindEvents();
     this.loadClip(this.activeClipKey);
     this.checkDbAndSession();
@@ -384,7 +387,8 @@ class PickleballWebsiteApp {
       btn.classList.toggle("active", btn.dataset.page === pageKey);
     });
 
-    const pages = ["page-home", "page-subscriptions", "page-auth", "page-coming-soon"];
+    if (pageKey !== "ai-coach") this.stopLiveCoach?.();
+    const pages = ["page-home", "page-subscriptions", "page-auth", "page-coming-soon", "page-ai-coach"];
     pages.forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.add("hidden");
@@ -408,6 +412,12 @@ class PickleballWebsiteApp {
     if (this.activePage === "auth") {
       document.getElementById("page-auth")?.classList.remove("hidden");
       if (this.authAnimator) this.authAnimator.resize();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (this.activePage === "ai-coach") {
+      document.getElementById("page-ai-coach")?.classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }

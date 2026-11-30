@@ -1,0 +1,43 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/match_hd_1min.mp4",
+  "score_source": "manually reviewed broadcast scoreboard",
+  "score_order": "near-side A, far-side B",
+  "server_number": null,
+  "source_score_changes": [
+    {
+      "frame_idx": 0,
+      "score": [
+        4,
+        6
+      ],
+      "source": "reviewed_broadcast"
+    },
+    {
+      "frame_idx": 247,
+      "score": [
+        5,
+        6
+      ],
+      "source": "reviewed_broadcast"
+    },
+    {
+      "frame_idx": 769,
+      "score": [
+        6,
+        6
+      ],
+      "source": "reviewed_broadcast"
+    },
+    {
+      "frame_idx": 1504,
+      "score": [
+        7,
+        6
+      ],
+      "source": "reviewed_broadcast"
+    }
+  ],
+  "automatic_outcome_after_fix": null,
+  "ball_detection_rate_pct": 60.2,
+  "limitations": "Score snapshots reflect the source scoreboard updates, not independently detected rally end times. Automatic multi-rally scoring is not implemented."
+}

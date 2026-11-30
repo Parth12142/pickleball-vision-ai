@@ -392,6 +392,7 @@ class BasePerceptionPipeline:
             self.court_minimap.reset()
             cap_vis = cv2.VideoCapture(video_path)
             cumulative_bounces = 0
+            active_camera_bounces: List[Dict[str, Any]] = []
 
             for r_idx in range(len(telemetry_stream)):
                 ok_v, v_frame = cap_vis.read()
@@ -408,6 +409,15 @@ class BasePerceptionPipeline:
                             (float(rec_bounce["court_ft"][0]), float(rec_bounce["court_ft"][1])),
                             r_idx,
                         )
+                    if rec_bounce.get("pixel"):
+                        active_camera_bounces.append({
+                            "frame_idx": r_idx,
+                            "pixel": (float(rec_bounce["pixel"][0]), float(rec_bounce["pixel"][1])),
+                            "court_ft": tuple(rec_bounce.get("court_ft", (0.0, 0.0))) if rec_bounce.get("court_ft") else None,
+                            "is_ground_bounce": bool(rec_bounce.get("is_ground_bounce", True)),
+                            "speed_mph": float(rec_bounce.get("speed_mph", 0.0)),
+                            "duration": 24,
+                        })
 
                 annotated = self._render_frame(
                     v_frame,
@@ -417,6 +427,7 @@ class BasePerceptionPipeline:
                     frames_to_read,
                     fps,
                     cumulative_bounces=cumulative_bounces,
+                    active_bounces=active_camera_bounces,
                     render_minimap=do_render_minimap,
                     minimap_position=m_pos,
                 )
@@ -509,6 +520,7 @@ class BasePerceptionPipeline:
         total_frames: int,
         fps: float,
         cumulative_bounces: Optional[int] = None,
+        active_bounces: Optional[List[Dict[str, Any]]] = None,
         render_minimap: bool = False,
         minimap_position: str = "bottom-right",
     ) -> np.ndarray:
@@ -587,18 +599,78 @@ class BasePerceptionPipeline:
                 cv2.circle(vis, (bx, by), rad, ret_col, 3 if is_hi_res else 2, cv2.LINE_AA)
                 cv2.circle(vis, (bx, by), 4 if is_hi_res else 2, (255, 255, 255), -1, cv2.LINE_AA)
 
-        # 4. Bounce Ripple Indicator on Camera Frame (Week 3)
-        bounce = record.get("bounce")
-        if bounce is not None and bounce.get("pixel"):
-            b_px, b_py = int(bounce["pixel"][0]), int(bounce["pixel"][1])
-            b_col = (80, 220, 80) if bounce.get("is_ground_bounce", True) else (60, 60, 230)
-            cv2.circle(vis, (b_px, b_py), 28 if is_hi_res else 16, b_col, 3 if is_hi_res else 2, cv2.LINE_AA)
-            cv2.circle(vis, (b_px, b_py), 14 if is_hi_res else 8, (255, 255, 255), 2 if is_hi_res else 1, cv2.LINE_AA)
-            c_xy = bounce.get("court_ft")
-            if c_xy:
-                b_lbl = f"BOUNCE ({c_xy[0]:.1f}, {c_xy[1]:.1f})ft"
-                cv2.putText(vis, b_lbl, (b_px - (70 if is_hi_res else 40), b_py - (36 if is_hi_res else 22)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.75 if is_hi_res else 0.42, b_col, 2 if is_hi_res else 1, cv2.LINE_AA)
+        # 4. Animated Bounce Shockwave & Ripple Rings on Camera Frame (Week 3/4)
+        bounces_to_draw = active_bounces if active_bounces is not None else []
+        if active_bounces is None and record.get("bounce") and record["bounce"].get("pixel"):
+            b = record["bounce"]
+            bounces_to_draw = [{
+                "frame_idx": frame_idx,
+                "pixel": (float(b["pixel"][0]), float(b["pixel"][1])),
+                "court_ft": tuple(b.get("court_ft", (0.0, 0.0))) if b.get("court_ft") else None,
+                "is_ground_bounce": bool(b.get("is_ground_bounce", True)),
+                "speed_mph": float(b.get("speed_mph", 0.0)),
+                "duration": 24,
+            }]
+
+        for ev in bounces_to_draw:
+            age = frame_idx - ev["frame_idx"]
+            duration = ev.get("duration", 24)
+            if 0 <= age < duration:
+                t = age / float(duration)
+                fade = max(0.0, 1.0 - t) ** 1.3
+
+                bx, by = int(round(ev["pixel"][0])), int(round(ev["pixel"][1]))
+                is_ground = ev.get("is_ground_bounce", True)
+                c_xy = ev.get("court_ft")
+
+                in_bounds = True
+                if c_xy:
+                    in_bounds = (-0.5 <= c_xy[0] <= 20.5 and -0.5 <= c_xy[1] <= 44.5)
+
+                base_col = (80, 240, 120) if in_bounds else (60, 70, 240)
+                accent_col = (255, 255, 255) if in_bounds else (140, 160, 255)
+
+                scale_factor = 1.6 if is_hi_res else 1.0
+                r_outer = int(round((8 + 48 * t) * scale_factor))
+                r_inner = int(round((4 + 25 * t) * scale_factor))
+                ay_outer = max(3, int(r_outer * 0.52))
+                ay_inner = max(2, int(r_inner * 0.52))
+
+                # Ground shockwave ripple layer
+                over = vis.copy()
+                cv2.ellipse(over, (bx, by), (r_outer, ay_outer), 0, 0, 360, base_col, 2 if is_hi_res else 2, cv2.LINE_AA)
+                cv2.ellipse(over, (bx, by), (r_inner, ay_inner), 0, 0, 360, accent_col, 2 if is_hi_res else 1, cv2.LINE_AA)
+
+                # Central impact pulse dot
+                dot_r = max(2, int(round((5 - 3 * t) * scale_factor)))
+                cv2.circle(over, (bx, by), dot_r, (255, 255, 255), -1, cv2.LINE_AA)
+                cv2.circle(over, (bx, by), dot_r + 2, base_col, 1, cv2.LINE_AA)
+
+                alpha = 0.85 * fade
+                cv2.addWeighted(over, alpha, vis, 1.0 - alpha, 0.0, vis)
+
+                # Floating Bounce HUD Badge
+                if age < 18:
+                    badge_fade = max(0.0, 1.0 - age / 18.0)
+                    float_offset = int(14 * (age / 18.0) * scale_factor)
+                    badge_y = by - ay_outer - 10 - float_offset
+
+                    lbl_txt = "BOUNCE" if in_bounds else "BOUNCE (OUT)"
+
+                    font_scale = 0.44 * scale_factor
+                    (tw, th), _ = cv2.getTextSize(lbl_txt, cv2.FONT_HERSHEY_SIMPLEX, font_scale, 1)
+                    bx1 = max(8, min(w - tw - 20, bx - tw // 2 - 8))
+                    by1 = max(8, badge_y - th - 8)
+                    bx2 = bx1 + tw + 16
+                    by2 = by1 + th + 10
+
+                    badge_over = vis.copy()
+                    cv2.rectangle(badge_over, (bx1, by1), (bx2, by2), (15, 23, 42), -1)
+                    cv2.rectangle(badge_over, (bx1, by1), (bx2, by2), base_col, 1, cv2.LINE_AA)
+                    cv2.putText(badge_over, lbl_txt, (bx1 + 8, by2 - 5), cv2.FONT_HERSHEY_SIMPLEX, font_scale, (255, 255, 255), 1, cv2.LINE_AA)
+
+                    badge_alpha = 0.90 * badge_fade
+                    cv2.addWeighted(badge_over, badge_alpha, vis, 1.0 - badge_alpha, 0.0, vis)
 
         # 5. Top-Down Court Minimap HUD Composition (Week 3)
         if render_minimap and self.court_calibrator.result.calibrated:

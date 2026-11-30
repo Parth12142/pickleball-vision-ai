@@ -72,6 +72,111 @@ pickleball-base/
 
 ## 🚀 Quick Start
 
+### Kitchen and doubles score review
+
+First run the perception pipeline below to create a telemetry JSON file for each
+**single rally**, in match order. To review one rally without deciding its winner:
+
+```bash
+python scripts/analyze_rules.py output-JSON/match1_base_telemetry.json \
+  --serving-team A --winners '?' --output outputs/rules_review.json
+```
+
+Team A is the near court and Team B is the far court. Use `--winners A B A`
+with three telemetry paths to record confirmed rally winners in order. A `?`
+is allowed only for the final rally because subsequent scores depend on its
+outcome. The score begins at 0-0-2, so start with the opening rally; the tool
+does not recover an existing score or handle ends changing during a game.
+The output includes frame-by-frame kitchen positions, possible violations,
+suggested outcomes, and the doubles score and service history. Only supplied
+winners advance the score. Confirm the opening serving team and winners from
+the footage; the default player IDs and service positions are estimates.
+
+Kitchen results are **review aids**, not verified referee decisions. Foot
+positions are estimated from player boxes, and contacts, ball bounces and
+court calibration can be wrong or missing. In particular, a single estimated
+foot point cannot establish both feet, line contact, or momentum with certainty.
+Review the original video and calibrate the court before relying on a call.
+This command processes one rally per file and does not segment full matches.
+
+For a broadcast-style review with a confirmed rally-scoring result, run:
+
+```bash
+python scripts/render_broadcast_animation.py --clips match_mlp \
+  --out-video outputs/match_mlp_review.mp4 --rally-score 0 0 --winner B
+```
+
+Scores are ordered near team (A), far team (B). The confirmed winner receives
+one point on the final frame unless `--outcome-frame` specifies the actual
+zero-based ending frame. Omit the score and winner to leave the scoreboard
+unverified. The animation uses offline analysis so it can place the highlight
+at the estimated impact frame; this does not make the detector real-time.
+Detected bounces and serve calls still require video review, especially when
+ball contact or the start of a serve is outside the clip.
+
+To show a score visible in the original broadcast without assuming the rally
+winner, use `--starting-score NEAR FAR` and omit `--winner`. The two-bounce
+indicators show `?` when the serve cannot be verified. Add `--use-existing-events` to render
+the bounce events already saved in the telemetry rather than detecting them
+again. Both `match_mlp` and `clip1` show a starting score of 0–0 in the source
+footage.
+
+The renderer supports `--scoring rally` (a point for either rally winner) and
+`--scoring side-out` (only the serving team scores). For side-out scoring,
+supplying a winner also requires `--serving-team A|B --server-number 1|2`.
+The renderer applies the reviewed outcome at `--outcome-frame`, or the final
+frame if omitted. These options do not automatically detect rally winners,
+starting scores, scoring formats, or serving teams.
+
+For general clips, the unified runner can use a known starting score and serve:
+
+```bash
+python run_base.py --clip clips/clip1.mp4 --rally-score 0 0 --serving-team B --server-number 2
+```
+
+Scores are Team A (near camera), Team B (far camera). Doubles side-out scoring
+requires the current server number. Use `--score-format singles` for singles
+side-out scoring or `--score-format rally` for a point on every rally. If the
+starting score is unknown, omit these options: the overlay shows SCORE REVIEW.
+The automatic outcome is an estimate and is labeled ESTIMATED SCORE. The runner
+currently infers at most one rally outcome per clip; it does not reliably detect
+all rallies in a full game.
+
+If a video already contains a readable broadcast scoreboard, reviewed score
+snapshots can reproduce its visible values without guessing a server number:
+
+```bash
+python run_base.py --clip clips/match_hd_1min.mp4 \
+  --score-snapshots clips/match_hd_1min_score_snapshots.json
+```
+
+Each snapshot has a zero-based `frame_idx` and `score: [near, far]`. The
+supplied snapshots for this clip were manually transcribed from its broadcast;
+this is not automatic scoreboard recognition. The source scoreboard can update
+a few seconds after a rally ends. To rerender after processing without rerunning
+ball and player detection, use:
+
+```bash
+python scripts/render_broadcast_animation.py --clips match_hd_1min \
+  --use-existing-events --score-snapshots clips/match_hd_1min_score_snapshots.json
+```
+
+For multiple reviewed rallies, create a JSON file in chronological order:
+
+```json
+[
+  {"frame_idx": 120, "winner_team": "A"},
+  {"frame_idx": 350, "winner_team": "B"}
+]
+```
+
+Pass `--score-events path/to/events.json` with the starting score and serve.
+Frame numbers are zero-based. Use `null` for an unknown winner: this and all
+subsequent scores remain under review until the event is corrected. Reviewed
+events replace automatic outcome inference. The runner writes an event audit to
+`output-JSON/<clip>_score_review.json`. Court sides must remain fixed; clips
+with end changes require separate segments and updated team mapping.
+
 ### 1. Run Base Perception on Video Clip
 ```bash
 python run_base.py --clip clips/match1.mp4
@@ -101,3 +206,30 @@ Outputs verifiable evaluation metrics to `reports/BASE_MODEL_ACCURACY_REPORT.md`
 ```bash
 python pbbase/models/train_ball.py --epochs 20 --batch 8 --imgsz 960
 ```
+
+### Court-position coach
+
+Start the existing frontend server with `python3 frontend/serve.py`, open the
+site, and choose **AI Coach**. Select a pipeline-generated telemetry JSON file
+(such as one in `output-JSON/`) and the player's P1–P4 slot. The coach reports
+where that player was observed and suggests a practice focus. Files are read
+locally in the browser. The review uses simple position thresholds, not a
+language model or pose analysis; verify the player slot and calibrated court
+against the video. Missing, coasting, and off-court observations are excluded.
+
+### Live pose coach
+
+Open **AI Coach** and select **Start camera** or choose a local video. The
+server runs `weights/yolo26n-pose.pt` on sampled frames and overlays up to 17
+COCO keypoints for every detected person. Video remains in the browser; sampled
+JPEG frames are sent to the local server for inference. The canvas shows the
+exact frame used for each prediction, so it may update more slowly than the
+source. Camera access requires localhost or HTTPS. Install `requirements.txt`
+first and start `frontend/serve.py`. The model is loaded on the first frame.
+Detections are per-frame estimates and do not maintain player identities or
+assess stroke technique.
+
+The pose view also shows approximate 2D elbow and knee angles and whether a
+visible wrist is above the nose in the image. These help review overhead reach;
+they do not measure a player's physical height, ball contact, or an ideal smash
+height. Person numbers are frame-local and can change between frames.

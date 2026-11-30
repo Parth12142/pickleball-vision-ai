@@ -1,33 +1,66 @@
 # 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
-> **Last Updated**: `2026-11-29 14:29:07`  
-> **Total Pipeline Runs Recorded**: `58`  
+> **Last Updated**: `2026-11-30 14:49:41`  
+> **Total Pipeline Runs Recorded**: `91`  
 > **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
 
 ---
 
-## 🎯 Latest Execution Summary (`match_mlp.mp4`)
+## 🎯 Latest Execution Summary (`clip4.mp4`)
 
 | Metric | Result | Benchmark Target | Status |
 | :--- | :--- | :--- | :--- |
-| **Clip Name** | `match_mlp.mp4` | — | — |
+| **Clip Name** | `clip4.mp4` | — | — |
 | **Resolution & Video FPS** | `1280x720` @ `30.0 FPS` | — | — |
-| **Frames Processed** | `300` frames | Full Rally | ✅ Analyzed |
-| **Inference Throughput** | **`6.86 FPS`** | > 30 FPS (Real-Time) | ⚡ Real-Time |
-| **Ball Detection Rate** | **`84.0%`** (252 frames) | > 85% Sustained | ✅ Target Met |
-| **Active Players Tracked** | **`4.0 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
-| **Court Calibration (RMSE)** | **`0.0000 ft`** | < 0.05 ft Error | ✅ Sub-Millimeter |
+| **Frames Processed** | `240` frames | Full Rally | ✅ Analyzed |
+| **Inference Throughput** | **`6.26 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
+| **Ball Detection Rate** | **`85.8%`** (206 frames) | >= 85% Sustained | ✅ Target Met |
+| **Active Players Tracked** | **`3.95 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
+| **4-Corner Homography Fit Residual** | **`0.0000 ft`** | < 0.05 ft Corner Fit | ✅ 4-Corner Fit Converged |
 
 ### Generated Outputs for Latest Run:
-- 📊 **Structured JSON Telemetry**: [`C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json`](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json)
-- 🎥 **Visual Overlay MP4**: [`C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4`](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4)
+- 📊 **Structured JSON Telemetry**: [`output-JSON/clip4_base_telemetry.json`](output-JSON/clip4_base_telemetry.json)
+- 🎥 **Visual Overlay MP4**: [`outputs/clip4.mp4`](outputs/clip4.mp4)
 
 ---
 
 ## 📜 Historical Execution Ledger (All Runs)
 
-| Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | Court RMSE (ft) | FPS | Outputs |
+| Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | 4-Corner Fit Residual (ft) | FPS | Outputs |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| #91 | `2026-11-30 14:49:41` | **clip4.mp4** | 1280x720 | 240 | **85.8%** (206f) | 3.95 / 4.0 | ✅ 0.0000 | 6.3 | [JSON](output-JSON/clip4_base_telemetry.json) | [MP4](outputs/clip4.mp4) |
+| #90 | `2026-11-30 14:46:46` | **clip4.mp4** | 1280x720 | 240 | **86.7%** (208f) | 3.54 / 4.0 | ✅ 0.0000 | 6.2 | [JSON](output-JSON/clip4_base_telemetry.json) | [MP4](outputs/clip4.mp4) |
+| #89 | `2026-11-30 14:40:21` | **clip3.webm** | 1338x757 | 630 | **73.5%** (463f) | 3.6 / 4.0 | ✅ 0.0000 | 6.0 | [JSON](output-JSON/clip3_base_telemetry.json) | [MP4](outputs/clip3.mp4) |
+| #88 | `2026-11-30 14:23:27` | **match_hd_1min.mp4** | 1280x720 | 1800 | **60.2%** (1084f) | 3.76 / 4.0 | ✅ 0.0000 | 5.6 | [JSON](output-JSON/match_hd_1min_base_telemetry.json) | [MP4](outputs/match_hd_1min.mp4) |
+| #87 | `2026-11-30 14:11:49` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 6.1 | [JSON](output-JSON/match2_base_telemetry.json) | [MP4](outputs/match2.mp4) |
+| #86 | `2026-11-30 14:00:54` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 5.6 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
+| #85 | `2026-11-30 13:32:13` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 6.1 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
+| #84 | `2026-11-30 13:31:22` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 6.4 | [JSON](output-JSON/match2_base_telemetry.json) | [MP4](outputs/match2.mp4) |
+| #83 | `2026-11-30 13:30:29` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 5.4 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |
+| #82 | `2026-11-30 13:24:44` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 6.4 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
+| #81 | `2026-11-30 13:23:45` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 6.2 | [JSON](output-JSON/match2_base_telemetry.json) | [MP4](outputs/match2.mp4) |
+| #80 | `2026-11-30 13:22:44` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 6.4 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |
+| #79 | `2026-11-30 13:06:31` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 6.4 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
+| #78 | `2026-11-30 13:05:37` | **match_mlp.mp4** | 1280x720 | 300 | **82.0%** (246f) | 4.0 / 4.0 | ✅ 0.0000 | 6.5 | [JSON](output-JSON/match_mlp_base_telemetry.json) | [MP4](outputs/match_mlp.mp4) |
+| #77 | `2026-11-30 12:57:26` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 6.2 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
+| #76 | `2026-11-30 12:56:26` | **match_mlp.mp4** | 1280x720 | 300 | **82.0%** (246f) | 4.0 / 4.0 | ✅ 0.0000 | 6.3 | [JSON](output-JSON/match_mlp_base_telemetry.json) | [MP4](outputs/match_mlp.mp4) |
+| #75 | `2026-11-30 12:55:26` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 6.4 | [JSON](output-JSON/match2_base_telemetry.json) | [MP4](outputs/match2.mp4) |
+| #74 | `2026-11-30 12:54:29` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 6.6 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |
+| #73 | `2026-11-30 11:35:11` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 6.0 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip1.mp4) |
+| #72 | `2026-11-30 11:34:12` | **match_mlp.mp4** | 1280x720 | 300 | **82.0%** (246f) | 4.0 / 4.0 | ✅ 0.0000 | 6.1 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match_mlp_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match_mlp.mp4) |
+| #71 | `2026-11-30 11:33:03` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 5.7 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match2_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match2.mp4) |
+| #70 | `2026-11-30 11:31:54` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 6.0 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1.mp4) |
+| #69 | `2026-11-30 11:01:52` | **match_mlp.mp4** | 1280x720 | 300 | **82.0%** (246f) | 4.0 / 4.0 | ✅ 0.0000 | 6.2 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match_mlp_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match_mlp.mp4) |
+| #68 | `2026-11-30 10:57:15` | **clip2.webm** | 1338x757 | 211 | **79.6%** (168f) | 4.0 / 4.0 | ✅ 0.0000 | 6.3 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip2_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip2.mp4) |
+| #67 | `2026-11-30 10:52:35` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 6.1 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip1.mp4) |
+| #66 | `2026-11-30 10:45:52` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 6.1 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/clip1.mp4) |
+| #65 | `2026-11-30 10:31:03` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 6.2 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match2_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match2.mp4) |
+| #64 | `2026-11-30 10:21:21` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 5.6 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match2_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match2_base_preview.mp4) |
+| #63 | `2026-11-30 09:58:18` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 5.3 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_preview.mp4) |
+| #62 | `2026-11-30 09:57:06` | **match1.mp4** | 1302x740 | 15 | **100.0%** (15f) | 4.0 / 4.0 | ✅ 0.0000 | 3.7 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_preview.mp4) |
+| #61 | `2026-11-30 09:54:23` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 5.5 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_preview.mp4) |
+| #60 | `2026-11-30 09:47:29` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 5.7 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_preview.mp4) |
+| #59 | `2026-11-30 09:46:19` | **match1.mp4** | 1302x740 | 5 | **100.0%** (5f) | 4.0 / 4.0 | ✅ 0.0000 | 1.6 | [JSON](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_telemetry.json) | [MP4](/home/pce118/Desktop/pickleball-vision-ai/outputs/match1_base_preview.mp4) |
 | #58 | `2026-11-29 14:29:07` | **match_mlp.mp4** | 1280x720 | 300 | **84.0%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 6.9 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match_mlp_base_preview.mp4) |
 | #57 | `2026-11-29 14:28:19` | **match2.mp4** | 1296x738 | 280 | **90.7%** (254f) | 4.0 / 4.0 | ✅ 0.0000 | 7.2 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match2_base_preview.mp4) |
 | #56 | `2026-11-29 14:27:36` | **match1.mp4** | 1302x740 | 289 | **87.2%** (252f) | 4.0 / 4.0 | ✅ 0.0000 | 6.7 | [JSON](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_telemetry.json) | [MP4](C:\Users\Parth\Documents\Codex\2026-11-29\github-plugin-github-openai-curated-remote\pickleball-vision-ai\outputs\match1_base_preview.mp4) |
@@ -91,7 +124,7 @@
 
 ## 💡 How to Read the Metrics
 
-1. **Ball Detection Rate (%)**: Percentage of video frames where the ball was localized and verified with velocity gating. Higher is better (Target: >85%).
+1. **Ball Detection Rate (%)**: Percentage of video frames where the ball was localized and verified with velocity gating. Higher is better (Target: >=85%).
 2. **Players / 4.0**: Mean active player count inside the court envelope. A score of 3.9 to 4.0 indicates zero lost player slots across the rally.
-3. **Court RMSE (ft)**: Root mean square error of homography reprojection from video pixels to court ground coordinates in feet. Under 0.05 ft guarantees precise line-call accuracy.
+3. **4-Corner Homography Fit Residual (ft)**: Reprojection residual of the 4-point planar homography fit (0 DOF -> ~0.0000 ft when corners converge). Independent line-call accuracy requires held-out interior court line landmarks.
 4. **Auto-Update**: This document is automatically refreshed on every video execution by `run_base.py`.

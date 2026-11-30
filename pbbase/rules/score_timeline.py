@@ -1,0 +1,113 @@
+"""Frame-aligned score progression for reviewed or inferred rally outcomes."""
+from typing import Any, Dict, List, Optional
+
+
+def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List[int],
+                         serving_team: str, server_number: Optional[int],
+                         scoring: str, events: List[Dict[str, Any]],
+                         highlight_frames: int = 45) -> List[Dict[str, Any]]:
+    """Apply rally results in order; an unresolved result prevents later score claims.
+
+    Teams A/B are fixed camera sides. Each event contains a frame_idx and a
+    winner_team (A, B, or null). The source field distinguishes review from
+    perception. This does not attempt to segment rallies or determine winners.
+    """
+    if scoring not in ('doubles', 'singles', 'rally'):
+        raise ValueError('scoring must be doubles, singles, or rally')
+    if (len(starting_score) != 2 or any(not isinstance(s, int) or isinstance(s, bool) or s < 0 for s in starting_score)):
+        raise ValueError('starting score must contain two non-negative integers')
+    if serving_team not in ('A', 'B'):
+        raise ValueError('a starting serving team is required')
+    if scoring == 'doubles' and server_number not in (1, 2):
+        raise ValueError('doubles scoring requires server number 1 or 2')
+    if not frame_rules:
+        return []
+    first, last = int(frame_rules[0]['frame_idx']), int(frame_rules[-1]['frame_idx'])
+    prev = first - 1
+    for event in events:
+        frame, winner = event.get('frame_idx'), event.get('winner_team')
+        if not isinstance(frame, int) or isinstance(frame, bool) or not first <= frame <= last or frame <= prev:
+            raise ValueError('rally event frames must be unique, increasing, and inside the clip')
+        if winner not in ('A', 'B', None):
+            raise ValueError('winner_team must be A, B, or null')
+        prev = frame
+
+    score = list(starting_score)
+    serving = serving_team
+    number = server_number if scoring == 'doubles' else None
+    event_index = 0
+    uncertain = False
+    estimated = False
+    last_state = 'RALLY_LIVE'
+    last_event_frame: Optional[int] = None
+    audit: List[Dict[str, Any]] = []
+    for rule in frame_rules:
+        fi = int(rule['frame_idx'])
+        while event_index < len(events) and events[event_index]['frame_idx'] <= fi:
+            ev = events[event_index]
+            last_event_frame = ev['frame_idx']
+            winner = ev.get('winner_team')
+            estimated = estimated or ev.get('source') == 'inferred'
+            before = {'score': score.copy(), 'serving_team': serving, 'server_number': number}
+            if winner is None or uncertain:
+                uncertain = True
+                last_state = 'RALLY_REVIEW'
+            elif scoring == 'rally':
+                score[0 if winner == 'A' else 1] += 1
+                serving = winner
+                last_state = 'RALLY_ENDED_POINT'
+            elif winner == serving:
+                score[0 if winner == 'A' else 1] += 1
+                last_state = 'RALLY_ENDED_POINT'
+            elif scoring == 'doubles' and number == 1:
+                number = 2
+                last_state = 'RALLY_ENDED_SECOND_SERVER'
+            else:
+                serving = winner
+                number = 1 if scoring == 'doubles' else None
+                last_state = 'RALLY_ENDED_SIDE_OUT'
+            audit.append({**ev, 'before': before, 'after': None if uncertain else {
+                'score': score.copy(), 'serving_team': serving, 'server_number': number},
+                'state': last_state})
+            event_index += 1
+        if not uncertain and last_event_frame is not None and fi - last_event_frame >= max(1, highlight_frames):
+            last_state = 'RALLY_LIVE'
+        call = f"{score[0 if serving == 'A' else 1]}-{score[1 if serving == 'A' else 0]}"
+        if number is not None:
+            call += f'-{number}'
+        rule.pop('rally_score', None)
+        rule.pop('rally_winner', None)
+        rule.update(score_a=score[0], score_b=score[1], serving_team=serving,
+                    receiving_team='B' if serving == 'A' else 'A', server_number=number,
+                    score_call=call, score_unverified=uncertain, score_estimated=estimated, rally_state=last_state)
+    return audit
+
+
+def apply_observed_score_timeline(frame_rules: List[Dict[str, Any]],
+                                  snapshots: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Display reviewed source scores without guessing the serving team or number."""
+    if not frame_rules:
+        return []
+    first = int(frame_rules[0]['frame_idx'])
+    last = int(frame_rules[-1]['frame_idx'])
+    previous = first - 1
+    for item in snapshots:
+        frame, score = item.get('frame_idx'), item.get('score')
+        if not isinstance(frame, int) or isinstance(frame, bool) or frame <= previous or not first <= frame <= last:
+            raise ValueError('snapshot frames must be unique, increasing, and inside the clip')
+        if not isinstance(score, list) or len(score) != 2 or any(
+                not isinstance(n, int) or isinstance(n, bool) or n < 0 for n in score):
+            raise ValueError('snapshot score must contain two non-negative integers')
+        previous = frame
+    i = 0
+    score = None
+    for rule in frame_rules:
+        while i < len(snapshots) and snapshots[i]['frame_idx'] <= int(rule['frame_idx']):
+            score = snapshots[i]['score'].copy()
+            i += 1
+        rule.pop('rally_winner', None)
+        rule.update(rally_score=score.copy() if score is not None else None,
+                    score_unverified=True, score_source='reviewed_broadcast' if score is not None else None,
+                    two_bounce_verified=False, rally_state='RALLY_LIVE')
+    return [{'frame_idx': s['frame_idx'], 'score': s['score'].copy(),
+             'source': 'reviewed_broadcast'} for s in snapshots]

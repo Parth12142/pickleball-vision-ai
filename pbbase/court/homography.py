@@ -430,8 +430,9 @@ class CourtCalibrator:
         init_corners: List[Tuple[float, float]],
     ) -> List[Tuple[float, float]]:
         """
-        Refines default court corners on uncalibrated clips by detecting high-contrast
-        white baseline/sideline segments via HoughLinesP within a local search band.
+        Detects the 4 white court boundary lines (left/right sidelines and far/near baselines)
+        via HSV white-line segmentation + HoughLinesP and intersects them to obtain accurate
+        4-corner coordinates for any unseen landscape or portrait clip.
         """
         if frame is None or frame.size == 0 or len(init_corners) != 4:
             return init_corners
@@ -440,46 +441,166 @@ class CourtCalibrator:
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
             # White court lines have high luminance (V) and low saturation (S)
-            white_mask = cv2.inRange(hsv, (0, 0, 175), (180, 55, 255))
+            white_mask = cv2.inRange(hsv, (0, 0, 170), (180, 65, 255))
             masked_gray = cv2.bitwise_and(gray, gray, mask=white_mask)
             edges = cv2.Canny(masked_gray, 50, 150)
 
-            min_line_len = max(30, int(0.08 * min(w, h)))
-            lines = cv2.HoughLinesP(edges, 1.0, np.pi / 180.0, threshold=40, minLineLength=min_line_len, maxLineGap=15)
+            min_line_len = max(35, int(0.08 * min(w, h)))
+            lines = cv2.HoughLinesP(
+                edges, 1.0, np.pi / 180.0,
+                threshold=40, minLineLength=min_line_len, maxLineGap=25,
+            )
             if lines is None or len(lines) < 4:
                 return init_corners
 
-            far_y_init = 0.5 * (init_corners[0][1] + init_corners[1][1])
-            near_y_init = 0.5 * (init_corners[2][1] + init_corners[3][1])
-            tol_y = 0.06 * h
+            horiz_segs: List[Tuple[float, float, float, float]] = []
+            left_segs: List[Tuple[float, float, float]] = []   # (x_at_mid_h, dx_dy, length)
+            right_segs: List[Tuple[float, float, float]] = []  # (x_at_mid_h, dx_dy, length)
 
-            far_ys = []
-            near_ys = []
-            for ln in lines[:, 0, :]:
-                x1, y1, x2, y2 = float(ln[0]), float(ln[1]), float(ln[2]), float(ln[3])
+            mid_h = 0.5 * h
+            for x1, y1, x2, y2 in lines.reshape(-1, 4).astype(float):
                 dx, dy = x2 - x1, y2 - y1
                 length = float(np.hypot(dx, dy))
                 if length < min_line_len:
                     continue
-                angle_deg = abs(np.degrees(np.arctan2(dy, dx)))
-                # Horizontal baseline candidates (within 8 degrees of horizontal)
-                if angle_deg < 8.0 or angle_deg > 172.0:
-                    mid_y = 0.5 * (y1 + y2)
-                    if abs(mid_y - far_y_init) < tol_y:
-                        far_ys.append((mid_y, length))
-                    elif abs(mid_y - near_y_init) < tol_y:
-                        near_ys.append((mid_y, length))
+                ang = float(np.degrees(np.arctan2(dy, dx)))
+                if ang < -90.0:
+                    ang += 180.0
+                elif ang > 90.0:
+                    ang -= 180.0
 
-            refined = list(init_corners)
-            if far_ys:
-                w_far_y = sum(y * l for y, l in far_ys) / max(1e-6, sum(l for _, l in far_ys))
-                refined[0] = (refined[0][0], float(w_far_y))
-                refined[1] = (refined[1][0], float(w_far_y))
-            if near_ys:
-                w_near_y = sum(y * l for y, l in near_ys) / max(1e-6, sum(l for _, l in near_ys))
-                refined[2] = (refined[2][0], float(w_near_y))
-                refined[3] = (refined[3][0], float(w_near_y))
-            return refined
+                if abs(ang) < 6.0:
+                    horiz_segs.append((0.5 * (y1 + y2), min(x1, x2), max(x1, x2), length))
+                elif -78.0 < ang < -22.0 and abs(dy) > 1e-3:
+                    x_mid = x1 + (mid_h - y1) * (dx / dy)
+                    if 0.05 * w <= x_mid <= 0.48 * w:
+                        left_segs.append((x_mid, dx / dy, length))
+                elif 22.0 < ang < 78.0 and abs(dy) > 1e-3:
+                    x_mid = x1 + (mid_h - y1) * (dx / dy)
+                    if 0.52 * w <= x_mid <= 0.95 * w:
+                        right_segs.append((x_mid, dx / dy, length))
+
+            def _best_cluster_1d(items: List[Tuple[float, float]], tol: float) -> Optional[float]:
+                if not items:
+                    return None
+                best_score = -1.0
+                best_val = None
+                for val_c, _ in items:
+                    cluster = [(v, wt) for v, wt in items if abs(v - val_c) <= tol]
+                    score = sum(wt for _, wt in cluster)
+                    if score > best_score:
+                        best_score = score
+                        best_val = sum(v * wt for v, wt in cluster) / max(1e-6, score)
+                return best_val
+
+            def _fit_sideline(segs: List[Tuple[float, float, float]], tol_x: float) -> Optional[Tuple[float, float]]:
+                if not segs:
+                    return None
+                xm_best = _best_cluster_1d([(xm, wt) for xm, _, wt in segs], tol_x)
+                if xm_best is None:
+                    return None
+                cluster = [(xm, sl, wt) for xm, sl, wt in segs if abs(xm - xm_best) <= tol_x]
+                tot_w = max(1e-6, sum(wt for _, _, wt in cluster))
+                return (
+                    sum(xm * wt for xm, _, wt in cluster) / tot_w,
+                    sum(sl * wt for _, sl, wt in cluster) / tot_w,
+                )
+
+            left_line = _fit_sideline(left_segs, tol_x=0.03 * w)
+            right_line = _fit_sideline(right_segs, tol_x=0.03 * w)
+
+            # Fallback sideline slopes/x_mid from init_corners if one side wasn't detected
+            if left_line is None:
+                dx_l = init_corners[3][0] - init_corners[0][0]
+                dy_l = max(1.0, init_corners[3][1] - init_corners[0][1])
+                sl_l = dx_l / dy_l
+                left_line = (init_corners[0][0] + (mid_h - init_corners[0][1]) * sl_l, sl_l)
+            if right_line is None:
+                dx_r = init_corners[2][0] - init_corners[1][0]
+                dy_r = max(1.0, init_corners[2][1] - init_corners[1][1])
+                sl_r = dx_r / dy_r
+                right_line = (init_corners[1][0] + (mid_h - init_corners[1][1]) * sl_r, sl_r)
+
+            def _x_at_y(line_param: Tuple[float, float], y: float) -> float:
+                return line_param[0] + (y - mid_h) * line_param[1]
+
+            # Measure white-line pixel coverage across the exact court span [xl(y), xr(y)]
+            # This is immune to sponsor logos, shadows, and duplicate Hough segments.
+            white_band = cv2.dilate((white_mask > 0).astype(np.float32), np.ones((3, 3), np.uint8))
+
+            def _best_row_coverage(y_lo: int, y_hi: int, min_cov: float = 0.25) -> Optional[float]:
+                best_cov = -1.0
+                best_y = None
+                for y_row in range(max(0, y_lo), min(h, y_hi)):
+                    xl = max(0, int(round(_x_at_y(left_line, float(y_row)))))
+                    xr = min(w - 1, int(round(_x_at_y(right_line, float(y_row)))))
+                    if xr > xl + 40:
+                        cov = float(white_band[y_row, xl:xr].mean())
+                        if cov > best_cov:
+                            best_cov = cov
+                            best_y = float(y_row)
+                return best_y if (best_y is not None and best_cov >= min_cov) else None
+
+            far_y_init = 0.5 * (init_corners[0][1] + init_corners[1][1])
+            near_y_init = 0.5 * (init_corners[2][1] + init_corners[3][1])
+
+            near_y = _best_row_coverage(int(0.64 * h), int(0.93 * h), min_cov=0.45)
+            if near_y is None:
+                near_y = near_y_init
+
+            # Detect near kitchen line (y = 29ft) to lock far_y via projective cross-ratio
+            nk_y = _best_row_coverage(int(0.44 * h), int(0.62 * h), min_cov=0.45)
+            far_y = _best_row_coverage(int(0.14 * h), int(0.29 * h), min_cov=0.15)
+
+            if nk_y is not None and near_y > nk_y + 0.12 * h:
+                best_far = far_y
+                best_err = 999.0
+                y_search_lo = max(0.14 * h, far_y_init - 0.08 * h)
+                y_search_hi = min(0.30 * h, far_y_init + 0.08 * h)
+                for cand_yf in np.linspace(y_search_lo, y_search_hi, 81):
+                    test_corners = [
+                        (_x_at_y(left_line, cand_yf), float(cand_yf)),
+                        (_x_at_y(right_line, cand_yf), float(cand_yf)),
+                        (_x_at_y(right_line, near_y), float(near_y)),
+                        (_x_at_y(left_line, near_y), float(near_y)),
+                    ]
+                    H_test, _ = cv2.findHomography(
+                        np.array([[0, 0], [20, 0], [20, 44], [0, 44]], dtype=np.float32),
+                        np.array(test_corners, dtype=np.float32),
+                    )
+                    if H_test is not None:
+                        pt = cv2.perspectiveTransform(np.array([[[10.0, 29.0]]], dtype=np.float32), H_test)
+                        nk_pred = float(pt[0, 0, 1])
+                        err = abs(nk_pred - nk_y)
+                        if far_y is not None:
+                            err += 0.20 * abs(cand_yf - far_y)
+                        if err < best_err:
+                            best_err = err
+                            best_far = float(cand_yf)
+                if best_far is not None and best_err < 0.04 * h:
+                    far_y = best_far
+
+            if far_y is None:
+                far_y = far_y_init
+
+            refined = [
+                (float(_x_at_y(left_line, far_y)), float(far_y)),
+                (float(_x_at_y(right_line, far_y)), float(far_y)),
+                (float(_x_at_y(right_line, near_y)), float(near_y)),
+                (float(_x_at_y(left_line, near_y)), float(near_y)),
+            ]
+
+            # Sanity guard: valid perspective trapezoid inside frame bounds
+            fl, fr, nr, nl = refined
+            if (
+                0.0 <= fl[0] < fr[0] <= w
+                and -0.02 * w <= nl[0] < nr[0] <= 1.02 * w
+                and (fr[0] - fl[0]) < 0.90 * (nr[0] - nl[0])
+                and 0.10 * h < far_y < 0.45 * h
+                and 0.55 * h < near_y < 0.96 * h
+            ):
+                return refined
+            return init_corners
         except Exception:
             return init_corners
 

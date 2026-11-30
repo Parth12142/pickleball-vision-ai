@@ -45,7 +45,6 @@
             Subscriptions
           </button>
           <button class="nav-menu-btn" data-page="ai-coach">
-            <span class="soon-dot"></span>
             AI Coach
           </button>
           <button class="nav-menu-btn" data-page="scoring">
@@ -513,6 +512,46 @@
          PAGE 2: 3-TIER BUSINESS SUBSCRIPTION PAGE
          (1. PADDLE FREE • 2. PADDLE PRO • 3. PADDLE PREMIUM)
          ==================================================================== -->
+    <section id="page-ai-coach" class="page-view hidden">
+      <div class="page-container coach-page">
+        <p class="coach-eyebrow">PICKVIZ / COACH</p>
+        <h1>Learn from your court position.</h1>
+        <p>Choose a processed telemetry file and your player slot to get a court-position review and a practice idea.</p>
+        <div class="coach-live">
+          <h2>Live joint tracking</h2>
+          <p>Use your camera or choose a video. Skeletons appear on each analyzed frame for every detected person.</p>
+          <div class="coach-controls">
+            <button id="coach-camera" type="button">Start camera</button>
+            <label class="coach-video-label">Choose video<input id="coach-video-file" type="file" accept="video/*" /></label>
+            <button id="coach-stop" type="button">Stop</button>
+          </div>
+          <video id="coach-video" playsinline muted controls hidden></video>
+          <canvas id="coach-pose-canvas" aria-label="Video with detected player joints"></canvas>
+          <p id="coach-live-status" role="status">Choose a source to begin.</p>
+          <div id="coach-measurements" class="coach-measurements" aria-live="off"></div>
+          <p>Elbow and knee angles are estimated in the image plane. Wrist position is compared with the detected nose, as a visual reach cue for reviewing overhead shots. These measurements do not identify a smash or establish an ideal contact height.</p>
+          <p>Points are 2D estimates, not medical measurements. Occlusion, distance and motion can hide or misplace joints. Processing speed depends on your hardware; person identities are not tracked across frames.</p>
+        </div>
+        <h2>Position review</h2>
+        <form id="coach-form" class="coach-form">
+          <label>Telemetry JSON <input id="coach-file" type="file" accept=".json,application/json" required /></label>
+          <label>Player <select id="coach-player"><option>P1</option><option>P2</option><option>P3</option><option>P4</option></select></label>
+          <button type="submit">Analyze my play →</button>
+        </form>
+        <p id="coach-status" role="alert"></p>
+        <div id="coach-result" class="coach-results" hidden>
+          <p id="coach-summary"></p>
+          <div class="coach-metrics">
+            <div><strong id="coach-line"></strong><span>within 10 ft of the net</span></div>
+            <div><strong id="coach-deep"></strong><span>more than 15 ft from the net</span></div>
+          </div>
+          <h2>Coaching focus</h2><p id="coach-focus"></p>
+          <h2>Try this drill</h2><p>With a partner, practice hitting a controlled shot from the baseline, moving forward when it is safe, and stopping in a balanced ready position. Repeat 10 times, then review the video together.</p>
+        </div>
+        <p class="coach-note">This local, rule-based review uses estimated foot positions; it does not analyze strokes, pose, shot quality, or rally context. Percentages describe usable observed frames, not the whole match. Verify player identity and court calibration in the video. Your file stays in your browser.</p>
+      </div>
+    </section>
+
     <section id="page-subscriptions" class="page-view hidden">
       <div class="page-container">
         <div class="sub-hero-wrap">
