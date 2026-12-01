@@ -2,12 +2,29 @@
 """Run a bounded, read-only discussion between local Codex and agy sessions."""
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _resolve_bin(name: str, fallbacks: list[str]) -> str:
+    found = shutil.which(name)
+    if found:
+        return found
+    for candidate in fallbacks:
+        expanded = os.path.expanduser(candidate)
+        if os.path.exists(expanded):
+            return expanded
+    return name
+
+
+AGY_BIN = _resolve_bin('agy', ['/snap/bin/agy', '~/.local/bin/agy'])
+CODEX_BIN = _resolve_bin('codex', ['~/.local/bin/codex', '/usr/local/bin/codex'])
 
 
 def call(argv, timeout=180):
@@ -18,7 +35,7 @@ def call(argv, timeout=180):
 
 
 def agy(prompt, conversation=None):
-    command = ['agy', '--print', prompt, '--output-format', 'json', '--print-timeout', '150s', '--sandbox']
+    command = [AGY_BIN, '--print', prompt, '--output-format', 'json', '--print-timeout', '150s', '--sandbox']
     if conversation:
         command += ['--conversation', conversation]
     result = json.loads(call(command))
@@ -28,7 +45,7 @@ def agy(prompt, conversation=None):
 
 
 def codex(prompt, thread=None):
-    command = ['codex', 'exec', '--sandbox', 'read-only', '--json']
+    command = [CODEX_BIN, 'exec', '--sandbox', 'read-only', '--json']
     if thread:
         command += ['resume', thread]
     command.append(prompt)
@@ -62,8 +79,10 @@ def main():
         print(f'\n[{agent}]\n{message}', flush=True)
 
     for i in range(args.rounds):
+        print(f'⏳ [Round {i + 1}/{args.rounds}] Waiting for Antigravity (agy)...', flush=True)
         agy_id, a = agy(context if i == 0 else 'Your peer Codex replied below. Respond to the task constructively and concisely:\n' + c, agy_id)
         record('agy', agy_id, a)
+        print(f'\n⏳ [Round {i + 1}/{args.rounds}] Waiting for Codex...', flush=True)
         codex_id, c = codex(context + '\nYour peer agy says:\n' + a if i == 0 else 'Your peer agy replied:\n' + a, codex_id)
         record('codex', codex_id, c)
     print(f'\nFinished {args.rounds} exchange(s). Log: {args.log}', flush=True)

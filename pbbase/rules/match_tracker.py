@@ -103,7 +103,11 @@ def _resolve_fps(telemetry_data: Dict[str, Any]) -> float:
     return 30.0
 
 
-def _infer_net_stall_winner(telemetry_data: Dict[str, Any]) -> Tuple[Optional[int], Optional[str], str]:
+def _infer_net_stall_winner(
+    telemetry_data: Dict[str, Any],
+    win_start: Optional[int] = None,
+    win_end: Optional[int] = None,
+) -> Tuple[Optional[int], Optional[str], str]:
     """Detect a post-last-contact net-stall / dead-ball ending independent of ground bounces."""
     stream = telemetry_data.get("telemetry_stream", [])
     total_frames = len(stream)
@@ -112,21 +116,29 @@ def _infer_net_stall_winner(telemetry_data: Dict[str, Any]) -> Tuple[Optional[in
     if total_frames < min_clip_frames:
         return None, None, ""
 
+    first_f = int(stream[0].get("frame_idx", 0)) if win_start is None else win_start
+    last_clip_f = int(stream[-1].get("frame_idx", total_frames - 1))
+    end_f = last_clip_f if win_end is None else win_end
+
     valid_ball_frames: List[Tuple[int, float, float, Optional[float]]] = []
     for idx_s, fr in enumerate(stream):
+        fi = int(fr.get("frame_idx", idx_s))
+        if not (first_f <= fi <= end_f):
+            continue
         b_rec = fr.get("ball")
         if b_rec and b_rec.get("court_ft") and not b_rec.get("interpolated", False):
             cx, cy = float(b_rec["court_ft"][0]), float(b_rec["court_ft"][1])
             spd = float(b_rec["speed_mph"]) if b_rec.get("speed_mph") is not None else None
-            valid_ball_frames.append((int(fr.get("frame_idx", idx_s)), cx, cy, spd))
+            valid_ball_frames.append((fi, cx, cy, spd))
 
     if len(valid_ball_frames) < 2:
         return None, None, ""
 
     last_f, end_x, end_y, _ = valid_ball_frames[-1]
-    min_trailing = max(10, int(round(fps * (25.0 / 30.0))))
-    trailing_absent = (int(stream[-1].get("frame_idx", total_frames - 1)) - last_f) >= min_trailing
-    near_net = abs(end_y - CourtGeometry.NET_Y_FT) <= 3.0 and (-1.0 <= end_x <= CourtGeometry.WIDTH_FT + 1.0)
+    min_trailing = max(8, int(round(fps * (15.0 / 30.0))))
+    has_gap_after = end_f < last_clip_f
+    trailing_absent = has_gap_after or ((end_f - last_f) >= min_trailing)
+    near_net = abs(end_y - CourtGeometry.NET_Y_FT) <= 4.0 and (-1.0 <= end_x <= CourtGeometry.WIDTH_FT + 1.0)
     if not (trailing_absent and near_net):
         return None, None, ""
 
@@ -148,7 +160,7 @@ def _infer_net_stall_winner(telemetry_data: Dict[str, Any]) -> Tuple[Optional[in
         (hitting_side == "A" and end_y >= CourtGeometry.NET_Y_FT - 0.5)
         or (hitting_side == "B" and end_y <= CourtGeometry.NET_Y_FT + 0.5)
     )
-    tail_win = max(3, int(round(fps * 0.2)))
+    tail_win = max(3, int(round(fps * 0.25)))
     tail_pts = [pt for pt in valid_ball_frames if last_f - pt[0] <= tail_win]
     tail_disp = (
         ((tail_pts[-1][1] - tail_pts[0][1]) ** 2 + (tail_pts[-1][2] - tail_pts[0][2]) ** 2) ** 0.5
@@ -169,9 +181,17 @@ def _infer_net_stall_winner(telemetry_data: Dict[str, Any]) -> Tuple[Optional[in
     return None, None, ""
 
 
-def _ball_crosses_after(telemetry_data: Dict[str, Any], frame: int, landing_y: float) -> bool:
+def _ball_crosses_after(
+    telemetry_data: Dict[str, Any],
+    frame: int,
+    landing_y: float,
+    window_s: float = 1.5,
+    win_end: Optional[int] = None,
+) -> bool:
     """Reject a proposed terminal event if observed play promptly crosses the net."""
-    limit = frame + max(1, int(round(2.0 * _resolve_fps(telemetry_data))))
+    limit = frame + max(1, int(round(window_s * _resolve_fps(telemetry_data))))
+    if win_end is not None:
+        limit = min(limit, win_end)
     landing_far = landing_y < CourtGeometry.NET_Y_FT
     for rec in telemetry_data.get("telemetry_stream", []):
         fi = int(rec.get("frame_idx", -1))
@@ -185,22 +205,180 @@ def _ball_crosses_after(telemetry_data: Dict[str, Any], frame: int, landing_y: f
     return False
 
 
-def _infer_rally_terminal_winner(
+def _infer_flight_oob_winner(
     telemetry_data: Dict[str, Any],
-    fsm: ScoringFSM,
+    win_start: int,
+    win_end: int,
+    ground_bounces_in_win: List[Dict[str, Any]],
 ) -> Tuple[Optional[int], Optional[str], str]:
-    """
-    Determine whether the clip exhibits a terminal rally outcome from the final ground bounce
-    or from a post-last-contact net-stall / dead-ball ending.
-    """
-    bounces = telemetry_data.get("bounces", [])
-    ground_bounces = [b for b in bounces if b.get("is_ground_bounce", True)]
-    if not ground_bounces:
-        return _infer_net_stall_winner(telemetry_data)
+    """Detect a ball hit over the net that flies out of bounds without bouncing in-court."""
+    stream = telemetry_data.get("telemetry_stream", [])
+    fps = _resolve_fps(telemetry_data)
+    margin = 0.5
+    deep_margin = 1.5
+    min_oob_obs = 2
+    lookback_cross = max(12, int(round(fps * 1.5)))
+    no_return_win = max(15, int(round(fps * 1.0)))
+    tail_slack = max(6, int(round(fps * 0.25)))
 
-    # An out ball ends the rally immediately, even if tracking continues and
-    # detects later bounces while players retrieve it or another rally begins.
-    for bounce in sorted(ground_bounces, key=lambda b: int(b["frame_idx"])):
+    obs: List[Tuple[int, float, float]] = []
+    for idx_s, fr in enumerate(stream):
+        fi = int(fr.get("frame_idx", idx_s))
+        if not (win_start <= fi <= win_end):
+            continue
+        b = fr.get("ball")
+        if b and b.get("court_ft") and not b.get("interpolated", False):
+            obs.append((fi, float(b["court_ft"][0]), float(b["court_ft"][1])))
+
+    if len(obs) < 4:
+        return None, None, ""
+
+    in_bounce_frames = [
+        (int(b["frame_idx"]), float(b["court_ft"][1]))
+        for b in ground_bounces_in_win
+        if b.get("court_ft")
+        and 0.0 <= float(b["court_ft"][0]) <= CourtGeometry.WIDTH_FT
+        and 0.0 <= float(b["court_ft"][1]) <= CourtGeometry.LENGTH_FT
+    ]
+
+    def _is_oob(x: float, y: float, m: float) -> bool:
+        return (
+            x < -m or x > CourtGeometry.WIDTH_FT + m
+            or y < -m or y > CourtGeometry.LENGTH_FT + m
+        )
+
+    # Walk backwards from the end of the window to find a terminal flight OOB exit
+    # (e.g., ball crosses net and exits past baseline or sideline without bouncing in-bounds).
+    i = len(obs) - 1
+    while i >= min_oob_obs:
+        fi_end, x_end, y_end = obs[i]
+        if not _is_oob(x_end, y_end, deep_margin):
+            i -= 1
+            continue
+
+        # Find contiguous OOB run ending at i
+        j = i
+        while j > 0:
+            _, xj, yj = obs[j - 1]
+            if _is_oob(xj, yj, margin):
+                j -= 1
+            else:
+                break
+
+        run_len = i - j + 1
+        oob_start_f, oob_start_x, oob_start_y = obs[j]
+        if run_len < min_oob_obs:
+            i = j - 1
+            continue
+
+        # Must be at the tail of the rally window (no ball observed in play after OOB exit)
+        if i < len(obs) - 1:
+            i = j - 1
+            continue
+        dist_start = max(
+            max(0.0, -oob_start_x, oob_start_x - CourtGeometry.WIDTH_FT),
+            max(0.0, -oob_start_y, oob_start_y - CourtGeometry.LENGTH_FT),
+        )
+        dist_end = max(
+            max(0.0, -x_end, x_end - CourtGeometry.WIDTH_FT),
+            max(0.0, -y_end, y_end - CourtGeometry.LENGTH_FT),
+        )
+        if dist_end <= dist_start + 0.5:
+            i = j - 1
+            continue
+
+        # Must not cross back or bounce in-bounds on receiving side
+        landing_is_far = oob_start_y < CourtGeometry.NET_Y_FT
+        receiving_team = "B" if landing_is_far else "A"
+        crossed_back = any(
+            fi > fi_end and fi <= fi_end + no_return_win
+            and ((cy < CourtGeometry.NET_Y_FT) != landing_is_far)
+            for fi, _, cy in obs
+        )
+        bounced_in_after = any(
+            bf >= oob_start_f and ((by < CourtGeometry.NET_Y_FT) == landing_is_far)
+            for bf, by in in_bounce_frames
+        )
+        if crossed_back or bounced_in_after:
+            i = j - 1
+            continue
+
+        # Verify shot originated from the opposite side within lookback_cross without bouncing in-bounds on receiving side
+        origin_f = None
+        for fk, _, yk in reversed(obs[:j]):
+            if oob_start_f - fk > lookback_cross:
+                break
+            if (yk >= CourtGeometry.NET_Y_FT) == landing_is_far:
+                origin_f = fk
+                break
+        if origin_f is None:
+            i = j - 1
+            continue
+
+        bounced_in_between = any(
+            origin_f <= bf <= oob_start_f and ((by < CourtGeometry.NET_Y_FT) == landing_is_far)
+            for bf, by in in_bounce_frames
+        )
+        if bounced_in_between:
+            i = j - 1
+            continue
+
+        detail = (
+            f"Shot flew out-of-bounds @ ({oob_start_x:.1f}, {oob_start_y:.1f})ft "
+            f"on f.{oob_start_f} without bouncing in-bounds -> Team {receiving_team} wins rally"
+        )
+        return oob_start_f, receiving_team, detail
+
+    return None, None, ""
+
+
+def _segment_rally_windows(telemetry_data: Dict[str, Any]) -> List[Tuple[int, int]]:
+    """Split telemetry into active rally frame windows separated by ball-absence gaps."""
+    stream = telemetry_data.get("telemetry_stream", [])
+    if not stream:
+        return []
+    fps = _resolve_fps(telemetry_data)
+    min_gap_frames = max(18, int(round(fps * 0.65)))
+    first_f = int(stream[0].get("frame_idx", 0))
+    last_f = int(stream[-1].get("frame_idx", len(stream) - 1))
+
+    obs_frames = [
+        int(fr.get("frame_idx", idx))
+        for idx, fr in enumerate(stream)
+        if fr.get("ball") and not fr["ball"].get("interpolated", False)
+    ]
+    if len(obs_frames) < 2:
+        return [(first_f, last_f)]
+
+    windows: List[Tuple[int, int]] = []
+    win_start = first_f
+    for i in range(1, len(obs_frames)):
+        if obs_frames[i] - obs_frames[i - 1] >= min_gap_frames:
+            windows.append((win_start, obs_frames[i - 1]))
+            win_start = obs_frames[i]
+    windows.append((win_start, last_f))
+    return windows
+
+
+def _infer_window_outcome(
+    telemetry_data: Dict[str, Any],
+    win_start: int,
+    win_end: int,
+) -> Tuple[Optional[int], Optional[str], str]:
+    """Infer at most one terminal rally outcome inside a single rally window."""
+    stream = telemetry_data.get("telemetry_stream", [])
+    fps = _resolve_fps(telemetry_data)
+    bounces = [
+        b for b in telemetry_data.get("bounces", [])
+        if win_start <= int(b.get("frame_idx", -1)) <= win_end
+    ]
+    ground_bounces = sorted(
+        [b for b in bounces if b.get("is_ground_bounce", True)],
+        key=lambda b: int(b["frame_idx"]),
+    )
+
+    # 1. Out-of-bounds ground bounce
+    for bounce in ground_bounces:
         point = bounce.get("court_ft")
         if point is None:
             continue
@@ -208,15 +386,11 @@ def _infer_rally_terminal_winner(
         if not (0.0 <= x <= CourtGeometry.WIDTH_FT and 0.0 <= y <= CourtGeometry.LENGTH_FT):
             frame = int(bounce["frame_idx"])
             landing_is_far = y < CourtGeometry.NET_Y_FT
-            # An out-of-bounds location alone can be a warm-up bounce, a
-            # serve preparation, or a bad projection at a clip cut. Require
-            # observed ball positions on the opposite court during this shot.
-            # This is still an estimate: it does not establish the last hit.
-            lookback = max(1, int(round(_resolve_fps(telemetry_data) * 1.5)))
+            lookback = max(1, int(round(fps * 1.5)))
             origin_seen = False
-            for fr in telemetry_data.get("telemetry_stream", []):
+            for fr in stream:
                 fi = int(fr.get("frame_idx", -1))
-                if not frame - lookback <= fi < frame:
+                if not max(win_start, frame - lookback) <= fi < frame:
                     continue
                 ball = fr.get("ball") or {}
                 court = ball.get("court_ft")
@@ -225,47 +399,43 @@ def _infer_rally_terminal_winner(
                 if (float(court[1]) >= CourtGeometry.NET_Y_FT) == landing_is_far:
                     origin_seen = True
                     break
-            if not origin_seen or _ball_crosses_after(telemetry_data, frame, y):
+            if not origin_seen or _ball_crosses_after(telemetry_data, frame, y, window_s=1.5, win_end=win_end):
                 continue
             winner = "B" if landing_is_far else "A"
             detail = f"Shot landed out-of-bounds @ ({x:.1f}, {y:.1f})ft on f.{frame} -> Team {winner} wins rally"
             return frame, winner, detail
 
-    # Unsupported out-of-bounds candidates must not be reinterpreted below
-    # as an in-court double bounce or unreturned winner.
-    ground_bounces = [b for b in ground_bounces if b.get("court_ft")
-                      and 0.0 <= float(b["court_ft"][0]) <= CourtGeometry.WIDTH_FT
-                      and 0.0 <= float(b["court_ft"][1]) <= CourtGeometry.LENGTH_FT]
-    if not ground_bounces:
-        return _infer_net_stall_winner(telemetry_data)
-    last_gb = ground_bounces[-1]
-    c_ft = last_gb["court_ft"]
-    bx, by = float(c_ft[0]), float(c_ft[1])
-    b_frame = int(last_gb["frame_idx"])
+    in_bounces = [
+        b for b in ground_bounces
+        if b.get("court_ft")
+        and 0.0 <= float(b["court_ft"][0]) <= CourtGeometry.WIDTH_FT
+        and 0.0 <= float(b["court_ft"][1]) <= CourtGeometry.LENGTH_FT
+    ]
 
-    # Check for a terminal Double-Bounce (two consecutive ground bounces on the same side
-    # within <= ~0.83s and <= 7.0 ft without being returned)
-    fps = _resolve_fps(telemetry_data)
+    # 2. Double-bounce inside the window (two consecutive in-bounds bounces on same side)
     min_db_frames = max(3, int(round(4.0 * fps / 30.0)))
-    max_db_frames = max(8, int(round(25.0 * fps / 30.0)))
+    max_db_frames = max(8, int(round(28.0 * fps / 30.0)))
     pre_lookback = max(15, int(round(45.0 * fps / 30.0)))
     pre_skip = max(2, int(round(4.0 * fps / 30.0)))
-    if len(ground_bounces) >= 2:
-        b_prev = ground_bounces[-2]
+    for idx_b in range(1, len(in_bounces)):
+        b_prev = in_bounces[idx_b - 1]
+        b_curr = in_bounces[idx_b]
         b_prev_f = int(b_prev["frame_idx"])
-        b_prev_ft = b_prev.get("court_ft") or [10.0, 22.0]
-        px_prev, py_prev = float(b_prev_ft[0]), float(b_prev_ft[1])
-        df_db = b_frame - b_prev_f
+        b_curr_f = int(b_curr["frame_idx"])
+        px_prev, py_prev = float(b_prev["court_ft"][0]), float(b_prev["court_ft"][1])
+        bx, by = float(b_curr["court_ft"][0]), float(b_curr["court_ft"][1])
+        df_db = b_curr_f - b_prev_f
         dist_db = float(((bx - px_prev) ** 2 + (by - py_prev) ** 2) ** 0.5)
         same_side = (py_prev < CourtGeometry.NET_Y_FT) == (by < CourtGeometry.NET_Y_FT)
-        if (same_side and min_db_frames <= df_db <= max_db_frames and dist_db <= 7.0
-                and not _ball_crosses_after(telemetry_data, b_frame, by)):
-            stream = telemetry_data.get("telemetry_stream", [])
-            total_frames = len(stream)
+        if (same_side and min_db_frames <= df_db <= max_db_frames and dist_db <= 8.5
+                and not _ball_crosses_after(telemetry_data, b_curr_f, by, window_s=1.5, win_end=win_end)):
             hitting_side = None
-            for f_pre in range(max(0, b_prev_f - pre_lookback), max(0, b_prev_f - pre_skip)):
-                b_pre = (stream[f_pre].get("ball") or {}) if f_pre < total_frames else {}
-                if b_pre.get("court_ft"):
+            for fr in stream:
+                fi = int(fr.get("frame_idx", -1))
+                if not max(win_start, b_prev_f - pre_lookback) <= fi < max(win_start, b_prev_f - pre_skip):
+                    continue
+                b_pre = fr.get("ball") or {}
+                if b_pre.get("court_ft") and not b_pre.get("interpolated", False):
                     py_pre = float(b_pre["court_ft"][1])
                     if py_pre >= CourtGeometry.NET_Y_FT + 1.5:
                         hitting_side = "A"
@@ -275,56 +445,118 @@ def _infer_rally_terminal_winner(
                         break
             landing_side = "B" if by < CourtGeometry.NET_Y_FT else "A"
             winner = hitting_side if hitting_side in ("A", "B") else ("A" if landing_side == "B" else "B")
-            detail = f"Double-bounce winner @ ({bx:.1f}, {by:.1f})ft on f.{b_frame} -> Team {winner} wins rally"
-            return b_frame, winner, detail
+            detail = f"Double-bounce winner @ ({bx:.1f}, {by:.1f})ft on f.{b_curr_f} -> Team {winner} wins rally"
+            return b_curr_f, winner, detail
 
-    # Check if the final ground bounce ends the point inside the court (e.g. dead net drop or unreturned winner)
-    has_later_play = any(int(b["frame_idx"]) > b_frame + pre_skip for b in bounces)
-    stream = telemetry_data.get("telemetry_stream", [])
-    total_frames = len(stream)
-    min_end_frames = max(10, int(round(25.0 * fps / 30.0)))
-    min_unreturned_frames = max(12, int(round(32.0 * fps / 30.0)))
-    pre_opp_skip = max(4, int(round(8.0 * fps / 30.0)))
-    if (not has_later_play) and (total_frames - b_frame >= min_end_frames):
-        landing_side = "B" if by < CourtGeometry.NET_Y_FT else "A"
-        crossed_after = False
-        post_speeds = []
-        for fr in stream[b_frame + 1 :]:
-            b_rec = fr.get("ball")
-            if b_rec and b_rec.get("court_ft"):
-                cy = float(b_rec["court_ft"][1])
-                side_now = "B" if cy < CourtGeometry.NET_Y_FT else "A"
-                if side_now != landing_side:
-                    crossed_after = True
-                    break
-                if b_rec.get("speed_mph") is not None:
-                    post_speeds.append(float(b_rec["speed_mph"]))
+    # 3. Flight out-of-bounds without bouncing in opponent's court
+    oob_f, oob_w, oob_detail = _infer_flight_oob_winner(telemetry_data, win_start, win_end, in_bounces)
+    if oob_f is not None and oob_w is not None:
+        return oob_f, oob_w, oob_detail
 
-        if not crossed_after:
-            # Check whether the shot originated from the opposite side within the prior ~1.5s
-            opposite_side = "A" if landing_side == "B" else "B"
-            came_from_opposite = False
-            for f_pre in range(max(0, b_frame - pre_lookback), max(0, b_frame - pre_opp_skip)):
-                b_pre = (stream[f_pre].get("ball") or {}) if f_pre < total_frames else {}
-                if b_pre.get("court_ft"):
-                    py_ft = float(b_pre["court_ft"][1])
-                    side_pre = "B" if py_ft < CourtGeometry.NET_Y_FT else "A"
-                    if side_pre == opposite_side:
-                        came_from_opposite = True
+    # 4. Final ground bounce in window: net fault (own-side dead drop) or unreturned winner
+    if in_bounces:
+        last_gb = in_bounces[-1]
+        bx, by = float(last_gb["court_ft"][0]), float(last_gb["court_ft"][1])
+        b_frame = int(last_gb["frame_idx"])
+        has_later_play = any(int(b["frame_idx"]) > b_frame + pre_skip for b in bounces)
+        min_end_frames = max(8, int(round(15.0 * fps / 30.0)))
+        min_unreturned_frames = max(12, int(round(20.0 * fps / 30.0)))
+        pre_opp_skip = max(3, int(round(6.0 * fps / 30.0)))
+        if (not has_later_play) and (win_end - b_frame >= min_end_frames):
+            landing_side = "B" if by < CourtGeometry.NET_Y_FT else "A"
+            crossed_after = False
+            post_speeds = []
+            for fr in stream:
+                fi = int(fr.get("frame_idx", -1))
+                if not b_frame < fi <= win_end:
+                    continue
+                b_rec = fr.get("ball")
+                if b_rec and b_rec.get("court_ft") and not b_rec.get("interpolated", False):
+                    cy = float(b_rec["court_ft"][1])
+                    side_now = "B" if cy < CourtGeometry.NET_Y_FT else "A"
+                    if side_now != landing_side:
+                        crossed_after = True
                         break
+                    if b_rec.get("speed_mph") is not None:
+                        post_speeds.append(float(b_rec["speed_mph"]))
 
-            if (not came_from_opposite) and post_speeds and min(post_speeds) < 8.0:
-                # Net fault: ball failed to cross net and dropped dead on hitting team's own side
-                winner = opposite_side
-                detail = f"Net fault / dead ball on Team {landing_side} side @ ({bx:.1f}, {by:.1f})ft on f.{b_frame} -> Team {winner} wins rally"
-                return b_frame, winner, detail
-            elif came_from_opposite and (total_frames - b_frame) >= min_unreturned_frames:
-                # Unreturned winner bounce on receiving side
-                winner = opposite_side
-                detail = f"Unreturned winner bounce @ ({bx:.1f}, {by:.1f})ft on f.{b_frame} -> Team {winner} wins rally"
-                return b_frame, winner, detail
+            if not crossed_after:
+                opposite_side = "A" if landing_side == "B" else "B"
+                came_from_opposite = False
+                for fr in stream:
+                    fi = int(fr.get("frame_idx", -1))
+                    if not max(win_start, b_frame - pre_lookback) <= fi < max(win_start, b_frame - pre_opp_skip):
+                        continue
+                    b_pre = fr.get("ball") or {}
+                    if b_pre.get("court_ft") and not b_pre.get("interpolated", False):
+                        py_ft = float(b_pre["court_ft"][1])
+                        side_pre = "B" if py_ft < CourtGeometry.NET_Y_FT else "A"
+                        if side_pre == opposite_side:
+                            came_from_opposite = True
+                            break
 
-    return _infer_net_stall_winner(telemetry_data)
+                if (not came_from_opposite) and ((post_speeds and min(post_speeds) < 12.0) or abs(by - CourtGeometry.NET_Y_FT) <= 6.0):
+                    winner = opposite_side
+                    detail = f"Net fault / dead ball on Team {landing_side} side @ ({bx:.1f}, {by:.1f})ft on f.{b_frame} -> Team {winner} wins rally"
+                    return b_frame, winner, detail
+                elif came_from_opposite and (win_end - b_frame) >= min_unreturned_frames:
+                    winner = opposite_side
+                    detail = f"Unreturned winner bounce @ ({bx:.1f}, {by:.1f})ft on f.{b_frame} -> Team {winner} wins rally"
+                    return b_frame, winner, detail
+
+    # 5. Net-stall / dead-ball ending without a ground bounce
+    return _infer_net_stall_winner(telemetry_data, win_start=win_start, win_end=win_end)
+
+
+def infer_rally_outcomes(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Infer chronological rally outcomes (OOB, net fault, double bounce, unreturned winner)."""
+    windows = _segment_rally_windows(telemetry_data)
+    if not windows:
+        return []
+    fps = _resolve_fps(telemetry_data)
+    min_cooldown = max(30, int(round(fps * 1.0)))
+    outcomes: List[Dict[str, Any]] = []
+    last_ev_frame: Optional[int] = None
+    for win_start, win_end in windows:
+        if last_ev_frame is not None and win_end - last_ev_frame < min_cooldown:
+            continue
+        effective_start = max(win_start, last_ev_frame + 1) if last_ev_frame is not None else win_start
+        f_idx, winner, reason = _infer_window_outcome(telemetry_data, effective_start, win_end)
+        if f_idx is None or winner not in ("A", "B"):
+            continue
+        if last_ev_frame is not None and f_idx - last_ev_frame < min_cooldown:
+            continue
+        if reason.startswith("Net fault"):
+            fault_type = "NET_FAULT"
+        elif reason.startswith("Double-bounce"):
+            fault_type = "DOUBLE_BOUNCE"
+        elif reason.startswith("Unreturned winner"):
+            fault_type = "UNRETURNED_WINNER"
+        else:
+            fault_type = "OUT_OF_BOUNDS"
+        outcomes.append({
+            "frame_idx": int(f_idx),
+            "winner_team": winner,
+            "reason": reason,
+            "fault_type": fault_type,
+        })
+        last_ev_frame = int(f_idx)
+    return outcomes
+
+
+def _infer_rally_terminal_winner(
+    telemetry_data: Dict[str, Any],
+    fsm: ScoringFSM,
+) -> Tuple[Optional[int], Optional[str], str]:
+    """
+    Determine whether the clip exhibits a terminal rally outcome from the final ground bounce
+    or from a post-last-contact net-stall / dead-ball ending.
+    """
+    outcomes = infer_rally_outcomes(telemetry_data)
+    if not outcomes:
+        return None, None, ""
+    first = outcomes[0]
+    return int(first["frame_idx"]), str(first["winner_team"]), str(first["reason"])
 
 
 def _is_serve_contact_verifiable(
@@ -388,6 +620,7 @@ class MatchScoreTracker:
         nvz_detector: Optional[NVZFootFaultDetector] = None,
         apply_inferred_outcome: bool = True,
         initial_serving_team: Optional[str] = None,
+        enable_nvz_faults: bool = True,
     ) -> Dict[str, Any]:
         """
         Process a full perception telemetry dictionary (from BasePerceptionPipeline) and emit:
@@ -488,20 +721,8 @@ class MatchScoreTracker:
             tb_states[f_idx] = tb_st.to_dict()
             nvz_states[f_idx] = nvz_st
 
-        # Resolve earliest terminal rally outcome (W4-03 Two-Bounce fault, W4-04 NVZ fault, or OOB/Net/Double-Bounce/Winner)
-        terminal_frame, inferred_winner, terminal_reason = _infer_rally_terminal_winner(telemetry_data, self.fsm)
-        inferred_fault_type: Optional[str] = None
-        if terminal_frame is not None:
-            if terminal_reason.startswith("Net fault"):
-                inferred_fault_type = "NET_FAULT"
-            elif terminal_reason.startswith("Double-bounce"):
-                inferred_fault_type = "DOUBLE_BOUNCE"
-            elif terminal_reason.startswith("Unreturned winner"):
-                inferred_fault_type = "UNRETURNED_WINNER"
-            else:
-                inferred_fault_type = "OUT_OF_BOUNDS"
-        terminal_fault_type: Optional[str] = inferred_fault_type
-
+        # Resolve terminal rally outcomes (W4-03 Two-Bounce fault, optional W4-04 NVZ fault, and OOB/Net/Double-Bounce/Winner)
+        inferred_outcomes = infer_rally_outcomes(telemetry_data)
         candidates: List[Tuple[int, str, str, str]] = []
         if serve_valid is False and serve_bounce_frame is not None:
             candidates.append((serve_bounce_frame, self.fsm.receiving_team,
@@ -509,20 +730,37 @@ class MatchScoreTracker:
         if tb_enforcer.fault_event is not None:
             fe = tb_enforcer.fault_event
             candidates.append((fe.frame_idx, fe.rally_winner_team or "A", fe.reason, fe.event_type))
-        if nvz.fault_event is not None:
+        if enable_nvz_faults and nvz.fault_event is not None:
             fe_n = nvz.fault_event
             candidates.append((fe_n.frame_idx, fe_n.rally_winner_team, fe_n.reason, fe_n.fault_type))
-        if terminal_frame is not None and inferred_winner is not None and inferred_fault_type is not None:
-            candidates.append((terminal_frame, inferred_winner, terminal_reason, inferred_fault_type))
 
+        suggested_outcomes: List[Dict[str, Any]] = []
         if candidates:
             candidates.sort(key=lambda item: item[0])
-            terminal_frame, inferred_winner, terminal_reason, terminal_fault_type = candidates[0]
+            f0, w0, r0, ft0 = candidates[0]
+            if not inferred_outcomes or f0 <= int(inferred_outcomes[0]["frame_idx"]):
+                suggested_outcomes.append({
+                    "frame_idx": int(f0),
+                    "winner_team": w0,
+                    "reason": r0,
+                    "fault_type": ft0,
+                })
+                min_gap = max(30, int(round(_resolve_fps(telemetry_data) * 1.0)))
+                for oc in inferred_outcomes:
+                    if int(oc["frame_idx"]) - int(f0) >= min_gap:
+                        suggested_outcomes.append(oc)
+            else:
+                suggested_outcomes = list(inferred_outcomes)
+        else:
+            suggested_outcomes = list(inferred_outcomes)
 
-        suggested_outcome = None
-        if terminal_frame is not None and inferred_winner is not None:
-            suggested_outcome = {"frame_idx": terminal_frame, "winner_team": inferred_winner,
-                                 "reason": terminal_reason, "fault_type": terminal_fault_type}
+        suggested_outcome = suggested_outcomes[0] if suggested_outcomes else None
+        terminal_frame: Optional[int] = suggested_outcome["frame_idx"] if suggested_outcome else None
+        inferred_winner: Optional[str] = suggested_outcome["winner_team"] if suggested_outcome else None
+        terminal_reason: str = suggested_outcome["reason"] if suggested_outcome else ""
+        terminal_fault_type: Optional[str] = suggested_outcome["fault_type"] if suggested_outcome else None
+
+        active_events: List[Dict[str, Any]] = list(suggested_outcomes) if apply_inferred_outcome else []
         if not apply_inferred_outcome:
             terminal_frame, inferred_winner, terminal_reason, terminal_fault_type = None, None, "", None
 
@@ -533,9 +771,17 @@ class MatchScoreTracker:
             inferred_winner = forced_rally_winner
             terminal_reason = f"Explicit rally winner: Team {forced_rally_winner}"
             terminal_fault_type = "EXPLICIT_OUTCOME"
+            active_events = [{
+                "frame_idx": terminal_frame,
+                "winner_team": inferred_winner,
+                "reason": terminal_reason,
+                "fault_type": terminal_fault_type,
+            }]
 
         snapshots: List[FrameRuleSnapshot] = []
         transition_applied = False
+        active_event_idx = 0
+        last_fault_type: Optional[str] = None
         contact_count = 0
         max_concurrent_nvz = 0
 
@@ -547,12 +793,13 @@ class MatchScoreTracker:
                 contact_count += 1
 
             emitted_dict: Optional[Dict[str, Any]] = None
-            frame_fault: Optional[str] = None
-            if (not transition_applied) and (terminal_frame is not None) and (f_idx >= terminal_frame) and (inferred_winner is not None):
-                ev = self.fsm.advance_rally(inferred_winner, notes=terminal_reason)
+            while active_event_idx < len(active_events) and f_idx >= int(active_events[active_event_idx]["frame_idx"]):
+                ev_item = active_events[active_event_idx]
+                ev = self.fsm.advance_rally(ev_item["winner_team"], notes=ev_item.get("reason", ""))
                 emitted_dict = ev.to_dict()
                 transition_applied = True
-                frame_fault = terminal_fault_type
+                last_fault_type = ev_item.get("fault_type")
+                active_event_idx += 1
 
             ctx = self.fsm.get_serve_context()
             tb_f = tb_states[f_idx]
@@ -574,9 +821,9 @@ class MatchScoreTracker:
             if transition_applied:
                 ev_last = self.fsm.history[-1]
                 prefix = ""
-                if terminal_fault_type in ("SERVE_VOLLEY_FAULT", "RETURN_VOLLEY_FAULT"):
+                if last_fault_type in ("SERVE_VOLLEY_FAULT", "RETURN_VOLLEY_FAULT"):
                     prefix = "2-BOUNCE FAULT! "
-                elif terminal_fault_type and terminal_fault_type.startswith("NVZ_"):
+                elif last_fault_type and last_fault_type.startswith("NVZ_"):
                     prefix = "KITCHEN FOOT-FAULT! "
 
                 if ev_last.event_type == "SIDE_OUT":
@@ -629,7 +876,7 @@ class MatchScoreTracker:
                     nvz_status_text=nvz_f["status_text"],
                     nvz_players_in_zone=nvz_f["players_in_nvz"],
                     nvz_player_states=nvz_f["player_states"],
-                    fault_type=terminal_fault_type if transition_applied else None,
+                    fault_type=last_fault_type if transition_applied else None,
                     event_emitted=emitted_dict,
                     score_unverified=score_unverified_flag,
                 )
@@ -645,6 +892,7 @@ class MatchScoreTracker:
             "terminal_event_frame": terminal_frame,
             "terminal_fault_type": terminal_fault_type,
             "suggested_outcome": suggested_outcome,
+            "suggested_outcomes": suggested_outcomes,
             "fsm_summary": self.fsm.to_dict(),
             "two_bounce_summary": {
                 "assume_serve_start": assume_serve_start,

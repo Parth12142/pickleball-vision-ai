@@ -1545,5 +1545,39 @@
     "court_rmse_ft": 0.0,
     "telemetry_json": "output-JSON/clip4_base_telemetry.json",
     "preview_mp4": "outputs/clip4.mp4"
+  },
+  {
+    "run_id": 92,
+    "timestamp": "2026-12-01 12:39:23",
+    "clip": "match2.mp4",
+    "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/match2.mp4",
+    "resolution": "1296x738",
+    "fps": 30.0,
+    "frames_processed": 280,
+    "processing_fps": 0.7,
+    "ball_detection_rate_pct": 90.4,
+    "frames_with_ball": 253,
+    "mean_players_per_frame": 4.0,
+    "court_calibrated": true,
+    "court_rmse_ft": 0.0,
+    "telemetry_json": "output-JSON/match2_base_telemetry.json",
+    "preview_mp4": "outputs/match2.mp4"
+  },
+  {
+    "run_id": 93,
+    "timestamp": "2026-12-01 12:39:35",
+    "clip": "match_mlp.mp4",
+    "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/match_mlp.mp4",
+    "resolution": "1280x720",
+    "fps": 30.0,
+    "frames_processed": 300,
+    "processing_fps": 0.74,
+    "ball_detection_rate_pct": 82.0,
+    "frames_with_ball": 246,
+    "mean_players_per_frame": 4.0,
+    "court_calibrated": true,
+    "court_rmse_ft": 0.0,
+    "telemetry_json": "output-JSON/match_mlp_base_telemetry.json",
+    "preview_mp4": "outputs/match_mlp.mp4"
   }
 ]

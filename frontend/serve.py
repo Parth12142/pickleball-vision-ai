@@ -196,6 +196,7 @@ def verify_token(token: str):
 # ============================================================================
 
 PIPELINE_LOCK = threading.Lock()
+PIPELINE_RESULTS = {}
 PIPELINE_STATUS = {
     "running": False,
     "clip": None,
@@ -234,6 +235,7 @@ def get_clip_metadata(clip_path: str) -> dict:
         os.path.exists(os.path.join(ROOT_DIR, p))
         for p in (
             f"outputs/{stem}_base_telemetry.json",
+            f"output-JSON/{stem}_base_telemetry.json",
             f"data/{stem}_telemetry.json",
             f"data/{stem}_full_telemetry.json",
         )
@@ -281,53 +283,236 @@ def extract_frame0_path(clip_name: str) -> str:
     return cache_path
 
 
-def run_pipeline_worker(clip_name: str, max_frames: int = 60, multiscale: bool = False):
+def _normalize_serving_team(raw_team) -> str:
+    """Map UI/API serving team values ('near'/'far' or 'A'/'B') to USAP side 'A' (near) or 'B' (far)."""
+    val = str(raw_team or "near").strip().lower()
+    if val in ("far", "b"):
+        return "B"
+    return "A"
+
+
+def _normalize_score_format(raw_fmt) -> str:
+    """Map UI/API scoring format ('doubles'/'sideout'/'singles'/'rally') to apply_score_timeline values."""
+    val = str(raw_fmt or "doubles").strip().lower()
+    if val in ("singles",):
+        return "singles"
+    if val in ("rally",):
+        return "rally"
+    return "doubles"
+
+
+def run_pipeline_worker(
+    clip_name: str,
+    max_frames: int = 300,
+    multiscale: bool = False,
+    rally_score: list = None,
+    serving_team: str = "near",
+    server_number: int = 2,
+    score_format: str = "doubles",
+):
     global PIPELINE_STATUS
+    from pbbase.court.broadcast_fx import BroadcastAnimator
+    from pbbase.rules.match_tracker import MatchScoreTracker
+    from pbbase.rules.score_timeline import apply_score_timeline
+    from run_base import encode_h264, verify_and_refine_telemetry
+
+    serving_team_ab = _normalize_serving_team(serving_team)
+    score_fmt = _normalize_score_format(score_format)
+    srv_num = (int(server_number) if str(server_number) in ("1", "2") else 2) if score_fmt == "doubles" else None
+
     base = os.path.basename(clip_name)
     stem = os.path.splitext(base)[0]
     clip_path = os.path.join(ROOT_DIR, "clips", base)
     out_dir = os.path.join(ROOT_DIR, "outputs")
+    json_dir = os.path.join(ROOT_DIR, "output-JSON")
     os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(json_dir, exist_ok=True)
 
-    out_json = os.path.join(out_dir, f"{stem}_base_telemetry.json")
-    out_preview = os.path.join(out_dir, f"{stem}_base_preview.mp4")
+    out_json = os.path.join(json_dir, f"{stem}_base_telemetry.json")
+    score_report_path = os.path.join(json_dir, f"{stem}_score_review.json")
+    out_video = os.path.join(out_dir, f"{stem}.mp4")
 
     with PIPELINE_LOCK:
         PIPELINE_STATUS.update({
             "running": True,
             "clip": base,
             "progress_pct": 10,
-            "status": f"Initializing models for {base}...",
+            "status": f"Stage 1/4: Initializing perception & ball models for {base}...",
             "result": None,
             "error": None,
         })
+        PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
 
     try:
-        player_weights = os.path.join(ROOT_DIR, "weights/yolo26n.pt")
-        ball_weights = os.path.join(ROOT_DIR, "weights/ball_yolo26_best.pt")
-        if not os.path.exists(ball_weights):
-            ball_weights = os.path.join(ROOT_DIR, "weights/ball_colab_dukcv.pt")
+        player_candidates = [
+            os.path.join(ROOT_DIR, "weights/player_yolo26_best.pt"),
+            os.path.join(ROOT_DIR, "weights/yolo26n.pt"),
+        ]
+        player_weights = next((p for p in player_candidates if os.path.exists(p)), player_candidates[-1])
+
+        ball_candidates = [
+            os.path.join(ROOT_DIR, "weights/ball_yolo26_tuned.pt"),
+            os.path.join(ROOT_DIR, "weights/ball_yolo26_best.pt"),
+            os.path.join(ROOT_DIR, "weights/ball_colab_dukcv.pt"),
+        ]
+        ball_weights = next((p for p in ball_candidates if os.path.exists(p)), ball_candidates[-1])
 
         meta = get_clip_metadata(clip_path)
         adaptive_imgsz = 640 if (meta and meta["width"] <= 800) else 1312
+        saved_corners = CourtCalibrator.load_calibration_for_clip(base)
+
         pipeline = BasePerceptionPipeline(
             player_weights=player_weights,
             ball_weights=ball_weights,
             ball_imgsz=adaptive_imgsz,
             multiscale=multiscale,
             ball_max_coast=3,
-            render_minimap=False,
+            render_minimap=True,
         )
 
         with PIPELINE_LOCK:
             PIPELINE_STATUS["progress_pct"] = 30
-            PIPELINE_STATUS["status"] = f"Processing video frames for {base}..."
+            PIPELINE_STATUS["status"] = f"Stage 2/4: Tracking players, 3D ball & court bounces for {base}..."
+            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
 
         summary = pipeline.process_video(
             video_path=clip_path,
             max_frames=max_frames,
             out_json=out_json,
-            out_preview=out_preview,
+            out_preview=None,
+            court_corners=saved_corners,
+        )
+
+        with PIPELINE_LOCK:
+            PIPELINE_STATUS["progress_pct"] = 68
+            PIPELINE_STATUS["status"] = f"Stage 3/4: Running Pass-2 verification & USAP scoreboard rules..."
+            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+
+        with open(out_json, "r", encoding="utf-8") as f:
+            telem = json.load(f)
+        rule_res = MatchScoreTracker().analyze_clip_telemetry(
+            telem, assume_serve_start=None, enable_nvz_faults=False
+        )
+        telem, rule_res, verify_report = verify_and_refine_telemetry(telem, rule_res)
+        if verify_report.get("refined"):
+            with open(out_json, "w", encoding="utf-8") as f:
+                json.dump(telem, f, indent=2)
+
+        rule_res = MatchScoreTracker().analyze_clip_telemetry(
+            telem, assume_serve_start=False, initial_serving_team=serving_team_ab, enable_nvz_faults=False
+        )
+        frame_rules = rule_res["frame_rules"]
+        for rule in frame_rules:
+            rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
+
+        eff_rally_score = [int(rally_score[0]), int(rally_score[1])] if rally_score is not None else [0, 0]
+        events = []
+        raw_outcomes = rule_res.get("suggested_outcomes") or (
+            [rule_res["suggested_outcome"]] if rule_res.get("suggested_outcome") else []
+        )
+        if frame_rules and raw_outcomes:
+            first_f = int(frame_rules[0]["frame_idx"])
+            last_f = int(frame_rules[-1]["frame_idx"])
+            prev_f = first_f - 1
+            for suggestion in raw_outcomes:
+                ev_frame = int(suggestion.get("frame_idx", -1))
+                raw_winner = suggestion.get("winner_team")
+                ev_winner = (
+                    _normalize_serving_team(raw_winner)
+                    if raw_winner in ("A", "B", "near", "far")
+                    else None
+                )
+                if first_f <= ev_frame <= last_f and ev_frame > prev_f and ev_winner in ("A", "B"):
+                    events.append({
+                        "frame_idx": ev_frame,
+                        "winner_team": ev_winner,
+                        "source": "inferred",
+                        "reason": suggestion.get("reason", ""),
+                    })
+                    prev_f = ev_frame
+
+        audit = apply_score_timeline(
+            frame_rules,
+            eff_rally_score,
+            serving_team_ab,
+            srv_num,
+            score_fmt,
+            events,
+            highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
+        )
+
+        with open(score_report_path, "w", encoding="utf-8") as dst:
+            json.dump({
+                "video_path": clip_path,
+                "score_format": score_fmt,
+                "starting_score": eff_rally_score,
+                "starting_serving_team": serving_team_ab,
+                "starting_server_number": srv_num,
+                "events": audit,
+                "score_source": "rally_events",
+                "suggested_outcome": rule_res.get("suggested_outcome"),
+                "suggested_outcomes": rule_res.get("suggested_outcomes", []),
+            }, dst, indent=2)
+
+        with PIPELINE_LOCK:
+            PIPELINE_STATUS["progress_pct"] = 82
+            PIPELINE_STATUS["status"] = f"Stage 4/4: Rendering broadcast scoreboard, 2D minimap & bounce FX..."
+            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+
+        raw_tmp = out_video + ".tmp.mp4"
+        cap = cv2.VideoCapture(clip_path)
+        fps_v = cap.get(cv2.CAP_PROP_FPS) or summary["fps"]
+        vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        writer = cv2.VideoWriter(raw_tmp, cv2.VideoWriter_fourcc(*"mp4v"), fps_v, (vw, vh))
+        if not writer.isOpened():
+            cap.release()
+            raise RuntimeError("Could not initialize OpenCV video writer.")
+
+        court_corners_px = [tuple(pt) for pt in telem.get("court", {}).get("corners_px", [])]
+        calibrator = CourtCalibrator(corners_px=court_corners_px if len(court_corners_px) == 4 else None)
+        if not calibrator.result.calibrated and len(court_corners_px) == 4:
+            calibrator.calibrate(court_corners_px, image_size=(vw, vh))
+
+        stream = telem.get("telemetry_stream", [])
+        bounces_by_f = {
+            int(b["frame_idx"]): b
+            for b in telem.get("bounces", [])
+            if b.get("is_ground_bounce", True)
+        }
+        animator = BroadcastAnimator(
+            calibrator=calibrator,
+            trail_len=20,
+            total_frames=len(stream),
+            fps=fps_v,
+            clip_name=stem,
+        )
+
+        for idx, rec in enumerate(stream):
+            ret, frame = cap.read()
+            if not ret:
+                break
+            fi = int(rec["frame_idx"])
+            vis = animator.render_frame(
+                frame=frame,
+                frame_idx=fi,
+                players=rec.get("players", []),
+                ball=rec.get("ball"),
+                bounce_event=bounces_by_f.get(fi),
+                rule_frame=frame_rules[idx] if idx < len(frame_rules) else None,
+            )
+            writer.write(vis)
+
+        cap.release()
+        writer.release()
+        encode_h264(raw_tmp, out_video)
+
+        ground_bounces = [b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]
+        nvz_sum = rule_res.get("nvz_summary", {})
+        score_call = (
+            frame_rules[-1]["score_call"]
+            if frame_rules and not frame_rules[-1].get("score_unverified")
+            else "SCORE REVIEW"
         )
 
         with PIPELINE_LOCK:
@@ -342,11 +527,20 @@ def run_pipeline_worker(clip_name: str, max_frames: int = 60, multiscale: bool =
                     "ball_detect_pct": summary["ball_detection_rate_pct"],
                     "mean_players": summary["mean_players_per_frame"],
                     "court_rmse_ft": summary["court_reprojection_rmse_ft"],
-                    "preview_url": f"/outputs/{stem}_base_preview.mp4",
-                    "telemetry_url": f"/outputs/{stem}_base_telemetry.json",
+                    "bounces_detected": len(ground_bounces),
+                    "nvz_fault": bool(nvz_sum.get("fault_detected")),
+                    "score_call": score_call,
+                    "suggested_outcome": rule_res.get("suggested_outcome"),
+                    "suggested_outcomes": rule_res.get("suggested_outcomes", []),
+                    "preview_url": f"/outputs/{stem}.mp4",
+                    "telemetry_url": f"/output-JSON/{stem}_base_telemetry.json",
+                    "score_review_url": f"/output-JSON/{stem}_score_review.json",
                 },
                 "error": None,
             })
+            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+            if len(PIPELINE_RESULTS) > 100:
+                PIPELINE_RESULTS.pop(next(iter(PIPELINE_RESULTS)))
     except Exception as e:
         with PIPELINE_LOCK:
             PIPELINE_STATUS.update({
@@ -356,11 +550,41 @@ def run_pipeline_worker(clip_name: str, max_frames: int = 60, multiscale: bool =
                 "result": None,
                 "error": str(e),
             })
+            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+            if len(PIPELINE_RESULTS) > 100:
+                PIPELINE_RESULTS.pop(next(iter(PIPELINE_RESULTS)))
 
 
 # ============================================================================
 # HTTP SERVER & API ROUTER
 # ============================================================================
+
+COACH_ANALYZE_SEMAPHORE = threading.BoundedSemaphore(1)
+_MOUNTED_DIRS = {
+    "/outputs/": os.path.realpath(os.path.join(ROOT_DIR, "outputs")),
+    "/output-JSON/": os.path.realpath(os.path.join(ROOT_DIR, "output-JSON")),
+    "/results/": os.path.realpath(os.path.join(ROOT_DIR, "results")),
+    "/clips/": os.path.realpath(os.path.join(ROOT_DIR, "clips")),
+    "/LOGO/": os.path.realpath(os.path.join(ROOT_DIR, "LOGO")),
+}
+_SAFE_TELEMETRY_ROOTS = (
+    os.path.realpath(os.path.join(ROOT_DIR, "outputs")),
+    os.path.realpath(os.path.join(ROOT_DIR, "output-JSON")),
+    os.path.realpath(os.path.join(ROOT_DIR, "data")),
+)
+_REAL_FRONTEND_DIR = os.path.realpath(FRONTEND_DIR)
+
+
+def _is_within(path: str, allowed_roots) -> bool:
+    real = os.path.realpath(path)
+    for root in allowed_roots:
+        try:
+            if os.path.commonpath([real, root]) == root:
+                return True
+        except ValueError:
+            continue
+    return False
+
 
 class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
@@ -368,37 +592,45 @@ class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
-        parsed = urllib.parse.urlparse(path).path
-        if (
-            parsed.startswith("/outputs/")
-            or parsed.startswith("/results/")
-            or parsed.startswith("/clips/")
-            or parsed.startswith("/LOGO/")
-        ):
-            rel = parsed.lstrip("/")
-            target = os.path.join(ROOT_DIR, rel)
-            if not os.path.exists(target) and parsed.startswith("/outputs/"):
-                fname = os.path.basename(parsed)
-                if fname.endswith("_base_preview.mp4"):
-                    stem = fname[: -len("_base_preview.mp4")]
-                    alt = os.path.join(ROOT_DIR, "outputs", f"{stem}.mp4")
-                    if os.path.exists(alt):
-                        return alt
-                elif fname.endswith("_base_telemetry.json"):
-                    stem = fname[: -len("_base_telemetry.json")]
-                    for cand in (f"{stem}_telemetry.json", f"{stem}_full_telemetry.json"):
-                        alt = os.path.join(ROOT_DIR, "data", cand)
-                        if os.path.exists(alt):
+        parsed = urllib.parse.unquote(urllib.parse.urlparse(path).path)
+        not_found = os.path.join(_REAL_FRONTEND_DIR, "__not_found__")
+
+        for prefix, mount_root in _MOUNTED_DIRS.items():
+            if parsed.startswith(prefix):
+                sub = parsed[len(prefix):]
+                target = os.path.normpath(os.path.join(mount_root, sub))
+                allowed = _SAFE_TELEMETRY_ROOTS if prefix == "/outputs/" else (mount_root,)
+                if not _is_within(target, allowed):
+                    return not_found
+                if not os.path.exists(target) and prefix == "/outputs/":
+                    fname = os.path.basename(target)
+                    if fname.endswith("_base_preview.mp4"):
+                        stem = fname[: -len("_base_preview.mp4")]
+                        alt = os.path.normpath(os.path.join(mount_root, f"{stem}.mp4"))
+                        if _is_within(alt, (mount_root,)) and os.path.exists(alt):
                             return alt
-            return target
+                    elif fname.endswith("_base_telemetry.json"):
+                        stem = fname[: -len("_base_telemetry.json")]
+                        alt_out_json = os.path.normpath(os.path.join(ROOT_DIR, "output-JSON", fname))
+                        if _is_within(alt_out_json, _SAFE_TELEMETRY_ROOTS) and os.path.exists(alt_out_json):
+                            return alt_out_json
+                        for cand in (f"{stem}_telemetry.json", f"{stem}_full_telemetry.json"):
+                            alt = os.path.normpath(os.path.join(ROOT_DIR, "data", cand))
+                            if _is_within(alt, _SAFE_TELEMETRY_ROOTS) and os.path.exists(alt):
+                                return alt
+                return target
+
         rel = parsed.lstrip("/")
         if not rel:
             rel = "index.html"
-        return os.path.join(FRONTEND_DIR, rel)
+        target = os.path.normpath(os.path.join(_REAL_FRONTEND_DIR, rel))
+        if not _is_within(target, (_REAL_FRONTEND_DIR,)):
+            return not_found
+        return target
 
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Filename, X-Auto-Run, X-Stroke, X-View, X-Hand")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
@@ -464,18 +696,33 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 shutil.copyfileobj(f, self.wfile)
             return
 
-        # Parse byte range e.g. "bytes=0-1024" or "bytes=1000-"
-        range_spec = range_header.split("bytes=", 1)[1].strip()
-        start_str, end_str = range_spec.split("-", 1) if "-" in range_spec else (range_spec, "")
-
-        try:
-            start = int(start_str) if start_str else 0
-            end = int(end_str) if end_str else file_size - 1
-        except ValueError:
-            self.send_error(416, "Requested Range Not Satisfiable")
+        # Parse byte range e.g. "bytes=0-1024", "bytes=1000-", or suffix "bytes=-500"
+        range_spec = range_header.split("bytes=", 1)[1].split(",", 1)[0].strip()
+        if "-" not in range_spec or file_size <= 0:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{file_size}")
+            self.end_headers()
             return
 
-        if start >= file_size or end >= file_size or start > end:
+        start_str, end_str = range_spec.split("-", 1)
+        try:
+            if not start_str and end_str:
+                suffix_len = int(end_str)
+                if suffix_len <= 0:
+                    raise ValueError("Invalid suffix length")
+                start = max(0, file_size - suffix_len)
+                end = file_size - 1
+            else:
+                start = int(start_str)
+                end = int(end_str) if end_str else file_size - 1
+                end = min(end, file_size - 1)
+        except ValueError:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{file_size}")
+            self.end_headers()
+            return
+
+        if start < 0 or start >= file_size or start > end:
             self.send_response(416)
             self.send_header("Content-Range", f"bytes */{file_size}")
             self.end_headers()
@@ -521,14 +768,14 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "clips": clips_list})
 
         if parsed == "/api/frame0":
-            clip_name = query_params.get("clip", ["match11.mp4"])[0]
+            clip_name = query_params.get("clip", ["match1.mp4"])[0]
             cache_path = extract_frame0_path(clip_name)
             if not cache_path or not os.path.exists(cache_path):
                 return self.send_json(404, {"ok": False, "error": f"Could not extract frame0 for clip {clip_name}"})
             return self.send_file_with_range(cache_path)
 
         if parsed == "/api/court-calibration":
-            clip_name = query_params.get("clip", ["match11.mp4"])[0]
+            clip_name = query_params.get("clip", ["match1.mp4"])[0]
             base = os.path.basename(clip_name)
             clip_path = os.path.join(ROOT_DIR, "clips", base)
             meta = get_clip_metadata(clip_path)
@@ -542,6 +789,11 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 is_saved = True
             else:
                 corners = CourtCalibrator.get_recommended_corners(w, h, clip_name=base)
+                f0_path = extract_frame0_path(base)
+                if f0_path and os.path.exists(f0_path):
+                    f0_img = cv2.imread(f0_path)
+                    if f0_img is not None:
+                        corners = CourtCalibrator.refine_corners_with_court_lines(f0_img, corners)
                 is_saved = False
 
             calibrator = CourtCalibrator(corners)
@@ -564,8 +816,12 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             })
 
         if parsed == "/api/pipeline-status":
+            clip = query_params.get("clip", [None])[0]
             with PIPELINE_LOCK:
-                return self.send_json(200, {"ok": True, **PIPELINE_STATUS})
+                status = PIPELINE_STATUS if not clip or PIPELINE_STATUS.get("clip") == clip else PIPELINE_RESULTS.get(clip)
+                if status is None:
+                    return self.send_json(404, {"ok": False, "error": "Analysis not found."})
+                return self.send_json(200, {"ok": True, **status})
 
         if parsed == "/api/db-status":
             with SessionLocal() as db:
@@ -585,6 +841,45 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                     return self.send_json(401, {"ok": False, "error": "Not authenticated"})
                 return self.send_json(200, {"ok": True, "user": user.to_dict()})
 
+        if parsed == "/api/coach/sample":
+            try:
+                sample_report_path = os.path.join(ROOT_DIR, "outputs", "forehand1_coach_report.json")
+                sample_preview_path = os.path.join(ROOT_DIR, "outputs", "forehand1_coach_preview.mp4")
+                sample_clip_path = os.path.join(ROOT_DIR, "clips", "forehand1.mp4")
+                if os.path.exists(sample_report_path) and os.path.exists(sample_preview_path):
+                    with open(sample_report_path, "r", encoding="utf-8") as fp:
+                        report = json.load(fp)
+                    if "contact" in report and os.path.exists(sample_report_path):
+                        return self.send_json(200, {
+                            "ok": True,
+                            "report": report,
+                            "preview_url": "/outputs/forehand1_coach_preview.mp4",
+                            "raw_clip_url": "/clips/forehand1.mp4",
+                            "report_url": "/outputs/forehand1_coach_report.json",
+                        })
+                if os.path.exists(sample_clip_path):
+                    from run_coach import analyze_stroke_clip
+                    res = analyze_stroke_clip(
+                        clip_path=sample_clip_path,
+                        stroke="forehand",
+                        view="side",
+                        hand="right",
+                        out_dir=os.path.join(ROOT_DIR, "outputs"),
+                        preview=True,
+                        use_ball_detector=False,
+                    )
+                    return self.send_json(200, {
+                        "ok": True,
+                        "report": res["report"],
+                        "preview_url": "/outputs/forehand1_coach_preview.mp4",
+                        "raw_clip_url": "/clips/forehand1.mp4",
+                        "report_url": "/outputs/forehand1_coach_report.json",
+                    })
+                return self.send_json(404, {"ok": False, "error": "Sample stroke clip not found."})
+            except Exception as exc:
+                print(f"Sample stroke load failed: {exc}", file=sys.stderr)
+                return self.send_json(500, {"ok": False, "error": "Failed to load sample stroke report."})
+
         # Intercept video and static file range requests
         filepath = self.translate_path(self.path)
         if os.path.isfile(filepath):
@@ -595,6 +890,161 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path).path
+        if parsed == "/api/clips/upload":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self.send_json(400, {"ok": False, "error": "Invalid upload size."})
+            if length <= 0 or length > 100_000_000:
+                return self.send_json(413, {"ok": False, "error": "Choose a video up to 100 MB."})
+            decoded_fname = urllib.parse.unquote(self.headers.get("X-Filename", "") or "")
+            ext = os.path.splitext(decoded_fname)[1].lower()
+            if ext not in (".mp4", ".webm", ".mov"):
+                return self.send_json(400, {"ok": False, "error": "Choose an MP4, MOV, or WebM video."})
+            auto_run = (self.headers.get("X-Auto-Run", "true") or "true").strip().lower() != "false"
+            base = f"upload_{secrets.token_hex(12)}{ext}"
+            path = os.path.join(ROOT_DIR, "clips", base)
+            if auto_run:
+                with PIPELINE_LOCK:
+                    if PIPELINE_STATUS.get("running"):
+                        return self.send_json(409, {"ok": False, "error": "Another clip is being analyzed. Please try again when it finishes."})
+                    PIPELINE_STATUS.update({"running": True, "clip": base, "progress_pct": 0, "status": "Receiving video...", "result": None, "error": None})
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                remaining = length
+                with open(path, "wb") as video:
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, 1024 * 1024))
+                        if not chunk:
+                            raise ValueError("Upload was interrupted. Please try again.")
+                        video.write(chunk)
+                        remaining -= len(chunk)
+                meta = get_clip_metadata(path)
+                if not meta:
+                    raise ValueError("We could not read that video. Please try another file.")
+                extract_frame0_path(base)
+                if not auto_run:
+                    return self.send_json(201, {"ok": True, "clip": base, "staged_only": True, "metadata": meta})
+                threading.Thread(target=run_pipeline_worker, args=(base, 300, False), daemon=True).start()
+                return self.send_json(202, {"ok": True, "clip": base, "metadata": meta})
+            except Exception as exc:
+                if os.path.exists(path):
+                    os.remove(path)
+                if auto_run:
+                    with PIPELINE_LOCK:
+                        PIPELINE_STATUS.update({"running": False, "status": "error", "error": str(exc)})
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+
+        if parsed == "/api/coach/analyze":
+            acquired = COACH_ANALYZE_SEMAPHORE.acquire(blocking=False)
+            if not acquired:
+                return self.send_json(429, {"ok": False, "error": "Another stroke analysis is currently running. Please retry in a few seconds."})
+            try:
+                import tempfile
+                from pathlib import Path
+                from run_coach import analyze_stroke_clip, CoachInputError
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    return self.send_json(400, {"ok": False, "error": "Invalid Content-Length header."})
+                if length <= 0 or length > 100_000_000:
+                    return self.send_json(413, {"ok": False, "error": "Choose a video smaller than 100 MB."})
+                stroke = (self.headers.get("X-Stroke", "forehand") or "forehand").strip().lower()
+                view = (self.headers.get("X-View", "side") or "side").strip().lower()
+                hand = (self.headers.get("X-Hand", "right") or "right").strip().lower()
+                decoded_name = urllib.parse.unquote(self.headers.get("X-Filename", "uploaded_stroke.mp4") or "uploaded_stroke.mp4")
+                raw_name = os.path.basename(decoded_name).replace("\x00", "") or "uploaded_stroke.mp4"
+                ext = ".webm" if raw_name.lower().endswith(".webm") else ".mp4"
+                if (
+                    stroke not in ("forehand", "backhand", "serve", "volley", "dink", "overhead")
+                    or view not in ("side", "front45", "back")
+                    or hand not in ("right", "left")
+                ):
+                    raise CoachInputError("Invalid analysis options.")
+                run_id = f"upload_{int(time.time())}_{secrets.token_hex(8)}"
+                out_dir = os.path.join(ROOT_DIR, "outputs")
+                with tempfile.TemporaryDirectory(prefix="stroke-coach-") as directory:
+                    clip_file = Path(directory) / f"stroke{ext}"
+                    remaining = length
+                    with open(clip_file, "wb") as fp:
+                        while remaining > 0:
+                            chunk = self.rfile.read(min(remaining, 64 * 1024))
+                            if not chunk:
+                                raise CoachInputError("Upload was interrupted before completion. Please try again.")
+                            fp.write(chunk)
+                            remaining -= len(chunk)
+                    res = analyze_stroke_clip(
+                        clip_path=str(clip_file),
+                        stroke=stroke,
+                        view=view,
+                        hand=hand,
+                        out_dir=out_dir,
+                        preview=True,
+                        use_ball_detector=False,
+                        output_stem=run_id,
+                        display_clip_name=raw_name,
+                    )
+                    report = res["report"]
+                return self.send_json(200, {
+                    "ok": True,
+                    "report": report,
+                    "preview_url": f"/outputs/{run_id}_coach_preview.mp4",
+                    "report_url": f"/outputs/{run_id}_coach_report.json",
+                })
+            except CoachInputError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                print(f"Stroke analysis failed: {exc}", file=sys.stderr)
+                return self.send_json(500, {"ok": False, "error": "Analysis failed. Check the server terminal for details."})
+            finally:
+                COACH_ANALYZE_SEMAPHORE.release()
+
+        if parsed == "/api/coach/analyze-sample":
+            acquired = COACH_ANALYZE_SEMAPHORE.acquire(blocking=False)
+            if not acquired:
+                return self.send_json(429, {"ok": False, "error": "Another stroke analysis is currently running. Please retry in a few seconds."})
+            try:
+                from run_coach import analyze_stroke_clip, CoachInputError
+                body = self.read_json_body()
+                stroke = (body.get("stroke") or "forehand").strip().lower()
+                view = (body.get("view") or "side").strip().lower()
+                hand = (body.get("hand") or "right").strip().lower()
+                if (
+                    stroke not in ("forehand", "backhand", "serve", "volley", "dink", "overhead")
+                    or view not in ("side", "front45", "back")
+                    or hand not in ("right", "left")
+                ):
+                    raise CoachInputError("Invalid analysis options.")
+                sample_clip = os.path.join(ROOT_DIR, "clips", "forehand1.mp4")
+                if not os.path.exists(sample_clip):
+                    return self.send_json(404, {"ok": False, "error": "Sample clip clips/forehand1.mp4 not found."})
+                out_stem = f"sample_{stroke}_{view}_{hand}"
+                res = analyze_stroke_clip(
+                    clip_path=sample_clip,
+                    stroke=stroke,
+                    view=view,
+                    hand=hand,
+                    out_dir=os.path.join(ROOT_DIR, "outputs"),
+                    preview=True,
+                    use_ball_detector=False,
+                    output_stem=out_stem,
+                    display_clip_name="clips/forehand1.mp4",
+                )
+                return self.send_json(200, {
+                    "ok": True,
+                    "report": res["report"],
+                    "preview_url": f"/outputs/{out_stem}_coach_preview.mp4",
+                    "raw_clip_url": "/clips/forehand1.mp4",
+                    "report_url": f"/outputs/{out_stem}_coach_report.json",
+                })
+            except CoachInputError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                print(f"Sample stroke analysis failed: {exc}", file=sys.stderr)
+                return self.send_json(500, {"ok": False, "error": "Sample analysis failed. Check the server terminal."})
+            finally:
+                COACH_ANALYZE_SEMAPHORE.release()
+
         if parsed == "/api/coach/pose":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -713,7 +1163,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 })
 
         if parsed == "/api/court-calibration":
-            clip_name = data.get("clip", "match11.mp4")
+            clip_name = data.get("clip", "match1.mp4")
             base = os.path.basename(clip_name)
             corners_raw = data.get("corners_px", [])
             if not isinstance(corners_raw, list) or len(corners_raw) != 4:
@@ -758,14 +1208,30 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             })
 
         if parsed == "/api/run-pipeline":
-            clip_name = data.get("clip", "match11.mp4")
+            clip_name = data.get("clip", "match1.mp4")
             base = os.path.basename(clip_name)
             clip_path = os.path.join(ROOT_DIR, "clips", base)
             if not os.path.exists(clip_path):
                 return self.send_json(404, {"ok": False, "error": f"Clip '{base}' not found in clips/"})
 
-            max_frames = data.get("frames", 60)
+            max_frames = int(data.get("frames", 300) or 300)
             multiscale = bool(data.get("multiscale", False))
+            raw_score = data.get("rally_score")
+            rally_score = None
+            if isinstance(raw_score, (list, tuple)) and len(raw_score) == 2:
+                try:
+                    s0, s1 = int(raw_score[0]), int(raw_score[1])
+                    if s0 >= 0 and s1 >= 0:
+                        rally_score = [s0, s1]
+                except (TypeError, ValueError):
+                    rally_score = None
+            serving_team = _normalize_serving_team(data.get("serving_team"))
+            score_format = _normalize_score_format(data.get("score_format"))
+            server_number = (
+                (int(data.get("server_number", 2)) if data.get("server_number") in (1, 2, "1", "2") else 2)
+                if score_format == "doubles"
+                else None
+            )
 
             with PIPELINE_LOCK:
                 if PIPELINE_STATUS.get("running"):
@@ -775,10 +1241,13 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                         "status": PIPELINE_STATUS,
                     })
 
+                PIPELINE_STATUS.update({"running": True, "clip": base, "status": "Starting analysis...", "result": None, "error": None})
+                PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+
             # Launch background runner
             worker_t = threading.Thread(
                 target=run_pipeline_worker,
-                args=(base, max_frames, multiscale),
+                args=(base, max_frames, multiscale, rally_score, serving_team, server_number, score_format),
                 daemon=True,
             )
             worker_t.start()

@@ -233,3 +233,10 @@ The pose view also shows approximate 2D elbow and knee angles and whether a
 visible wrist is above the nose in the image. These help review overhead reach;
 they do not measure a player's physical height, ball contact, or an ideal smash
 height. Person numbers are frame-local and can change between frames.
+
+If you only need the coach and do not have the database dependencies installed,
+run `python scripts/serve_coach.py` from an environment with OpenCV, NumPy,
+Ultralytics and PyTorch installed, then open `http://localhost:3000`. This
+coach-only server does not provide account or match-pipeline API endpoints.
+File video advances between pose inferences; processing can be slower than the
+original playback, especially on CPU. Stop and restart the server after changes.

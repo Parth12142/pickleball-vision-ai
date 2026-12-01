@@ -73,6 +73,10 @@ const TRANSITION_METADATA = {
     tag: "TOURNAMENT STAGE",
     title: "LOADING COURT CENTER"
   },
+  "clip-lab": {
+    tag: "BROADCAST LAB",
+    title: "OPENING CLIP LAB"
+  },
   subscriptions: {
     tag: "MEMBERSHIP PASS",
     title: "LOADING PRO TIERS"
@@ -109,7 +113,7 @@ const TRANSITION_METADATA = {
 
 class PickleballWebsiteApp {
   constructor() {
-    this.activeClipKey = "match11";
+    this.activeClipKey = "match1";
     this.activePage = "home";
     this.billingCycle = "monthly";
     this.authToken = localStorage.getItem("pb_auth_token") || "";
@@ -136,9 +140,10 @@ class PickleballWebsiteApp {
     const authCanvas = document.getElementById("auth-duel-canvas");
     this.authAnimator = authCanvas ? new AuthPaddleDuelAnimator(authCanvas) : null;
 
-    // 4. Interactive 4-Point Court Calibration & Pinning Workbench (Locked to 9s Rally)
+    // 4. Interactive 4-Point Court Calibration & Pinning Workbench
     this.pinningWorkbench = new CourtPinningWorkbench({
-      defaultClip: "match11.mp4",
+      defaultClip: "match1.mp4",
+      allowedClips: ["match1.mp4", "clip1.mp4"],
       onCalibrated: (clipName, corners) => {
         console.log(`[App] Court calibrated for ${clipName}:`, corners);
       },
@@ -388,7 +393,7 @@ class PickleballWebsiteApp {
     });
 
     if (pageKey !== "ai-coach") this.stopLiveCoach?.();
-    const pages = ["page-home", "page-subscriptions", "page-auth", "page-coming-soon", "page-ai-coach"];
+    const pages = ["page-home", "page-subscriptions", "page-auth", "page-coming-soon", "page-ai-coach", "page-clip-lab"];
     pages.forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.add("hidden");
@@ -412,6 +417,12 @@ class PickleballWebsiteApp {
     if (this.activePage === "auth") {
       document.getElementById("page-auth")?.classList.remove("hidden");
       if (this.authAnimator) this.authAnimator.resize();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (this.activePage === "clip-lab") {
+      document.getElementById("page-clip-lab")?.classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -651,9 +662,8 @@ class PickleballWebsiteApp {
     });
 
     const clipFilenameMap = {
-      "match11": "match11.mp4",
-      "match_mlp": "match_mlp.mp4",
-      "match_hd_1min": "match_hd_1min.mp4",
+      "match1": "match1.mp4",
+      "clip1": "clip1.mp4",
     };
     const clipFilename = clipFilenameMap[clipKey] || `${clipKey}.mp4`;
     if (this.pinningWorkbench && this.pinningWorkbench.activeClip !== clipFilename) {
@@ -738,18 +748,26 @@ class PickleballWebsiteApp {
   }
 
   async loadRealTelemetry(clipKey) {
-    try {
-      const res = await fetch(`/outputs/${clipKey}_base_telemetry.json`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data && Array.isArray(data.telemetry_stream)) {
-          this.realTelemetry = data.telemetry_stream;
-          console.log(`[App] Loaded ${this.realTelemetry.length} frames of real telemetry for ${clipKey}`);
+    const candidates = [
+      `/outputs/${clipKey}_base_telemetry.json`,
+      `/output-JSON/${clipKey}_base_telemetry.json`,
+    ];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.telemetry_stream)) {
+            this.realTelemetry = data.telemetry_stream;
+            console.log(`[App] Loaded ${this.realTelemetry.length} frames of real telemetry for ${clipKey}`);
+            return;
+          }
         }
+      } catch {
+        // try next candidate
       }
-    } catch {
-      this.realTelemetry = null;
     }
+    this.realTelemetry = null;
   }
 
   setText(id, val) {
@@ -760,7 +778,7 @@ class PickleballWebsiteApp {
   startLoop() {
     const step = () => {
       if (this.activePage === "home") {
-        const clip = CLIPS_DATA[this.activeClipKey] || CLIPS_DATA["match11"];
+        const clip = CLIPS_DATA[this.activeClipKey] || CLIPS_DATA["match1"];
         let frameIdx = 0;
 
         if (this.demoVideoEl && !isNaN(this.demoVideoEl.duration) && this.demoVideoEl.duration > 0) {
@@ -770,6 +788,7 @@ class PickleballWebsiteApp {
           frameIdx = Math.floor((performance.now() / 33) % clip.frames);
         }
 
+        const fallbackTelemetry = getFrameTelemetry(this.activeClipKey, frameIdx);
         let telemetry = null;
         if (this.realTelemetry && this.realTelemetry.length > 0) {
           const realFrame = this.realTelemetry[Math.min(this.realTelemetry.length - 1, frameIdx)];
@@ -796,20 +815,23 @@ class PickleballWebsiteApp {
                 y: Math.max(0.02, Math.min(0.98, bft[1] / 44.0)),
                 speedPx: spd,
                 speedMph: liveMph,
+                speedKmh: Math.round(Number(liveMph) * 1.60934),
+                isBounce: fallbackTelemetry.ball.isBounce,
+                bounceEvent: fallbackTelemetry.activeBounce,
               };
             }
 
             telemetry = {
               frameIndex: frameIdx,
-              players: mappedPlayers.length > 0 ? mappedPlayers : getFrameTelemetry(this.activeClipKey, frameIdx).players,
-              ball: mappedBall || getFrameTelemetry(this.activeClipKey, frameIdx).ball,
-              activeBounce: null,
+              players: mappedPlayers.length > 0 ? mappedPlayers : fallbackTelemetry.players,
+              ball: mappedBall || fallbackTelemetry.ball,
+              activeBounce: fallbackTelemetry.activeBounce,
             };
           }
         }
 
         if (!telemetry) {
-          telemetry = getFrameTelemetry(this.activeClipKey, frameIdx);
+          telemetry = fallbackTelemetry;
         }
 
         if (this.courtRenderer) {

@@ -41,6 +41,7 @@
           <button class="nav-menu-btn active" data-page="home">
             Home
           </button>
+          <button class="nav-menu-btn" data-page="clip-lab">Clip Lab</button>
           <button class="nav-menu-btn" data-page="subscriptions">
             Subscriptions
           </button>
@@ -134,7 +135,7 @@
               <div class="hero-video-showcase">
                 <video
                   id="hero-preview-video"
-                  src="/outputs/match11_base_preview.mp4"
+                  src="/outputs/match1.mp4"
                   autoplay
                   loop
                   muted
@@ -185,14 +186,11 @@
             </div>
 
             <div class="clip-switcher-bar" role="tablist" aria-label="Match Clip Selector">
-              <button type="button" class="clip-tab-btn active" data-clip="match11">
-                Match 11 (9.6s Pro Rally)
+              <button type="button" class="clip-tab-btn active" data-clip="match1">
+                match1.mp4 (9.6s Pro Rally)
               </button>
-              <button type="button" class="clip-tab-btn" data-clip="match_mlp">
-                Match MLP Preview (10.0s HD)
-              </button>
-              <button type="button" class="clip-tab-btn" data-clip="match_hd_1min">
-                Match HD 1-Min Preview (60.0s HD)
+              <button type="button" class="clip-tab-btn" data-clip="clip1">
+                clip1.mp4 (11.5s Court Rally)
               </button>
             </div>
 
@@ -222,9 +220,8 @@
 
               <div class="workbench-header-right">
                 <select id="calib-clip-select" class="workbench-select">
-                  <option value="match11.mp4" selected>match11.mp4 (1302x740 • 9.6s Rally)</option>
-                  <option value="match_mlp.mp4">match_mlp_base_preview.mp4 (1280x720 • 10.0s Clean MLP)</option>
-                  <option value="match_hd_1min.mp4">match_hd_1min_base_preview.mp4 (1280x720 • 60.0s HD PPA)</option>
+                  <option value="match1.mp4" selected>match1.mp4 (1302x740 • 9.6s Rally)</option>
+                  <option value="clip1.mp4">clip1.mp4 (1338x756 • 11.5s Rally)</option>
                 </select>
                 <button id="btn-close-pin-court" class="btn-workbench-close" title="Close calibration tool">✕</button>
               </div>
@@ -404,14 +401,14 @@
             <div class="dark-panel main-match-panel">
               <div class="dark-panel-head">
                 <div class="dark-panel-title">
-                  <span id="demo-video-title">match11.mp4 • 9.63s Broadcast Rally (1302×740 @ 30fps)</span>
+                  <span id="demo-video-title">outputs/match1.mp4 • 9.63s Broadcast Rally (1302×740 @ 30fps)</span>
                 </div>
               </div>
 
               <div class="video-box">
                 <video
                   id="demo-video-player"
-                  src="/outputs/match11_base_preview.mp4"
+                  src="/outputs/match1.mp4"
                   autoplay
                   loop
                   muted
@@ -422,7 +419,7 @@
 
               <div class="dark-panel-foot">
                 <span id="demo-frame-counter">Frame 000 / 289</span>
-                <span id="demo-ball-tracked">272 / 289 frames (94.1%)</span>
+                <span id="demo-ball-tracked">250 / 289 frames (86.5%)</span>
                 <span>P1–P4 IDs Locked (0 Swaps)</span>
               </div>
             </div>
@@ -512,43 +509,370 @@
          PAGE 2: 3-TIER BUSINESS SUBSCRIPTION PAGE
          (1. PADDLE FREE • 2. PADDLE PRO • 3. PADDLE PREMIUM)
          ==================================================================== -->
+    <section id="page-clip-lab" class="page-view hidden">
+      <div class="page-container clip-lab">
+        <div class="clip-heading"><div><p class="clip-kicker">PICKVIZ / CLIP LAB</p><h1>YOUR GAME.<br><span>IN FOCUS.</span></h1><p>Upload a rally, line up the court and see your game in broadcast view.</p></div><div class="clip-heading-mark" aria-hidden="true">01 <span>/ THE LAB</span></div></div>
+        <div class="clip-layout"><div class="clip-main">
+          <div class="clip-card" id="clip-upload-card"><div class="clip-card-top"><div><span class="clip-label">01 / YOUR VIDEO</span><h2>Start with a rally.</h2></div><span class="clip-number">01</span></div>
+            <label class="clip-drop" id="clip-drop" for="clip-file" tabindex="0" role="button"><span class="clip-upload-icon" aria-hidden="true">↑</span><strong>Drop your clip here</strong><span>or <u>browse files</u> on your device</span><small>MP4, MOV or WebM · Up to 100 MB</small></label><input id="clip-file" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" hidden>
+            <div class="clip-selected" id="clip-selected" hidden><span>VIDEO SELECTED</span><strong id="clip-filename"></strong><button id="clip-change" type="button">Change</button></div>
+            <button class="clip-submit" id="clip-submit" type="button" disabled>Upload &amp; set up court <span>↗</span></button><p class="clip-footnote">The first 300 frames are analyzed. Processing time depends on your video and server.</p>
+          </div>
+          <div class="clip-card clip-workbench" id="clip-workbench" hidden>
+            <div class="clip-card-top"><div><span class="clip-label">02 / COURT SETUP</span><h2>Put the court in focus.</h2></div><span class="clip-number">02</span></div>
+            <p class="clip-description">Drag each pin to the outside corner of the court on the first frame. Use the coordinate controls for precise adjustments. Suggested positions are a starting point; check them against your video.</p>
+            <div class="clip-canvas-wrap"><canvas id="clip-court-canvas" aria-label="First frame with four draggable court corner pins"></canvas></div>
+            <p class="clip-canvas-caption" id="clip-calibration-status" role="status"></p>
+            <div class="clip-pin-grid" id="clip-pin-controls">
+              <fieldset><legend><i class="clip-pin-dot p1"></i>P1 · Far left</legend><label>X <input type="number" step="1" data-pin="0" data-axis="0"></label><label>Y <input type="number" step="1" data-pin="0" data-axis="1"></label></fieldset>
+              <fieldset><legend><i class="clip-pin-dot p2"></i>P2 · Far right</legend><label>X <input type="number" step="1" data-pin="1" data-axis="0"></label><label>Y <input type="number" step="1" data-pin="1" data-axis="1"></label></fieldset>
+              <fieldset><legend><i class="clip-pin-dot p3"></i>P3 · Near right</legend><label>X <input type="number" step="1" data-pin="2" data-axis="0"></label><label>Y <input type="number" step="1" data-pin="2" data-axis="1"></label></fieldset>
+              <fieldset><legend><i class="clip-pin-dot p4"></i>P4 · Near left</legend><label>X <input type="number" step="1" data-pin="3" data-axis="0"></label><label>Y <input type="number" step="1" data-pin="3" data-axis="1"></label></fieldset>
+            </div>
+            <details class="clip-score-options"><summary>Starting score <span>Optional</span></summary><p>Enter a known starting score to render live USAP scoreboard progression (0-0-2 Doubles, Singles, or Rally). Leave both scores blank if unknown to display SCORE REVIEW.</p><div class="clip-score-grid"><label>Near team (A) score<input id="clip-score-near" type="number" min="0" step="1" inputmode="numeric" value="0" placeholder="0"></label><label>Far team (B) score<input id="clip-score-far" type="number" min="0" step="1" inputmode="numeric" value="0" placeholder="0"></label><label>Serving team<select id="clip-serving-team"><option value="near">Near (Team A)</option><option value="far">Far (Team B)</option></select></label><label>Server number<select id="clip-server-number"><option value="2">Server #2</option><option value="1">Server #1</option></select></label><label>Scoring format<select id="clip-score-format"><option value="doubles">Doubles (0-0-2)</option><option value="singles">Singles (Side-out)</option><option value="rally">Rally Scoring</option></select></label></div></details>
+            <div class="clip-workbench-actions"><button class="clip-submit" id="clip-pin-run" type="button">Pin &amp; retrack court <span>↗</span></button><button class="clip-secondary" id="clip-reset-pins" type="button">Reset suggested pins</button><button class="clip-secondary" id="clip-run" type="button">Run without saving pins</button><button class="clip-secondary" id="clip-new" type="button">Choose another clip</button></div>
+            <p class="clip-footnote">Pin &amp; retrack saves your four corners before processing. Running without saving uses the server’s existing or suggested court geometry.</p>
+          </div>
+          <div class="clip-card clip-progress" id="clip-progress" hidden aria-live="polite"><div class="clip-orbit" aria-hidden="true"><div class="clip-orbit-ball">✳</div></div><span class="clip-label">ANALYSIS IN PROGRESS</span><h2 id="clip-status">Getting your clip ready</h2><p>We’re preparing your broadcast view. Processing time varies by clip and server.</p><div class="clip-progress-track" role="progressbar" id="clip-progress-bar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="clip-progress-fill"></div></div><small id="clip-progress-text">Starting…</small></div>
+          <div class="clip-card clip-result" id="clip-result" hidden><span class="clip-label">03 / BROADCAST REVIEW</span><h2>Your rally, ready to review.</h2><p>Watch the broadcast view and explore the tracking and score review.</p><video id="clip-output" controls playsinline></video><div class="clip-broadcast-stats"><div><span>SCORE CALL</span><strong id="clip-result-score">SCORE REVIEW</strong></div><div><span>GROUND BOUNCES</span><strong id="clip-result-bounces">—</strong></div><div><span>FRAMES ANALYZED</span><strong id="clip-result-frames">—</strong></div><div><span>BALL DETECTED</span><strong id="clip-result-ball">—</strong></div></div><p class="clip-result-note" id="clip-result-outcome"></p><div class="clip-actions"><a id="clip-download-video" class="clip-submit" download>Download video <span>↓</span></a><a id="clip-download-data" class="clip-secondary" download>Telemetry JSON ↓</a><a id="clip-download-score" class="clip-secondary" download>Score review JSON ↓</a><button id="clip-edit" class="clip-secondary" type="button">Adjust pins &amp; retrack ↗</button><button id="clip-reset" class="clip-secondary" type="button">Analyze another clip</button></div><p class="clip-footnote">Score and tracking can be uncertain; verify the broadcast and score review before relying on them.</p></div>
+          <p id="clip-error" class="clip-error" role="alert" hidden></p>
+        </div><aside class="clip-guide"><span class="clip-label">THE PLAYBOOK</span><h2>From court to insight.</h2><p>Three steps to see your rally in a new light.</p><div class="clip-step"><b>01</b><div><strong>Record &amp; upload</strong><p>Use a steady camera with the whole court and players in view. Upload a short rally.</p></div></div><div class="clip-step"><b>02</b><div><strong>Set the court</strong><p>Place P1–P4 on the four outside corners, then pin and retrack. Add a known starting score if available.</p></div></div><div class="clip-step"><b>03</b><div><strong>Review your broadcast</strong><p>Watch the tracking, inspect the score review and download your results. You can return to adjust the pins.</p></div></div><div class="clip-guide-note">✳ <span>For longer videos, trim to the rally you want to review first.</span></div></aside></div>
+      </div>
+    </section>
+
     <section id="page-ai-coach" class="page-view hidden">
-      <div class="page-container coach-page">
-        <p class="coach-eyebrow">PICKVIZ / COACH</p>
-        <h1>Learn from your court position.</h1>
-        <p>Choose a processed telemetry file and your player slot to get a court-position review and a practice idea.</p>
-        <div class="coach-live">
-          <h2>Live joint tracking</h2>
-          <p>Use your camera or choose a video. Skeletons appear on each analyzed frame for every detected person.</p>
-          <div class="coach-controls">
-            <button id="coach-camera" type="button">Start camera</button>
-            <label class="coach-video-label">Choose video<input id="coach-video-file" type="file" accept="video/*" /></label>
-            <button id="coach-stop" type="button">Stop</button>
+      <div class="page-container aicoach-shell">
+
+        <!-- Top Hero & Sub-Mode Switcher -->
+        <header class="aicoach-header">
+          <div class="aicoach-header-copy">
+            <div class="aicoach-kicker-pill">
+              <span class="aicoach-kicker-dot"></span>
+              <span>AI BIOMECHANICAL STROKE LAB • SCHEMA v1.2.0</span>
+            </div>
+            <h1 class="aicoach-title">ANALYSE EVERY <span>SWING.</span></h1>
+            <p class="aicoach-subtitle">
+              17-keypoint RTMPose extraction with One-Euro (1€) adaptive smoothing, self-referential body scaling (<em>L</em><sub>ref</sub>), normalized wrist-speed impact detection, and camera-view honesty.
+            </p>
           </div>
-          <video id="coach-video" playsinline muted controls hidden></video>
-          <canvas id="coach-pose-canvas" aria-label="Video with detected player joints"></canvas>
-          <p id="coach-live-status" role="status">Choose a source to begin.</p>
-          <div id="coach-measurements" class="coach-measurements" aria-live="off"></div>
-          <p>Elbow and knee angles are estimated in the image plane. Wrist position is compared with the detected nose, as a visual reach cue for reviewing overhead shots. These measurements do not identify a smash or establish an ideal contact height.</p>
-          <p>Points are 2D estimates, not medical measurements. Occlusion, distance and motion can hide or misplace joints. Processing speed depends on your hardware; person identities are not tracked across frames.</p>
-        </div>
-        <h2>Position review</h2>
-        <form id="coach-form" class="coach-form">
-          <label>Telemetry JSON <input id="coach-file" type="file" accept=".json,application/json" required /></label>
-          <label>Player <select id="coach-player"><option>P1</option><option>P2</option><option>P3</option><option>P4</option></select></label>
-          <button type="submit">Analyze my play →</button>
-        </form>
-        <p id="coach-status" role="alert"></p>
-        <div id="coach-result" class="coach-results" hidden>
-          <p id="coach-summary"></p>
-          <div class="coach-metrics">
-            <div><strong id="coach-line"></strong><span>within 10 ft of the net</span></div>
-            <div><strong id="coach-deep"></strong><span>more than 15 ft from the net</span></div>
+
+          <div class="aicoach-mode-tabs" role="tablist" aria-label="AI Coach Mode">
+            <button type="button" class="aicoach-tab-btn active" data-coach-tab="stroke-lab">
+              Single-Stroke Biomechanics
+            </button>
+            <button type="button" class="aicoach-tab-btn" data-coach-tab="live-lab">
+              Live Camera &amp; Court Position
+            </button>
           </div>
-          <h2>Coaching focus</h2><p id="coach-focus"></p>
-          <h2>Try this drill</h2><p>With a partner, practice hitting a controlled shot from the baseline, moving forward when it is safe, and stopping in a balanced ready position. Repeat 10 times, then review the video together.</p>
+        </header>
+
+        <!-- ================================================================
+             SUB-VIEW A: SINGLE-STROKE BIOMECHANICS ENGINE
+             ================================================================ -->
+        <div id="aicoach-panel-stroke" class="aicoach-panel">
+
+          <div class="aicoach-setup-grid">
+
+            <!-- Left Card: Video Dropzone + Stroke Configuration -->
+            <div class="aicoach-card aicoach-upload-card">
+              <div class="aicoach-card-head">
+                <div>
+                  <span class="aicoach-step-tag">STEP 01</span>
+                  <h2 class="aicoach-card-title">Stroke Clip &amp; Shot Parameters</h2>
+                </div>
+                <button type="button" id="sc-load-sample-btn" class="aicoach-sample-btn" title="Load pre-cropped single-player forehand clip">
+                  ⚡ Load Sample Forehand
+                </button>
+              </div>
+
+              <label id="sc-dropzone" class="aicoach-dropzone" for="sc-file-input">
+                <input id="sc-file-input" type="file" accept="video/mp4,video/webm,.mp4,.webm" hidden />
+                <div class="aicoach-drop-icon">🎬</div>
+                <strong id="sc-file-label">Drop single-stroke clip here or click to browse</strong>
+                <span id="sc-file-sub">MP4 or WEBM · ≥ 30 FPS · Up to 15 seconds · Single player fully in frame</span>
+              </label>
+
+              <div id="sc-raw-preview-wrap" class="aicoach-raw-preview" hidden>
+                <video id="sc-raw-video" controls muted playsinline></video>
+              </div>
+
+              <div class="aicoach-controls-grid">
+                <div class="aicoach-field">
+                  <label for="sc-stroke-select">Stroke Type</label>
+                  <select id="sc-stroke-select">
+                    <option value="forehand" selected>Forehand</option>
+                    <option value="backhand">Backhand</option>
+                    <option value="serve">Serve</option>
+                    <option value="volley">Volley</option>
+                    <option value="dink">Dink</option>
+                    <option value="overhead">Overhead</option>
+                  </select>
+                </div>
+
+                <div class="aicoach-field">
+                  <label for="sc-view-select">Camera View</label>
+                  <select id="sc-view-select">
+                    <option value="side" selected>Side View (90°)</option>
+                    <option value="front45">45° Front View</option>
+                    <option value="back">Back View</option>
+                  </select>
+                </div>
+
+                <div class="aicoach-field">
+                  <label for="sc-hand-select">Hitting Hand</label>
+                  <select id="sc-hand-select">
+                    <option value="right" selected>Right Hand</option>
+                    <option value="left">Left Hand</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="aicoach-action-bar">
+                <button type="button" id="sc-analyze-btn" class="aicoach-analyze-btn">
+                  <span id="sc-analyze-btn-label">Analyze Stroke Biomechanics</span>
+                  <span class="aicoach-btn-arrow">↗</span>
+                </button>
+              </div>
+
+              <div id="sc-status-bar" class="aicoach-status-bar" role="status">
+                <span class="aicoach-status-dot"></span>
+                <span id="sc-status-text">Sample forehand loaded below — upload your own clip or adjust settings and click Analyze.</span>
+              </div>
+            </div>
+
+            <!-- Right Card: Interactive Camera Angle & Framing Honesty Guide -->
+            <aside class="aicoach-guide-card">
+              <div class="aicoach-guide-top">
+                <span class="aicoach-guide-kicker">VIEW INVARIANCE &amp; FRAMING</span>
+                <span id="sc-view-pill" class="aicoach-view-pill">SIDE VIEW</span>
+              </div>
+
+              <h3 class="aicoach-guide-heading">Camera Honesty &amp; Framing Guide</h3>
+
+              <div class="aicoach-court-diagram" aria-hidden="true">
+                <div class="acd-court">
+                  <div class="acd-net"></div>
+                  <div class="acd-nvz acd-nvz-top"></div>
+                  <div class="acd-nvz acd-nvz-bot"></div>
+                  <div class="acd-centerline"></div>
+                  <div class="acd-player" title="Player">
+                    <span>YOU</span>
+                  </div>
+                  <div id="sc-cam-marker" class="acd-camera view-side" title="Active Camera Position">
+                    <span>📷 CAM</span>
+                  </div>
+                </div>
+              </div>
+
+              <div id="sc-view-matrix" class="aicoach-view-matrix"></div>
+
+              <div class="aicoach-rules-list">
+                <div class="aicoach-rule-item">
+                  <strong>01 · Ready Stance Baseline</strong>
+                  <span>Hold your ready posture in the first 10 frames so <em>L</em><sub>ref</sub> (shoulder-to-ankle scale) locks accurately.</span>
+                </div>
+                <div class="aicoach-rule-item">
+                  <strong>02 · Single Player, Full Body</strong>
+                  <span>Keep head to ankles inside the frame at ≥ 30 FPS (≤ 15s clip) without spectators in the foreground.</span>
+                </div>
+              </div>
+            </aside>
+
+          </div>
+
+          <!-- ==============================================================
+               RESULTS WORKBENCH (ANNOTATED VIDEO + WRIST VELOCITY + METRICS)
+               ============================================================== -->
+          <div id="sc-results-section" class="aicoach-results-wrap" hidden>
+
+            <div class="aicoach-results-topbar">
+              <div>
+                <span class="aicoach-step-tag">STEP 02 · TELEMETRY REPORT</span>
+                <h2 id="sc-report-heading" class="aicoach-results-title">Forehand Biomechanical Breakdown</h2>
+              </div>
+              <div class="aicoach-results-actions">
+                <button type="button" id="sc-jump-contact-btn" class="aicoach-chip-btn highlight">
+                  🎯 Jump to Contact Frame
+                </button>
+                <button type="button" class="aicoach-chip-btn" data-sc-speed="0.25">0.25× Slow</button>
+                <button type="button" class="aicoach-chip-btn" data-sc-speed="0.5">0.5×</button>
+                <button type="button" class="aicoach-chip-btn active" data-sc-speed="1">1.0×</button>
+                <button type="button" id="sc-download-json-btn" class="aicoach-chip-btn outline">
+                  ⬇ JSON Report (v1.2.0)
+                </button>
+              </div>
+            </div>
+
+            <div class="aicoach-visual-grid">
+
+              <!-- Annotated Skeleton HUD Video -->
+              <div class="aicoach-dark-panel">
+                <div class="aicoach-dark-head">
+                  <span>17-Keypoint Skeleton &amp; Live Joint Angle HUD</span>
+                  <span id="sc-video-meta-badge" class="aicoach-mono-tag">30.0 FPS · H.264</span>
+                </div>
+                <div class="aicoach-video-stage">
+                  <video id="sc-preview-video" controls loop muted playsinline></video>
+                </div>
+                <div class="aicoach-dark-foot">
+                  <span id="sc-live-frame-readout">Frame 0 / 0</span>
+                  <span id="sc-lifter-badge">2D Projection (MotionBERT Fallback)</span>
+                </div>
+              </div>
+
+              <!-- Normalized Wrist Speed Curve + Provenance Summary -->
+              <div class="aicoach-dark-panel aicoach-kinematics-panel">
+                <div class="aicoach-dark-head">
+                  <span>Normalized Hitting Wrist Velocity (<em>v</em><sub>wrist</sub> / <em>L</em><sub>ref</sub>)</span>
+                  <span class="aicoach-mono-tag">Click chart to scrub frame</span>
+                </div>
+
+                <div class="aicoach-chart-box">
+                  <canvas id="sc-speed-canvas"></canvas>
+                </div>
+
+                <div class="aicoach-provenance-grid">
+                  <div class="aicoach-prov-tile accent">
+                    <small>Detected Contact</small>
+                    <strong id="sc-prov-contact">—</strong>
+                    <span id="sc-prov-method">wrist_speed_peak</span>
+                  </div>
+                  <div class="aicoach-prov-tile">
+                    <small>Body Scale (<em>L</em><sub>ref</sub>)</small>
+                    <strong id="sc-prov-scale">—</strong>
+                    <span id="sc-prov-scale-type">shoulder_to_ankle_ready</span>
+                  </div>
+                  <div class="aicoach-prov-tile">
+                    <small>Scale Stability</small>
+                    <strong id="sc-prov-stability">—</strong>
+                    <span id="sc-prov-stability-sub">Depth variance check</span>
+                  </div>
+                  <div class="aicoach-prov-tile">
+                    <small>Recovery to Ready</small>
+                    <strong id="sc-prov-recovery">—</strong>
+                    <span id="sc-prov-trunk-src">Post-impact settle</span>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <div class="aicoach-section-head">
+              <h3>Unit-Free Biomechanical Metrics at Impact</h3>
+              <span>Angular degrees (°) &amp; dimensionless body-scale ratios (× <em>L</em><sub>ref</sub>) — zero fabricated mph/cm</span>
+            </div>
+
+            <div id="sc-metrics-grid" class="aicoach-metrics-grid"></div>
+
+            <div class="aicoach-section-head">
+              <h3>Coaching Prescriptions &amp; Camera Honesty Notes</h3>
+              <span>Evaluated against stroke-specific reference ranges in <code>config.yaml</code></span>
+            </div>
+
+            <div id="sc-feedback-list" class="aicoach-feedback-grid"></div>
+
+          </div>
         </div>
-        <p class="coach-note">This local, rule-based review uses estimated foot positions; it does not analyze strokes, pose, shot quality, or rally context. Percentages describe usable observed frames, not the whole match. Verify player identity and court calibration in the video. Your file stays in your browser.</p>
+
+        <!-- ================================================================
+             SUB-VIEW B: LIVE CAMERA JOINT TRACKER & COURT POSITION REVIEW
+             ================================================================ -->
+        <div id="aicoach-panel-live" class="aicoach-panel hidden">
+          <div class="aicoach-live-grid">
+
+            <div class="aicoach-card">
+              <div class="aicoach-card-head">
+                <div>
+                  <span class="aicoach-step-tag">LIVE POSE STREAM</span>
+                  <h2 class="aicoach-card-title">Real-Time Webcam &amp; Clip Joint Tracker</h2>
+                </div>
+                <div class="coach-options">
+                  <label>Hitting hand
+                    <select id="coach-hand">
+                      <option value="right">Right</option>
+                      <option value="left">Left</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <p class="aicoach-card-desc">
+                Stream from your camera or choose any local video clip to inspect live 2D elbow angles, knee bend, and body-relative wrist reach frame-by-frame.
+              </p>
+
+              <div class="aicoach-live-controls">
+                <button id="coach-camera" class="aicoach-chip-btn highlight" type="button">📷 Start Camera</button>
+                <label class="aicoach-chip-btn outline" style="cursor:pointer;">
+                  📂 Choose Video
+                  <input id="coach-video-file" type="file" accept="video/*" hidden />
+                </label>
+                <button id="coach-stop" class="aicoach-chip-btn" type="button">⏹ Stop</button>
+              </div>
+
+              <video id="coach-video" playsinline muted controls hidden></video>
+              <canvas id="coach-pose-canvas" class="aicoach-live-canvas" aria-label="Video with detected player joints"></canvas>
+              <p id="coach-live-status" class="aicoach-live-status" role="status">Choose a camera or video source to begin live joint tracking.</p>
+              <div id="coach-measurements" class="aicoach-live-measurements" aria-live="off"></div>
+            </div>
+
+            <div class="aicoach-card">
+              <div class="aicoach-card-head">
+                <div>
+                  <span class="aicoach-step-tag">TACTICAL COURT POSITION</span>
+                  <h2 class="aicoach-card-title">Match Telemetry Position Review</h2>
+                </div>
+              </div>
+
+              <p class="aicoach-card-desc">
+                Upload a calibrated match telemetry JSON (e.g. from <code>output-JSON/</code>) and select your player slot (P1–P4) to audit Kitchen NVZ presence vs. deep baseline lingering.
+              </p>
+
+              <form id="coach-form" class="aicoach-pos-form">
+                <div class="aicoach-field">
+                  <label for="coach-file">Telemetry JSON File</label>
+                  <input id="coach-file" type="file" accept=".json,application/json" required />
+                </div>
+                <div class="aicoach-field">
+                  <label for="coach-player">Player Slot</label>
+                  <select id="coach-player">
+                    <option>P1</option>
+                    <option>P2</option>
+                    <option>P3</option>
+                    <option>P4</option>
+                  </select>
+                </div>
+                <button type="submit" class="aicoach-analyze-btn">
+                  <span>Analyze Court Positioning</span>
+                  <span class="aicoach-btn-arrow">→</span>
+                </button>
+              </form>
+
+              <p id="coach-status" class="aicoach-pos-error" role="alert"></p>
+
+              <div id="coach-result" class="aicoach-pos-results" hidden>
+                <p id="coach-summary" class="aicoach-pos-summary"></p>
+                <div class="aicoach-pos-kpis">
+                  <div class="aicoach-pos-kpi">
+                    <strong id="coach-line">0%</strong>
+                    <span>Within 10 ft of Net (Kitchen Control)</span>
+                  </div>
+                  <div class="aicoach-pos-kpi">
+                    <strong id="coach-deep">0%</strong>
+                    <span>More than 15 ft from Net (Deep Court)</span>
+                  </div>
+                </div>
+                <div class="aicoach-pos-advice">
+                  <h4>Coaching Focus</h4>
+                  <p id="coach-focus"></p>
+                  <h4>Recommended Drill</h4>
+                  <p>Practice third-shot drops from the baseline, advancing immediately behind the bounce into a split-step at the 7-ft NVZ line. Repeat 10 reps with a partner.</p>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
       </div>
     </section>
 
@@ -909,7 +1233,7 @@
         />
         <span><strong>Pickviz</strong> — Plans: Paddle (Free) • Paddle Pro • Paddle Premium</span>
       </span>
-      <span id="footer-active-clip">Active Clip: match11.mp4 (9.63s Pro Rally) • match_mlp_base_preview.mp4 (10.0s Clean MLP HD) • match_hd_1min_base_preview.mp4 (60.0s HD PPA)</span>
+      <span id="footer-active-clip">Active Clips: outputs/match1.mp4 (9.63s Pro Rally) • outputs/clip1.mp4 (11.55s Court Rally)</span>
     </footer>
 
     <!-- ====================================================================
@@ -978,5 +1302,6 @@
   </div>
 
   <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/clip-lab.js"></script>
 </body>
 </html>

@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0.0",
   "producer": "Pickleball Base Perception Engine (Zero-Rule Core)",
-  "timestamp": "2026-11-30 13:05:31",
+  "timestamp": "2026-12-01 12:39:28",
   "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/match_mlp.mp4",
   "total_frames_processed": 300,
   "fps": 30.0,
   "resolution": "1280x720",
-  "elapsed_s": 46.26,
-  "processing_fps": 6.48,
+  "elapsed_s": 404.12,
+  "processing_fps": 0.74,
   "court": {
     "calibrated": true,
     "reprojection_rmse_ft": 0.0,
@@ -50,12 +50,12 @@
     "mean_players_per_frame": 4.0,
     "multiscale_inference": false,
     "total_bounces_detected": 4,
-    "ball_3d_reconstruction_ms": 348.8,
+    "ball_3d_reconstruction_ms": 464.2,
     "stage_latencies_ms": {
-      "player_ms": 33.1,
-      "ball_ms": 118.2,
-      "bounce_ms": 0.03,
-      "court_ms": 0.02,
+      "player_ms": 534.4,
+      "ball_ms": 808.0,
+      "bounce_ms": 0.04,
+      "court_ms": 0.07,
       "render_ms": 0.0
     }
   },
@@ -136,10 +136,10 @@
   "mean_players_per_frame": 4.0,
   "frames_with_ball": 246,
   "ball_detection_rate_pct": 82.0,
-  "player_ms": 33.1,
-  "ball_ms": 118.2,
-  "bounce_ms": 0.03,
-  "court_ms": 0.02,
+  "player_ms": 534.4,
+  "ball_ms": 808.0,
+  "bounce_ms": 0.04,
+  "court_ms": 0.07,
   "render_ms": 0.0,
   "telemetry_stream": [
     {

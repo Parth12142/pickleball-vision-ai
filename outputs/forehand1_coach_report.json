@@ -1,0 +1,180 @@
+{
+  "schema_version": "1.2.0",
+  "timestamp": "2026-12-01T10:02:45.377283",
+  "clip": "clips/forehand1.mp4",
+  "stroke": "forehand",
+  "hand": "right",
+  "camera_view": "side",
+  "fps": 30.0,
+  "total_frames": 60,
+  "duration_s": 2.0,
+  "contact": {
+    "frame_idx": 52,
+    "timestamp_s": 1.733,
+    "confidence": 0.554,
+    "method": "wrist_speed_peak",
+    "wrist_peak_frame": 52,
+    "ball_detected": false,
+    "ball_inflection_frame": null,
+    "wrist_speed_curve": [
+      0.0056,
+      0.0067,
+      0.0102,
+      0.0147,
+      0.0185,
+      0.0211,
+      0.0225,
+      0.0228,
+      0.0223,
+      0.0218,
+      0.0215,
+      0.0209,
+      0.0198,
+      0.0179,
+      0.0157,
+      0.0136,
+      0.0134,
+      0.017,
+      0.024,
+      0.0283,
+      0.0251,
+      0.0203,
+      0.0195,
+      0.021,
+      0.0202,
+      0.0143,
+      0.0091,
+      0.0102,
+      0.0142,
+      0.017,
+      0.0179,
+      0.0182,
+      0.0182,
+      0.0171,
+      0.0156,
+      0.0143,
+      0.0136,
+      0.0141,
+      0.0155,
+      0.0169,
+      0.0184,
+      0.02,
+      0.0206,
+      0.0192,
+      0.0155,
+      0.0116,
+      0.0092,
+      0.0094,
+      0.0123,
+      0.0161,
+      0.0243,
+      0.04,
+      0.0519,
+      0.0496,
+      0.0339,
+      0.0188,
+      0.0197,
+      0.0375,
+      0.0613,
+      0.0723
+    ]
+  },
+  "body_scale": {
+    "reference_scale_px": 224.63,
+    "scale_type": "shoulder_to_ankle_ready",
+    "scale_used": "shoulder_to_ankle",
+    "confidence": 0.68,
+    "reference_scale_3d": null,
+    "scale_at_contact_px": 197.39,
+    "scale_change_ratio": 0.121,
+    "scale_change_warning": false
+  },
+  "lifting": {
+    "mode": "2d_fallback",
+    "model": "MotionBERT",
+    "message": "MotionBERT weights not found at 'weights/motionbert.pt'. Falling back to 2D-only metrics."
+  },
+  "metrics": {
+    "elbow_hitting_deg": 125.4,
+    "elbow_non_hitting_deg": 168.9,
+    "knee_lead_deg": 105.7,
+    "knee_trail_deg": 135.5,
+    "elbow_left_deg": 168.9,
+    "elbow_right_deg": 125.4,
+    "knee_left_deg": 105.7,
+    "knee_right_deg": 135.5,
+    "trunk_turn_deg": 19.0,
+    "trunk_turn_source": "2d",
+    "contact_height_ratio": 0.67,
+    "stance_width_ratio": 0.52,
+    "hip_shift_ratio": 0.16,
+    "recovery_time_s": null
+  },
+  "unreliable_metrics": [
+    {
+      "metric": "trunk_turn_deg",
+      "reason": "Pure side camera view with 2D projection lacks depth axis for transverse rotation."
+    },
+    {
+      "metric": "stance_width_ratio",
+      "reason": "Side view perspective compresses lateral stance width along camera sightline."
+    }
+  ],
+  "warnings": [],
+  "feedback": [
+    {
+      "aspect": "elbow_extension",
+      "status": "good",
+      "observed": 125.4,
+      "target": [
+        120.0,
+        165.0
+      ],
+      "message": "Optimal hitting elbow extension through impact (125.4\u00b0)."
+    },
+    {
+      "aspect": "knee_flexion",
+      "status": "good",
+      "observed": 105.7,
+      "target": [
+        120.0,
+        155.0
+      ],
+      "message": "Deep athletic knee bend at impact (105.7\u00b0)."
+    },
+    {
+      "aspect": "trunk_rotation",
+      "status": "warning",
+      "observed": 19.0,
+      "target": ">=25.0\u00b0",
+      "message": "Trunk turn measured 19.0\u00b0 (Target: >=25.0\u00b0). Caution: Pure side camera view with 2D projection lacks depth axis for transverse rotation."
+    },
+    {
+      "aspect": "contact_height",
+      "status": "needs_work",
+      "observed": 0.67,
+      "target": [
+        0.7,
+        1.05
+      ],
+      "message": "Impact point is low relative to body (0.67 body scale ratio vs ideal 0.70\u20131.05). Meet the ball higher in the strike zone."
+    },
+    {
+      "aspect": "stance_width",
+      "status": "warning",
+      "observed": 0.52,
+      "target": [
+        0.35,
+        0.75
+      ],
+      "message": "Stance width ratio measured 0.52 (Target: 0.35\u20130.75). Caution: Side view perspective compresses lateral stance width along camera sightline."
+    },
+    {
+      "aspect": "hip_drive",
+      "status": "good",
+      "observed": 0.16,
+      "target": ">=0.08",
+      "message": "Active weight transfer through contact (0.16 relative body ratio)."
+    }
+  ]
+}

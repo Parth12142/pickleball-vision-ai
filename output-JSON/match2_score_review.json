@@ -1,15 +1,50 @@
 {
   "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/match2.mp4",
   "score_format": "doubles",
-  "starting_score": null,
-  "starting_serving_team": null,
-  "starting_server_number": null,
-  "events": [],
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 276,
+      "winner_team": "B",
+      "source": "inferred",
+      "reason": "Shot flew out-of-bounds @ (16.0, -0.7)ft on f.276 without bouncing in-bounds -> Team B wins rally",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT"
+    }
+  ],
+  "score_source": "rally_events",
   "suggested_outcome": {
-    "frame_idx": 44,
+    "frame_idx": 276,
     "winner_team": "B",
-    "reason": "Serve landed outside the diagonal service court",
-    "fault_type": "SERVE_FAULT"
+    "reason": "Shot flew out-of-bounds @ (16.0, -0.7)ft on f.276 without bouncing in-bounds -> Team B wins rally",
+    "fault_type": "OUT_OF_BOUNDS"
   },
-  "limitations": "At most one outcome is inferred automatically; additional rallies require reviewed events."
+  "suggested_outcomes": [
+    {
+      "frame_idx": 276,
+      "winner_team": "B",
+      "reason": "Shot flew out-of-bounds @ (16.0, -0.7)ft on f.276 without bouncing in-bounds -> Team B wins rally",
+      "fault_type": "OUT_OF_BOUNDS"
+    }
+  ]
 }

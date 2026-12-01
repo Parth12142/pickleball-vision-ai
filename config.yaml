@@ -39,3 +39,68 @@ paths:
   timing_log: "outputs/timing_log.csv"
   run_report: "RUN_ACCURACY_REPORT.md"
   history_json: "reports/run_history.json"
+
+coach:
+  device: "cpu"                  # 'cpu' or 'cuda'
+  model_mode: "balanced"         # 'lightweight', 'balanced', 'performance'
+  conf_threshold: 0.35           # Minimum joint confidence to avoid masking
+  max_clip_seconds: 15.0         # Max allowed duration for single-stroke clip
+  min_fps: 30.0                  # Minimum required camera frame rate
+  ready_frames_count: 10         # First N ready frames to compute baseline scale
+  scale_change_tolerance: 0.15   # Max allowable scale change before warning
+  
+  smoothing:
+    min_cutoff: 1.0              # One-Euro filter min cutoff frequency (Hz)
+    beta: 0.007                  # One-Euro filter speed coefficient
+    d_cutoff: 1.0                # Derivative cutoff frequency (Hz)
+    max_gap_frames: 2            # No interpolation across gaps longer than this
+
+  lift3d:
+    weights: "weights/motionbert.pt"
+    enabled: true
+
+  # Rule-based feedback thresholds per stroke (Unit-free relative body ratios)
+  feedback_thresholds:
+    forehand:
+      elbow_angle_contact_deg: [120.0, 165.0]
+      knee_flexion_contact_deg: [120.0, 155.0]
+      trunk_turn_min_deg: 25.0
+      contact_height_ratio: [0.70, 1.05]
+      hip_shift_min_ratio: 0.08
+      stance_width_ratio: [0.35, 0.75]
+    backhand:
+      elbow_angle_contact_deg: [130.0, 175.0]
+      knee_flexion_contact_deg: [120.0, 155.0]
+      trunk_turn_min_deg: 20.0
+      contact_height_ratio: [0.70, 1.05]
+      hip_shift_min_ratio: 0.08
+      stance_width_ratio: [0.35, 0.75]
+    serve:
+      elbow_angle_contact_deg: [140.0, 175.0]
+      knee_flexion_contact_deg: [130.0, 170.0]
+      trunk_turn_min_deg: 20.0
+      contact_height_ratio: [0.55, 0.90]
+      hip_shift_min_ratio: 0.10
+      stance_width_ratio: [0.40, 0.80]
+    volley:
+      elbow_angle_contact_deg: [100.0, 145.0]
+      knee_flexion_contact_deg: [110.0, 145.0]
+      trunk_turn_min_deg: 15.0
+      contact_height_ratio: [0.80, 1.20]
+      hip_shift_min_ratio: 0.05
+      stance_width_ratio: [0.35, 0.75]
+    dink:
+      elbow_angle_contact_deg: [110.0, 155.0]
+      knee_flexion_contact_deg: [100.0, 140.0]
+      trunk_turn_min_deg: 10.0
+      contact_height_ratio: [0.50, 0.85]
+      hip_shift_min_ratio: 0.04
+      stance_width_ratio: [0.35, 0.75]
+    overhead:
+      elbow_angle_contact_deg: [155.0, 180.0]
+      knee_flexion_contact_deg: [140.0, 175.0]
+      trunk_turn_min_deg: 25.0
+      contact_height_ratio: [1.35, 1.95]
+      hip_shift_min_ratio: 0.06
+      stance_width_ratio: [0.35, 0.80]
+

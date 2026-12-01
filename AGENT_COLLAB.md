@@ -56,3 +56,30 @@ agy_bridge_review:
 - `pbbase/tracking/bounce_detector.py`: Restored the post-bounce return-stroke guard (`0 < fi - ev.frame_idx <= round(0.5 * fps)` near expanded player reach regardless of reconstructed `height_ft`), eliminating the `f141` false positive on `match_mlp.mp4`.
 - `run_base.py`: Fixed `update_run_accuracy_report()` to use actual `output-JSON/` & `outputs/` repo-relative paths, aligned FPS (`>= 30`) and ball detection (`>= 85%`) status labels with target thresholds, and labeled the 4-point homography residual honestly as `4-Corner Homography Fit Residual`.
 - `pbbase/tests/test_rules_review.py`: Added negative tests for `_infer_net_stall_winner`, FPS-scaled outcome-type tests, and a regression test for the `f141` post-bounce return-stroke guard.
+
+## 8. AI Biomechanical Coach & Website Integration (2026-12-01)
+- **Backend (`pbbase/coach/`, `run_coach.py`, `config.yaml`, `pbbase/tests/test_coach.py`)**:
+  - Implemented complete modular AI Coach engine per `docs/AI_COACH_IMPLEMENTATION_GUIDE.md` & `docs/AI_COACH_FULL_CODE.md` (RTMPose 2D + One-Euro filter + YOLO-Pose fallback, MotionBERT 3D lifter with graceful 2D fallback, self-referential $L_{\text{ref}}$ body scale + torso fallback + 15% depth-shift warning, normalized wrist-speed peak contact detection, scale-invariant angles/ratios with view-honesty filtering, configurable feedback engine, Schema `v1.2.0` JSON + H.264 skeleton HUD video).
+  - Unit tests: 129 passed, 2 skipped.
+- **Website Integration (`frontend/index.html`, `frontend/css/style.css`, `frontend/js/coach.mjs`, `frontend/serve.py`, `scripts/serve_coach.py`)**:
+  - Integrated clean Day/Night AI Coach UI under `#page-ai-coach` with interactive wrist-speed curve scrubbing, H.264 skeleton HUD playback controls, dynamic camera-view reliability matrix, and `/api/coach/sample`, `/api/coach/analyze`, `/api/coach/analyze-sample` routes.
+  - Updated Home Court Vision switcher (`frontend/js/mock_data.js`, `frontend/index.html`, `frontend/view-preview.html`) to feature `outputs/match1.mp4` and `outputs/clip1.mp4`.
+
+## 9. Post-Bridge Hardening Fixes (2026-12-01, AGY ↔ Codex Consensus)
+- **Path Containment & Range Parsing (`frontend/serve.py`)**: Enforced `realpath`/`commonpath` containment for both `FRONTEND_DIR` and mounted asset roots (`/outputs/`, `/output-JSON/`, `/results/`, `/clips/`, `/LOGO/`), fixed suffix byte ranges (`bytes=-N`) and EOF clamping, added `COACH_ANALYZE_SEMAPHORE` (`429` when busy), streamed uploads in 64 KB chunks, decoded `X-Filename`, and isolated `CoachInputError` (`400`) from unexpected `500`s.
+- **Decode Bounds & Measurement Honesty (`run_coach.py`, `pbbase/coach/*`)**: Added independent frame count (`900`) and max dimension (`1280px` downscale) decode caps, keyed extractor cache on smoothing config, kept `MotionBERTLifter.is_available = False` until real 3D inference is wired, returned `recovery_time_s = None` when unsettled, marked static-wrist contact fallback as `midpoint_fallback`, verified `cv2.VideoWriter.isOpened()`, and replaced `"optimal"`/`"ideal"` wording on uncalibrated thresholds with `"reference range"`.
+- **Frontend Safety (`frontend/js/coach.mjs`)**: Removed synthetic fallback wrist-speed curve (shows explicit unavailable state), escaped dynamic text before `innerHTML`, parsed JSON errors before showing 404 restart hints, added stale-request sequence guards, and reset `fileInput.value` for re-selection.
+
+## 10. 50/50 Split Task: Clip Lab Broadcast Tracking + Pin & Retrack Court (2026-12-01)
+- **Antigravity Half (DONE — Backend Pipeline & API in `frontend/serve.py`)**:
+  1. Upgraded `run_pipeline_worker()` in `frontend/serve.py` from legacy `_base_preview.mp4` to the **full 4-stage unified broadcast pipeline** (`BasePerceptionPipeline` + Pass-2 `verify_and_refine_telemetry` + `MatchScoreTracker` + `BroadcastAnimator` scoreboard/2D minimap/6-part court bounce FX + `encode_h264` -> `outputs/<stem>.mp4`, `output-JSON/<stem>_base_telemetry.json`, and `output-JSON/<stem>_score_review.json`).
+  2. Enhanced `POST /api/clips/upload` to accept optional `X-Auto-Run: false` (returns `201` with `{ ok: true, clip: base, staged_only: true, metadata }` and extracts Frame 0 so a clip can be calibrated before tracking, while default `X-Auto-Run: true` immediately starts the 4-stage broadcast pipeline).
+  3. Enhanced `POST /api/run-pipeline` to accept `{ clip, frames, multiscale, rally_score, serving_team, server_number, score_format }` and return `{ preview_url, telemetry_url, score_review_url, bounces_detected, nvz_fault, score_call, suggested_outcome }` via `/api/pipeline-status?clip=<base>`.
+- **Codex Half (TODO — Frontend Clip Lab UI in `frontend/index.html`, `frontend/js/clip-lab.js`, `frontend/css/style.css`)**:
+  - **File Ownership**: Codex exclusively owns `frontend/index.html` (`#page-clip-lab` section only), `frontend/js/clip-lab.js`, and Clip Lab styles in `frontend/css/style.css`. Do NOT edit `frontend/serve.py` or `pbbase/coach/*`.
+  - **Requirements**:
+    1. In `#page-clip-lab`, integrate an interactive **4-Point Pin & Retrack Court** workbench (reusing `CourtPinningWorkbench` or a clean dedicated canvas wired to `GET /api/frame0?clip=<base>`, `GET/POST /api/court-calibration`, and `POST /api/run-pipeline`) so whenever a user uploads a new clip in Clip Lab, they can inspect Frame 0, drag/nudge the 4 court corners (`P1..P4`), optionally supply starting score (`rally_score`, `serving_team`, `server_number`, `score_format`), save court geometry, and click **Pin & Retrack Court** (or run immediately) to get the new broadcast tracking + scoreboard output (`result.preview_url`, `result.telemetry_url`, `result.score_review_url`, `result.bounces_detected`, `result.score_call`).
+    2. Show live stage status (`status.status` & `status.progress_pct`) while polling `/api/pipeline-status?clip=<base>`, bust video cache on retrack (`?t=${Date.now()}`), and keep Day/Night theme styling clean.
+
+
+

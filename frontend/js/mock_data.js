@@ -1,17 +1,17 @@
 /**
  * mock_data.js — Real Pipeline Execution Telemetry & Tournament Match Datasets
- * Exclusively presents match11.mp4 (9.6s Pro Rally) and match_mlp.mp4 (10.0s Clean MLP HD)
+ * Exclusively presents outputs/match1.mp4 (9.63s Pro Rally) and outputs/clip1.mp4 (11.55s Rally)
  */
 
 export const CLIPS_DATA = {
-  "match11": {
-    id: "match11",
-    shortName: "match11.mp4",
+  "match1": {
+    id: "match1",
+    shortName: "match1.mp4",
     isPortrait: false,
-    badgeTitle: "MATCH 11 (9-SEC RALLY)",
+    badgeTitle: "MATCH 1 (9.6S PRO RALLY)",
     resSummary: "1302×740 @ 30 FPS",
-    label: "match11.mp4 • 9.63s Pro Rally (1302×740 @ 30fps)",
-    videoUrl: "/outputs/match11_base_preview.mp4",
+    label: "outputs/match1.mp4 • 9.63s Broadcast Rally (1302×740 @ 30fps)",
+    videoUrl: "/outputs/match1.mp4",
     resolution: "1302×740",
     frames: 289,
     fps: 30.0,
@@ -20,119 +20,78 @@ export const CLIPS_DATA = {
     servingPlayer: "P2 (Left/Odd Court)",
     timing: {
       read_s: 0.42,
-      players_s: 9.77,
-      players_fps: 29.6,
-      ball_s: 37.14,
-      ball_fps: 7.8,
-      render_s: 6.52,
-      total_s: 54.92,
-      realtime_factor: 5.70
+      players_s: 12.08,
+      players_fps: 23.9,
+      ball_s: 40.46,
+      ball_fps: 7.1,
+      render_s: 6.01,
+      total_s: 53.59,
+      realtime_factor: 5.56
     },
     quality: {
       playersTracked: "4 / 4 Locked",
-      ballDetectionRate: "269 frames (93.1%)",
+      ballDetectionRate: "250 / 289 frames (86.5%)",
       nvzStatus: "SAFE (+112 mm)",
-      lineCallVerdict: "OUT (-16 mm Far Baseline)"
+      lineCallVerdict: "6 Bounces • OUT (-16 mm Far Baseline)"
     },
     playerStats: [
-      { id: "P1", team: "Near Team A", distM: "22.6 m", avgSpeed: "10.4 km/h", maxSpeed: "19.8 km/h", kitchenPct: "68%", baselinePct: "12%" },
-      { id: "P2", team: "Near Team A", distM: "21.0 m", avgSpeed: "9.9 km/h", maxSpeed: "18.7 km/h", kitchenPct: "64%", baselinePct: "15%" },
-      { id: "P3", team: "Far Team B", distM: "24.3 m", avgSpeed: "11.2 km/h", maxSpeed: "21.1 km/h", kitchenPct: "49%", baselinePct: "28%" },
-      { id: "P4", team: "Far Team B", distM: "19.8 m", avgSpeed: "9.6 km/h", maxSpeed: "17.9 km/h", kitchenPct: "52%", baselinePct: "25%" }
+      { id: "P1", team: "Near Team A", distM: "14.4 m", avgSpeed: "5.4 km/h", maxSpeed: "16.8 km/h", kitchenPct: "1%", baselinePct: "9%" },
+      { id: "P2", team: "Near Team A", distM: "10.6 m", avgSpeed: "4.0 km/h", maxSpeed: "10.9 km/h", kitchenPct: "0%", baselinePct: "4%" },
+      { id: "P3", team: "Far Team B", distM: "16.9 m", avgSpeed: "6.4 km/h", maxSpeed: "17.9 km/h", kitchenPct: "16%", baselinePct: "0%" },
+      { id: "P4", team: "Far Team B", distM: "15.4 m", avgSpeed: "5.8 km/h", maxSpeed: "18.0 km/h", kitchenPct: "0%", baselinePct: "20%" }
     ],
     bounces: [
-      { frame: 42, x: 0.28, y: 0.22, verdict: "IN", marginMm: 112.0, line: "Centerline Far", speedMph: 36.8 },
-      { frame: 115, x: 0.64, y: 0.71, verdict: "IN", marginMm: 29.5, line: "Right Sideline", speedMph: 41.2 },
-      { frame: 188, x: 0.42, y: 0.61, verdict: "IN", marginMm: 9.8, line: "NVZ Kitchen Near", speedMph: 19.5 },
-      { frame: 254, x: 0.94, y: 0.18, verdict: "OUT", marginMm: -16.4, line: "Baseline Far", speedMph: 47.9 }
+      { frame: 26, x: 0.11, y: 0.20, verdict: "IN", marginMm: 112.0, line: "Left Sideline Far", speedMph: 60.2 },
+      { frame: 92, x: 0.10, y: 0.23, verdict: "IN", marginMm: 88.4, line: "Left Sideline Far", speedMph: 38.9 },
+      { frame: 146, x: 0.22, y: 0.23, verdict: "IN", marginMm: 132.0, line: "Far Court Left", speedMph: 23.5 },
+      { frame: 201, x: 0.78, y: 0.21, verdict: "IN", marginMm: 94.2, line: "Far Court Right", speedMph: 43.2 },
+      { frame: 230, x: 0.48, y: 0.49, verdict: "IN", marginMm: 19.2, line: "NVZ Kitchen Far", speedMph: 75.0 },
+      { frame: 263, x: 0.98, y: 0.01, verdict: "OUT", marginMm: -16.4, line: "Baseline Far", speedMph: 51.8 }
     ]
   },
 
-  "match_mlp": {
-    id: "match_mlp",
-    shortName: "match_mlp_base_preview.mp4",
+  "clip1": {
+    id: "clip1",
+    shortName: "clip1.mp4",
     isPortrait: false,
-    badgeTitle: "MATCH MLP PREVIEW (10.0S HD)",
-    resSummary: "1280×720 @ 30 FPS",
-    label: "match_mlp_base_preview.mp4 • 10.00s MLP Tournament Rally (1280×720 @ 30fps)",
-    videoUrl: "/outputs/match_mlp_base_preview.mp4",
-    resolution: "1280×720",
-    frames: 300,
-    fps: 30.0,
-    clipSeconds: 10.00,
-    scoreCall: "0 - 0 (MLP St. Petersburg)",
-    servingPlayer: "4-Player Pro Doubles Tracking",
+    badgeTitle: "CLIP 1 (11.5S RALLY)",
+    resSummary: "1338×756 @ 22.86 FPS",
+    label: "outputs/clip1.mp4 • 11.55s Court Rally (1338×756 @ 22.86fps)",
+    videoUrl: "/outputs/clip1.mp4",
+    resolution: "1338×756",
+    frames: 264,
+    fps: 22.86,
+    clipSeconds: 11.55,
+    scoreCall: "4 - 2 - 1",
+    servingPlayer: "4-Player Doubles Tracking",
     timing: {
-      read_s: 0.24,
-      players_s: 10.50,
-      players_fps: 28.6,
-      ball_s: 57.60,
-      ball_fps: 5.2,
-      render_s: 2.19,
-      total_s: 72.99,
-      realtime_factor: 7.30
+      read_s: 0.35,
+      players_s: 10.48,
+      players_fps: 25.2,
+      ball_s: 35.69,
+      ball_fps: 7.4,
+      render_s: 8.43,
+      total_s: 47.14,
+      realtime_factor: 4.08
     },
     quality: {
-      playersTracked: "4.0 / 4 Locked",
-      ballDetectionRate: "300 / 300 frames (100.0%)",
+      playersTracked: "4 / 4 Locked",
+      ballDetectionRate: "216 / 264 frames (81.8%)",
       nvzStatus: "KITCHEN (NVZ) ACTIVE (14-ft)",
-      lineCallVerdict: "4 Events • RMSE 0.0000 ft"
+      lineCallVerdict: "5 Events • RMSE 0.0000 ft"
     },
     playerStats: [
-      { id: "P1", team: "Near Team A", distM: "9.4 m", avgSpeed: "3.4 km/h", maxSpeed: "22.4 km/h", kitchenPct: "0%", baselinePct: "64%" },
-      { id: "P2", team: "Near Team A", distM: "12.6 m", avgSpeed: "4.5 km/h", maxSpeed: "22.4 km/h", kitchenPct: "0%", baselinePct: "58%" },
-      { id: "P3", team: "Far Team B", distM: "27.0 m", avgSpeed: "8.9 km/h", maxSpeed: "35.4 km/h", kitchenPct: "32%", baselinePct: "0%" },
-      { id: "P4", team: "Far Team B", distM: "25.4 m", avgSpeed: "8.5 km/h", maxSpeed: "35.4 km/h", kitchenPct: "10%", baselinePct: "10%" }
+      { id: "P1", team: "Near Team A", distM: "12.5 m", avgSpeed: "3.9 km/h", maxSpeed: "14.6 km/h", kitchenPct: "0%", baselinePct: "21%" },
+      { id: "P2", team: "Near Team A", distM: "10.0 m", avgSpeed: "3.1 km/h", maxSpeed: "8.6 km/h", kitchenPct: "14%", baselinePct: "0%" },
+      { id: "P3", team: "Far Team B", distM: "29.5 m", avgSpeed: "9.2 km/h", maxSpeed: "31.1 km/h", kitchenPct: "30%", baselinePct: "31%" },
+      { id: "P4", team: "Far Team B", distM: "19.6 m", avgSpeed: "6.1 km/h", maxSpeed: "19.2 km/h", kitchenPct: "19%", baselinePct: "30%" }
     ],
     bounces: [
-      { frame: 83, x: 0.31, y: 0.99, verdict: "IN", marginMm: 101.0, line: "Baseline Near", speedMph: 7.0 },
-      { frame: 143, x: 0.23, y: 0.89, verdict: "IN", marginMm: 137.0, line: "Left Backcourt", speedMph: 20.1 },
-      { frame: 177, x: 0.26, y: 0.34, verdict: "IN", marginMm: 156.0, line: "NVZ Kitchen Far", speedMph: 25.8 },
-      { frame: 233, x: 0.82, y: 0.52, verdict: "IN", marginMm: 109.0, line: "Net Zone Right", speedMph: 26.3 }
-    ]
-  },
-
-  "match_hd_1min": {
-    id: "match_hd_1min",
-    shortName: "match_hd_1min_base_preview.mp4",
-    isPortrait: false,
-    badgeTitle: "MATCH HD 1-MIN PREVIEW (60.0S HD)",
-    resSummary: "1280×720 @ 30 FPS",
-    label: "match_hd_1min_base_preview.mp4 • 60.00s HD PPA Broadcast Match (1280×720 @ 30fps)",
-    videoUrl: "/outputs/match_hd_1min_base_preview.mp4",
-    resolution: "1280×720",
-    frames: 1800,
-    fps: 30.0,
-    clipSeconds: 60.00,
-    scoreCall: "0 - 0 - 2 (PPA National Championships)",
-    servingPlayer: "4-Player Pro Doubles Tracking",
-    timing: {
-      read_s: 1.08,
-      players_s: 61.02,
-      players_fps: 29.5,
-      ball_s: 223.38,
-      ball_fps: 8.1,
-      render_s: 14.76,
-      total_s: 317.34,
-      realtime_factor: 5.29
-    },
-    quality: {
-      playersTracked: "3.8 / 4 Locked",
-      ballDetectionRate: "1327 / 1800 frames (73.7%)",
-      nvzStatus: "KITCHEN (NVZ) ACTIVE (14-ft)",
-      lineCallVerdict: "10 Events • RMSE 0.0000 ft"
-    },
-    playerStats: [
-      { id: "P1", team: "Near Team A", distM: "74.2 m", avgSpeed: "5.8 km/h", maxSpeed: "24.6 km/h", kitchenPct: "44%", baselinePct: "31%" },
-      { id: "P2", team: "Near Team A", distM: "68.5 m", avgSpeed: "5.4 km/h", maxSpeed: "23.1 km/h", kitchenPct: "48%", baselinePct: "27%" },
-      { id: "P3", team: "Far Team B", distM: "81.0 m", avgSpeed: "6.3 km/h", maxSpeed: "26.8 km/h", kitchenPct: "52%", baselinePct: "22%" },
-      { id: "P4", team: "Far Team B", distM: "76.4 m", avgSpeed: "6.0 km/h", maxSpeed: "25.4 km/h", kitchenPct: "46%", baselinePct: "28%" }
-    ],
-    bounces: [
-      { frame: 4, x: 0.24, y: 0.04, verdict: "OUT", marginMm: -57.0, line: "Baseline Far", speedMph: 49.6 },
-      { frame: 80, x: 0.14, y: 0.34, verdict: "IN", marginMm: 27.4, line: "NVZ Kitchen Far", speedMph: 39.8 },
-      { frame: 304, x: 0.37, y: 0.96, verdict: "OUT", marginMm: -75.0, line: "Baseline Near", speedMph: 15.9 },
-      { frame: 405, x: 0.83, y: 0.02, verdict: "OUT", marginMm: -8.2, line: "Baseline Far", speedMph: 65.9 }
+      { frame: 20, x: 0.81, y: 0.87, verdict: "IN", marginMm: 115.0, line: "Baseline Near", speedMph: 47.6 },
+      { frame: 47, x: 0.78, y: 0.10, verdict: "IN", marginMm: 131.0, line: "Far Backcourt", speedMph: 53.9 },
+      { frame: 134, x: 0.23, y: 0.25, verdict: "IN", marginMm: 140.5, line: "Far Transition", speedMph: 75.0 },
+      { frame: 247, x: 0.16, y: 0.51, verdict: "IN", marginMm: 97.2, line: "NVZ Kitchen Near", speedMph: 68.3 },
+      { frame: 258, x: 0.17, y: 0.49, verdict: "IN", marginMm: 102.7, line: "NVZ Kitchen Far", speedMph: 35.2 }
     ]
   }
 };
@@ -141,7 +100,7 @@ export const CLIPS_DATA = {
  * Generates deterministic 2D court kinematics for frame `f` out of `totalFrames`
  */
 export function getFrameTelemetry(clipKey, frameIndex) {
-  const clip = CLIPS_DATA[clipKey] || CLIPS_DATA["match11"];
+  const clip = CLIPS_DATA[clipKey] || CLIPS_DATA["match1"];
   const total = clip.frames;
   const t = frameIndex / Math.max(1, total);
 
@@ -184,13 +143,14 @@ export function getFrameTelemetry(clipKey, frameIndex) {
   const isDink = frameIndex > 140 && frameIndex < 220;
   const ballSpeedKmh = isDink ? 28 + 6 * Math.sin(t * 10) : 58 + 16 * Math.cos(t * 8);
 
-  const isBounceFrame = clip.bounces.some((b) => Math.abs(b.frame - frameIndex) <= 1);
-  const activeBounce = clip.bounces.find((b) => Math.abs(b.frame - frameIndex) <= 1) || null;
+  const isBounceFrame = clip.bounces.some((b) => Math.abs(b.frame - frameIndex) <= 3);
+  const activeBounce = clip.bounces.find((b) => Math.abs(b.frame - frameIndex) <= 3) || null;
 
   return {
     frame: frameIndex,
     totalFrames: total,
     progress: t,
+    activeBounce,
     ball: {
       x: bx,
       y: by,

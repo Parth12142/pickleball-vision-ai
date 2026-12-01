@@ -590,7 +590,8 @@ def main():
     print(f"[{ts_s3}] Stage 3/4: Pass 1 Rules + Pass 2 Self-Check Verification & Refinement...")
     with open(out_json, "r", encoding="utf-8") as f:
         telem = json.load(f)
-    rule_res = MatchScoreTracker().analyze_clip_telemetry(telem, assume_serve_start=None)
+    rule_res = MatchScoreTracker().analyze_clip_telemetry(
+        telem, assume_serve_start=None, enable_nvz_faults=False)
     telem, rule_res, verify_report = verify_and_refine_telemetry(telem, rule_res)
     if verify_report["refined"]:
         with open(out_json, "w", encoding="utf-8") as f:
@@ -598,42 +599,56 @@ def main():
     # Re-evaluate with the supplied serving side after refinement. In a general
     # clip the serve itself may be missing, so do not infer a service fault from
     # an assumed formation when the initial state is supplied.
+    eff_serving = args.serving_team or rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team") or "A"
     if args.rally_score is not None:
         rule_res = MatchScoreTracker().analyze_clip_telemetry(
-            telem, assume_serve_start=False, initial_serving_team=args.serving_team)
+            telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
+    else:
+        rule_res = MatchScoreTracker().analyze_clip_telemetry(
+            telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
     frame_rules = rule_res["frame_rules"]
     for rule in frame_rules:
         rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
     audit = []
+    eff_rally_score = args.rally_score if args.rally_score is not None else [0, 0]
+    eff_server_num = args.server_number if args.server_number is not None else (2 if args.score_format == "doubles" else None)
     if score_snapshots is not None:
         audit = apply_observed_score_timeline(frame_rules, score_snapshots)
-    elif args.rally_score is not None:
+    else:
         if score_events is not None:
             events = score_events
         elif args.winner:
             events = [{"frame_idx": args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"]),
                        "winner_team": args.winner, "source": "reviewed"}]
-        elif rule_res.get("suggested_outcome"):
-            suggestion = rule_res["suggested_outcome"]
-            events = [{"frame_idx": suggestion["frame_idx"], "winner_team": suggestion["winner_team"],
-                       "source": "inferred", "reason": suggestion["reason"]}]
         else:
+            raw_outcomes = rule_res.get("suggested_outcomes") or (
+                [rule_res["suggested_outcome"]] if rule_res.get("suggested_outcome") else []
+            )
+            first_f = int(frame_rules[0]["frame_idx"]) if frame_rules else 0
+            last_f = int(frame_rules[-1]["frame_idx"]) if frame_rules else -1
             events = []
-        audit = apply_score_timeline(frame_rules, args.rally_score, args.serving_team,
-                                     args.server_number, args.score_format, events,
+            prev_f = first_f - 1
+            for suggestion in raw_outcomes:
+                ev_f = int(suggestion.get("frame_idx", -1))
+                if first_f <= ev_f <= last_f and ev_f > prev_f and suggestion.get("winner_team") in ("A", "B"):
+                    events.append({
+                        "frame_idx": ev_f,
+                        "winner_team": suggestion["winner_team"],
+                        "source": "inferred",
+                        "reason": suggestion.get("reason", ""),
+                    })
+                    prev_f = ev_f
+        audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
+                                     eff_server_num, args.score_format, events,
                                      highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))))
-    else:
-        # Visible serve formation does not establish an actual starting score.
-        for rule in frame_rules:
-            rule["score_unverified"] = True
     score_report_path = os.path.join(os.path.dirname(out_json), f"{stem}_score_review.json")
     with open(score_report_path, "w", encoding="utf-8") as dst:
         json.dump({"video_path": clip_path, "score_format": args.score_format,
-                   "starting_score": args.rally_score, "starting_serving_team": args.serving_team,
-                   "starting_server_number": args.server_number, "events": audit,
+                   "starting_score": eff_rally_score, "starting_serving_team": eff_serving,
+                   "starting_server_number": eff_server_num, "events": audit,
                    "score_source": "reviewed_broadcast" if score_snapshots is not None else "rally_events",
                    "suggested_outcome": rule_res.get("suggested_outcome"),
-                   "limitations": "At most one outcome is inferred automatically; additional rallies require reviewed events."}, dst, indent=2)
+                   "suggested_outcomes": rule_res.get("suggested_outcomes", [])}, dst, indent=2)
     dt_s3 = time.time() - t_s3
 
     # Stage 4: Single Unified Broadcast Video Render (Scoreboard + Minimap + Bounce FX)

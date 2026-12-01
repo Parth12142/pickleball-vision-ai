@@ -327,5 +327,59 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "clip1.mp4": {
+    "resolution": [
+      1338,
+      756
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        419.3,
+        198.9
+      ],
+      [
+        902.8,
+        198.9
+      ],
+      [
+        1138.5,
+        577.0
+      ],
+      [
+        192.1,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_e979be293bd841abb437d111.mp4": {
+    "resolution": [
+      720,
+      1280
+    ],
+    "aspect_ratio": "9:16_portrait",
+    "corners_px": [
+      [
+        216.0,
+        608.0
+      ],
+      [
+        460.0,
+        594.0
+      ],
+      [
+        708.0,
+        1056.0
+      ],
+      [
+        4.0,
+        1078.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }

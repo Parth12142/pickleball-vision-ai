@@ -13,7 +13,8 @@ export class CourtPinningWorkbench {
     this.onCalibrated = options.onCalibrated || null;
     this.onPipelineCompleted = options.onPipelineCompleted || null;
 
-    this.activeClip = options.defaultClip || "match11.mp4";
+    this.activeClip = options.defaultClip || "match1.mp4";
+    this.allowedClips = Array.isArray(options.allowedClips) ? options.allowedClips : null;
     this.availableClips = [];
 
     // Image & dimensions
@@ -56,8 +57,12 @@ export class CourtPinningWorkbench {
       const res = await fetch("/api/clips");
       const data = await res.json();
       if (data.ok && Array.isArray(data.clips)) {
-        this.availableClips = data.clips;
-        this.renderClipSelectOptions();
+        this.availableClips = this.allowedClips
+          ? data.clips.filter((c) => this.allowedClips.includes(c.name))
+          : data.clips;
+        if (this.availableClips.length > 0) {
+          this.renderClipSelectOptions();
+        }
       }
     } catch (err) {
       console.warn("[CourtPinning] Could not fetch clips list:", err);
@@ -623,7 +628,7 @@ export class CourtPinningWorkbench {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clip: this.activeClip || "match11.mp4",
+          clip: this.activeClip || "match1.mp4",
           frames: clipMeta?.total_frames || 300,
           multiscale: true,
         }),

@@ -1,26 +1,26 @@
 # 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
-> **Last Updated**: `2026-11-30 14:49:41`  
-> **Total Pipeline Runs Recorded**: `91`  
+> **Last Updated**: `2026-12-01 12:39:35`  
+> **Total Pipeline Runs Recorded**: `93`  
 > **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
 
 ---
 
-## 🎯 Latest Execution Summary (`clip4.mp4`)
+## 🎯 Latest Execution Summary (`match_mlp.mp4`)
 
 | Metric | Result | Benchmark Target | Status |
 | :--- | :--- | :--- | :--- |
-| **Clip Name** | `clip4.mp4` | — | — |
+| **Clip Name** | `match_mlp.mp4` | — | — |
 | **Resolution & Video FPS** | `1280x720` @ `30.0 FPS` | — | — |
-| **Frames Processed** | `240` frames | Full Rally | ✅ Analyzed |
-| **Inference Throughput** | **`6.26 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
-| **Ball Detection Rate** | **`85.8%`** (206 frames) | >= 85% Sustained | ✅ Target Met |
-| **Active Players Tracked** | **`3.95 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
+| **Frames Processed** | `300` frames | Full Rally | ✅ Analyzed |
+| **Inference Throughput** | **`0.74 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
+| **Ball Detection Rate** | **`82.0%`** (246 frames) | >= 85% Sustained | ⚠️ Tuning Required |
+| **Active Players Tracked** | **`4.0 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
 | **4-Corner Homography Fit Residual** | **`0.0000 ft`** | < 0.05 ft Corner Fit | ✅ 4-Corner Fit Converged |
 
 ### Generated Outputs for Latest Run:
-- 📊 **Structured JSON Telemetry**: [`output-JSON/clip4_base_telemetry.json`](output-JSON/clip4_base_telemetry.json)
-- 🎥 **Visual Overlay MP4**: [`outputs/clip4.mp4`](outputs/clip4.mp4)
+- 📊 **Structured JSON Telemetry**: [`output-JSON/match_mlp_base_telemetry.json`](output-JSON/match_mlp_base_telemetry.json)
+- 🎥 **Visual Overlay MP4**: [`outputs/match_mlp.mp4`](outputs/match_mlp.mp4)
 
 ---
 
@@ -28,6 +28,8 @@
 
 | Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | 4-Corner Fit Residual (ft) | FPS | Outputs |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| #93 | `2026-12-01 12:39:35` | **match_mlp.mp4** | 1280x720 | 300 | **82.0%** (246f) | 4.0 / 4.0 | ✅ 0.0000 | 0.7 | [JSON](output-JSON/match_mlp_base_telemetry.json) | [MP4](outputs/match_mlp.mp4) |
+| #92 | `2026-12-01 12:39:23` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 0.7 | [JSON](output-JSON/match2_base_telemetry.json) | [MP4](outputs/match2.mp4) |
 | #91 | `2026-11-30 14:49:41` | **clip4.mp4** | 1280x720 | 240 | **85.8%** (206f) | 3.95 / 4.0 | ✅ 0.0000 | 6.3 | [JSON](output-JSON/clip4_base_telemetry.json) | [MP4](outputs/clip4.mp4) |
 | #90 | `2026-11-30 14:46:46` | **clip4.mp4** | 1280x720 | 240 | **86.7%** (208f) | 3.54 / 4.0 | ✅ 0.0000 | 6.2 | [JSON](output-JSON/clip4_base_telemetry.json) | [MP4](outputs/clip4.mp4) |
 | #89 | `2026-11-30 14:40:21` | **clip3.webm** | 1338x757 | 630 | **73.5%** (463f) | 3.6 / 4.0 | ✅ 0.0000 | 6.0 | [JSON](output-JSON/clip3_base_telemetry.json) | [MP4](outputs/clip3.mp4) |
