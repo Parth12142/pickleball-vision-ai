@@ -565,7 +565,8 @@ class SavitzkyGolayBounceAnalyzer:
             dy1 = ys[2] - ys[1]
             dy2 = ys[3] - ys[2]
             outgoing = (ys[3] - ys[1]) / 2.0
-            if incoming < 10.0 * norm_px_scale or not (-0.5 * incoming <= outgoing <= 0.3 * incoming):
+            max_out_ratio = 0.38 if incoming >= 18.0 * norm_px_scale else 0.30
+            if incoming < 10.0 * norm_px_scale or not (-0.5 * incoming <= outgoing <= max_out_ratio * incoming):
                 continue
             # Require both post-impact steps to arrest (not a single-frame glitch or delayed drop)
             if dy1 > 0.45 * incoming or dy2 > 0.45 * incoming:
@@ -633,7 +634,7 @@ class SavitzkyGolayBounceAnalyzer:
                     fi_cand = self._snap_to_exact_impact_frame(st + int(pa), st, en, y_clean)
                     dy_in = float(y_clean[fi_cand] - y_clean[max(st, fi_cand - 2)])
                     dy_out = float(y_clean[min(en, fi_cand + 2)] - y_clean[fi_cand])
-                    if dy_in >= (12.0 * norm_px_scale / max(0.5, fps / 30.0)) and dy_out <= max(0.5 * norm_px_scale, 0.12 * dy_in):
+                    if dy_in >= (12.0 * norm_px_scale / max(0.5, fps / 30.0)) and dy_out <= max(0.5 * norm_px_scale, 0.38 * dy_in):
                         cand_peaks.append(pa)
             cand_peaks.sort()
 

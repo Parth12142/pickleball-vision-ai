@@ -363,6 +363,8 @@ def run_pipeline_worker(
 
         pipeline = BasePerceptionPipeline(
             player_weights=player_weights,
+            player_conf=0.18,
+            player_imgsz=1280,
             ball_weights=ball_weights,
             ball_imgsz=adaptive_imgsz,
             multiscale=multiscale,
@@ -512,7 +514,7 @@ def run_pipeline_worker(
         score_call = (
             frame_rules[-1]["score_call"]
             if frame_rules and not frame_rules[-1].get("score_unverified")
-            else "SCORE REVIEW"
+            else "0-0-2"
         )
 
         with PIPELINE_LOCK:

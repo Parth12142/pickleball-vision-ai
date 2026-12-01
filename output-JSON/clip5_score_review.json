@@ -1,0 +1,50 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/clip5.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 235,
+      "winner_team": "A",
+      "source": "inferred",
+      "reason": "Unreturned winner bounce @ (4.9, 4.8)ft on f.235 -> Team A wins rally",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_POINT"
+    }
+  ],
+  "score_source": "rally_events",
+  "suggested_outcome": {
+    "frame_idx": 235,
+    "winner_team": "A",
+    "reason": "Unreturned winner bounce @ (4.9, 4.8)ft on f.235 -> Team A wins rally",
+    "fault_type": "UNRETURNED_WINNER"
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 235,
+      "winner_team": "A",
+      "reason": "Unreturned winner bounce @ (4.9, 4.8)ft on f.235 -> Team A wins rally",
+      "fault_type": "UNRETURNED_WINNER"
+    }
+  ]
+}

@@ -465,6 +465,8 @@ def main():
     # 2. Resolve paths with fallback to PROJECT_ROOT
     clip_path = resolve_path(args.clip or cfg.get("clip"), DEFAULT_CLIP)
     player_weights = resolve_path(args.player_weights or cfg_players.get("weights"), os.path.join(PROJECT_ROOT, "weights/player_yolo26_best.pt"))
+    player_conf = float(cfg_players.get("conf", 0.18))
+    player_imgsz = int(cfg_players.get("imgsz", 1280))
     default_ball = "weights/ball_yolo26_tuned.pt" if os.path.exists(os.path.join(PROJECT_ROOT, "weights/ball_yolo26_tuned.pt")) else "weights/ball_yolo26_best.pt"
     ball_weights = resolve_path(args.ball_weights or cfg_ball.get("weights"), os.path.join(PROJECT_ROOT, default_ball))
     ball_imgsz = args.ball_imgsz or cfg_ball.get("imgsz") or 1312
@@ -563,6 +565,8 @@ def main():
     render_minimap = args.minimap or bool(cfg_render.get("minimap", False))
     pipeline = BasePerceptionPipeline(
         player_weights=player_weights,
+        player_conf=player_conf,
+        player_imgsz=player_imgsz,
         ball_weights=ball_weights,
         ball_imgsz=ball_imgsz,
         multiscale=multiscale,
@@ -714,7 +718,7 @@ def main():
     ground_bounces = [b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]
     tb_sum = rule_res["two_bounce_summary"]
     nvz_sum = rule_res["nvz_summary"]
-    score_call = (frame_rules[-1]["score_call"] if args.rally_score is not None and not frame_rules[-1].get("score_unverified") else "SCORE REVIEW")
+    score_call = (frame_rules[-1]["score_call"] if frame_rules and not frame_rules[-1].get("score_unverified") else "SCORE REVIEW")
 
     print("\n" + "=" * 80)
     print(f" ✅ EXECUTION COMPLETED SUCCESSFULLY (End: {ts_end})")
@@ -737,7 +741,7 @@ def main():
     if score_snapshots is not None:
         last_score = frame_rules[-1].get("rally_score")
         serve_lbl = f"{last_score[0]}-{last_score[1]} (reviewed source scoreboard)" if last_score else "SCORE REVIEW"
-    elif args.rally_score is None or frame_rules[-1].get("score_unverified"):
+    elif not frame_rules or frame_rules[-1].get("score_unverified"):
         serve_lbl = "SCORE REVIEW (starting score or rally outcome unknown)"
     else:
         c0, c1 = frame_rules[0]["score_call"], frame_rules[-1]["score_call"]

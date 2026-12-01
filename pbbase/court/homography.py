@@ -440,8 +440,14 @@ class CourtCalibrator:
             h, w = frame.shape[:2]
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-            # White court lines have high luminance (V) and low saturation (S)
-            white_mask = cv2.inRange(hsv, (0, 0, 170), (180, 65, 255))
+            # White court lines have high luminance (V), low saturation (S), and stand out
+            # above local court paint (prevents mint/light-green kitchens from saturating mask)
+            tophat = cv2.morphologyEx(
+                gray,
+                cv2.MORPH_TOPHAT,
+                cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15)),
+            )
+            white_mask = cv2.inRange(hsv, (0, 0, 165), (180, 75, 255)) & ((tophat > 18).astype(np.uint8) * 255)
             masked_gray = cv2.bitwise_and(gray, gray, mask=white_mask)
             edges = cv2.Canny(masked_gray, 50, 150)
 
@@ -480,31 +486,41 @@ class CourtCalibrator:
                     if 0.52 * w <= x_mid <= 0.95 * w:
                         right_segs.append((x_mid, dx / dy, length))
 
-            def _best_cluster_1d(items: List[Tuple[float, float]], tol: float) -> Optional[float]:
-                if not items:
-                    return None
-                best_score = -1.0
-                best_val = None
-                for val_c, _ in items:
-                    cluster = [(v, wt) for v, wt in items if abs(v - val_c) <= tol]
-                    score = sum(wt for _, wt in cluster)
-                    if score > best_score:
-                        best_score = score
-                        best_val = sum(v * wt for v, wt in cluster) / max(1e-6, score)
-                return best_val
+            white_band = cv2.dilate((white_mask > 0).astype(np.float32), np.ones((3, 3), np.uint8))
+
+            def _ray_white_coverage(xm: float, sl: float) -> float:
+                y_start, y_end = int(0.24 * h), int(0.74 * h)
+                hits, total = 0.0, 0
+                for y_row in range(y_start, y_end, 2):
+                    x_col = int(round(xm + (y_row - mid_h) * sl))
+                    if 3 <= x_col < w - 3:
+                        if white_band[y_row, x_col - 3 : x_col + 4].max() > 0:
+                            hits += 1.0
+                    total += 1
+                return hits / max(1, total)
 
             def _fit_sideline(segs: List[Tuple[float, float, float]], tol_x: float) -> Optional[Tuple[float, float]]:
                 if not segs:
                     return None
-                xm_best = _best_cluster_1d([(xm, wt) for xm, _, wt in segs], tol_x)
-                if xm_best is None:
-                    return None
-                cluster = [(xm, sl, wt) for xm, sl, wt in segs if abs(xm - xm_best) <= tol_x]
-                tot_w = max(1e-6, sum(wt for _, _, wt in cluster))
-                return (
-                    sum(xm * wt for xm, _, wt in cluster) / tot_w,
-                    sum(sl * wt for _, sl, wt in cluster) / tot_w,
-                )
+                best_score = -1.0
+                best_line: Optional[Tuple[float, float]] = None
+                for xm_c, sl_c, _ in segs:
+                    cluster = [
+                        (xm, sl, wt)
+                        for xm, sl, wt in segs
+                        if abs(xm - xm_c) <= tol_x and abs(sl - sl_c) <= 0.15
+                    ]
+                    if not cluster:
+                        continue
+                    tot_w = max(1e-6, sum(wt for _, _, wt in cluster))
+                    xm_avg = sum(xm * wt for xm, _, wt in cluster) / tot_w
+                    sl_avg = sum(sl * wt for _, sl, wt in cluster) / tot_w
+                    cov = _ray_white_coverage(xm_avg, sl_avg)
+                    score = cov * (1.0 + 0.1 * min(tot_w / max(1.0, float(h)), 3.0))
+                    if score > best_score:
+                        best_score = score
+                        best_line = (xm_avg, sl_avg)
+                return best_line
 
             left_line = _fit_sideline(left_segs, tol_x=0.03 * w)
             right_line = _fit_sideline(right_segs, tol_x=0.03 * w)
@@ -523,10 +539,6 @@ class CourtCalibrator:
 
             def _x_at_y(line_param: Tuple[float, float], y: float) -> float:
                 return line_param[0] + (y - mid_h) * line_param[1]
-
-            # Measure white-line pixel coverage across the exact court span [xl(y), xr(y)]
-            # This is immune to sponsor logos, shadows, and duplicate Hough segments.
-            white_band = cv2.dilate((white_mask > 0).astype(np.float32), np.ones((3, 3), np.uint8))
 
             def _best_row_coverage(y_lo: int, y_hi: int, min_cov: float = 0.25) -> Optional[float]:
                 best_cov = -1.0

@@ -354,29 +354,23 @@ class BroadcastAnimator:
         if len(recent) >= 2:
             smooth_pts = _catmull_rom_spline(recent, samples_per_seg=5)
             n_pts = len(smooth_pts)
-            glow_over = frame.copy()
+            trail_col = (40, 235, 210)  # Pickleball optic-yellow/lime (BGR)
+            trail_over = frame.copy()
             for k in range(n_pts - 1):
                 prog = (k + 1) / float(n_pts)
                 p0 = (int(round(smooth_pts[k][0])), int(round(smooth_pts[k][1])))
                 p1 = (int(round(smooth_pts[k + 1][0])), int(round(smooth_pts[k + 1][1])))
-                th_glow = max(2, int(round((2.0 + 7.0 * prog) * ui_scale)))
-                cv2.line(glow_over, p0, p1, BALL_MAGENTA_GLOW, th_glow, cv2.LINE_AA)
-            cv2.addWeighted(glow_over, 0.34, frame, 0.66, 0.0, frame)
-
-            core_over = frame.copy()
-            for k in range(n_pts - 1):
-                prog = (k + 1) / float(n_pts)
-                p0 = (int(round(smooth_pts[k][0])), int(round(smooth_pts[k][1])))
-                p1 = (int(round(smooth_pts[k + 1][0])), int(round(smooth_pts[k + 1][1])))
-                th_core = max(1, int(round((1.2 + 4.2 * prog) * ui_scale)))
-                cv2.line(core_over, p0, p1, BALL_MAGENTA, th_core, cv2.LINE_AA)
-            cv2.addWeighted(core_over, 0.92, frame, 0.08, 0.0, frame)
+                th_core = max(1, int(round((1.0 + 1.8 * prog) * ui_scale)))
+                cv2.line(trail_over, p0, p1, trail_col, th_core, cv2.LINE_AA)
+            # Keep trail subtle (~45% opacity) so the ball and bounce contact stay unobstructed
+            cv2.addWeighted(trail_over, 0.45, frame, 0.55, 0.0, frame)
 
         if cur_pt is not None and ball is not None:
             bx, by = int(round(cur_pt[0])), int(round(cur_pt[1]))
-            r = max(5, int(round(6 * ui_scale)))
-            cv2.circle(frame, (bx, by), r + 1, (255, 255, 255), -1, cv2.LINE_AA)
-            cv2.circle(frame, (bx, by), r, BALL_MAGENTA, -1, cv2.LINE_AA)
+            r = max(7, int(round(8 * ui_scale)))
+            # Hollow precision reticle so the physical pickleball remains 100% visible frame-by-frame
+            cv2.circle(frame, (bx, by), r + 1, (18, 36, 22), max(2, int(round(2 * ui_scale))), cv2.LINE_AA)
+            cv2.circle(frame, (bx, by), r, (40, 235, 210), max(1, int(round(1.5 * ui_scale))), cv2.LINE_AA)
 
         return frame
 
@@ -497,60 +491,60 @@ class BroadcastAnimator:
         players: List[Dict[str, Any]],
         ball: Optional[Dict[str, Any]],
     ) -> np.ndarray:
-        """Render the classic website Telemetry Header HUD with Frame, Players, Ball, Bounces, Speed & Height."""
+        """Render a clean, compact Pickleball-themed broadcast telemetry header."""
         fh, fw = frame.shape[:2]
         is_hi_res = max(fw, fh) >= 1800
         sc = 1.65 if is_hi_res else 1.0
 
-        box_w = int(round(415 * sc))
-        box_h = int(round(70 * sc))
+        box_w = int(round(335 * sc))
+        box_h = int(round(48 * sc))
         # Keep the telemetry header away from these clips' top-left scorebugs.
         if self.clip_name in ("match2", "match_mlp", "clip1", "screencast"):
-            x1 = max(16, fw - box_w - int(round(16 * sc)))
+            x1 = max(14, fw - box_w - int(round(14 * sc)))
         else:
-            x1 = int(round(16 * sc))
-        y1 = int(round(14 * sc))
+            x1 = int(round(14 * sc))
+        y1 = int(round(12 * sc))
         x2, y2 = x1 + box_w, y1 + box_h
 
-        over = frame.copy()
-        cv2.rectangle(over, (x1, y1), (x2, y2), (15, 23, 42), -1)
-        cv2.addWeighted(over, 0.86, frame, 0.14, 0.0, frame)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 220), 2 if is_hi_res else 1, cv2.LINE_AA)
+        # Solid Pickleball Court-Green broadcast bar with Optic-Yellow accent stripe
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (34, 78, 44), -1)
+        cv2.rectangle(frame, (x1, y1), (x1 + int(round(5 * sc)), y2), (40, 235, 210), -1)
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (230, 240, 232), 1, cv2.LINE_AA)
 
-        ball_status = "3D-EST" if (ball and ball.get("interpolated")) else ("LOCKED" if (ball and ball.get("pixel")) else "SEARCH")
+        ball_status = "EST" if (ball and ball.get("interpolated")) else ("LOCK" if (ball and ball.get("pixel")) else "SRCH")
         sec = frame_idx / max(1.0, self.fps)
+        time_str = f"{int(sec // 60):02d}:{int(sec % 60):02d}.{int((sec % 1) * 100):02d}"
 
-        pad_x = int(round(12 * sc))
+        pad_x = int(round(13 * sc))
         th = 2 if is_hi_res else 1
         cv2.putText(
             frame,
-            "PICKVIZ VISION AI (3D MINIMAP & RULES)",
-            (x1 + pad_x, y1 + int(round(20 * sc))),
+            "PICKLEBALL VISION",
+            (x1 + pad_x, y1 + int(round(18 * sc))),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.42 * sc,
-            (0, 255, 220),
+            0.40 * sc,
+            (40, 235, 210),
             th,
             cv2.LINE_AA,
         )
-        line2 = f"F: {frame_idx + 1}/{self.total_frames} | Players: {len(players)}/4 | Ball: {ball_status} | Bounces: {self.cumulative_bounces}"
+        cv2.putText(
+            frame,
+            time_str,
+            (x2 - int(round(72 * sc)), y1 + int(round(18 * sc))),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.38 * sc,
+            (230, 245, 235),
+            th,
+            cv2.LINE_AA,
+        )
+        line2 = f"F:{frame_idx + 1}/{self.total_frames}  |  {len(players)}/4 PLY  |  BALL:{ball_status}  |  BNC:{self.cumulative_bounces}"
         cv2.putText(
             frame,
             line2,
-            (x1 + pad_x, y1 + int(round(41 * sc))),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.36 * sc,
-            (248, 250, 252),
-            th,
-            cv2.LINE_AA,
-        )
-        line3 = f"Time: {int(sec // 60):02d}:{int(sec % 60):02d}.{int((sec % 1) * 100):02d}"
-        cv2.putText(
-            frame,
-            line3,
-            (x1 + pad_x, y1 + int(round(60 * sc))),
+            (x1 + pad_x, y1 + int(round(38 * sc))),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.34 * sc,
-            (180, 210, 225),
+            (248, 252, 248),
             th,
             cv2.LINE_AA,
         )
@@ -582,11 +576,12 @@ class BroadcastAnimator:
         is_second_server = not review_score and r_state == "RALLY_ENDED_SECOND_SERVER"
         is_game_over = not review_score and r_state == "MATCH_OVER"
         has_result = is_sideout or is_point or is_second_server or is_game_over
-        border_col = (80, 225, 145) if has_result else (0, 225, 200)
+        border_col = (40, 235, 210) if has_result else (230, 240, 232)
 
-        bug_over = frame.copy()
-        cv2.rectangle(bug_over, (bx1, by1), (bx2, by2), (12, 18, 30), -1)
-        cv2.addWeighted(bug_over, 0.86, frame, 0.14, 0.0, frame)
+        # Solid Pickleball Court-Green TV broadcast scoreboard (no glassmorphism)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), (34, 78, 44), -1)
+        cv2.rectangle(frame, (bx1, by1), (bx2, by1 + int(round(34 * sc))), (24, 56, 32), -1)
+        cv2.rectangle(frame, (bx1, by1), (bx1 + int(round(5 * sc)), by2), (40, 235, 210), -1)
         cv2.rectangle(frame, (bx1, by1), (bx2, by2), border_col, 2 if has_result else 1, cv2.LINE_AA)
 
         px_pad = int(round(12 * sc))
@@ -614,10 +609,10 @@ class BroadcastAnimator:
         cv2.putText(
             frame,
             state_lbl,
-            (bx1 + px_pad, by1 + int(round(26 * sc))),
+            (bx1 + px_pad, by1 + int(round(23 * sc))),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.44 * sc,
-            (85, 240, 175) if has_result else (0, 255, 220),
+            0.42 * sc,
+            (40, 235, 210) if has_result else (235, 248, 238),
             th,
             cv2.LINE_AA,
         )
@@ -625,12 +620,11 @@ class BroadcastAnimator:
         display_server = rule_frame.get("display_server_number")
         score_call = (f"{rally_score[0]}-{rally_score[1]}" + (f"-{display_server}" if display_server is not None else "") if rally_score is not None
                       else "?-?" if review_score else rule_frame.get("score_call", "0-0-2"))
-        pill_bg = (30, 115, 75) if has_result else (25, 70, 125)
-        sx1, sy1 = bx2 - int(round(108 * sc)), by1 + int(round(8 * sc))
-        sx2, sy2 = bx2 - int(round(10 * sc)), by1 + int(round(42 * sc))
+        pill_bg = (40, 235, 210) if has_result else (240, 248, 242)
+        sx1, sy1 = bx2 - int(round(108 * sc)), by1 + int(round(5 * sc))
+        sx2, sy2 = bx2 - int(round(8 * sc)), by1 + int(round(31 * sc))
         cv2.rectangle(frame, (sx1, sy1), (sx2, sy2), pill_bg, -1)
-        cv2.rectangle(frame, (sx1, sy1), (sx2, sy2), (195, 240, 215), 1, cv2.LINE_AA)
-        cv2.putText(frame, score_call, (sx1 + int(round(12 * sc)), sy1 + int(round(25 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.72 * sc, (255, 255, 255), 2, cv2.LINE_AA)
+        cv2.putText(frame, score_call, (sx1 + int(round(14 * sc)), sy1 + int(round(20 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.64 * sc, (18, 42, 24), 2, cv2.LINE_AA)
 
         # Bottom Row: Team A vs Team B + 2-Bounce Pips
         srv_team = None if review_score else rule_frame.get("serving_team", "A")
@@ -652,20 +646,20 @@ class BroadcastAnimator:
 
         tb_cnt = int(rule_frame.get("two_bounce_count", 0))
         bounce_unverified = not rule_frame.get("two_bounce_verified", not review_score)
-        cv2.putText(frame, "2-BOUNCE:", (bx1 + px_pad, by1 + int(round(78 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (185, 210, 230), 1, cv2.LINE_AA)
+        cv2.putText(frame, "2-BOUNCE:", (bx1 + px_pad, by1 + int(round(78 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (205, 230, 210), 1, cv2.LINE_AA)
         for idx_p in range(2):
             cx_p = bx1 + px_pad + int(round((82 + idx_p * 18) * sc))
             cy_p = by1 + int(round(73 * sc))
             filled = not bounce_unverified and idx_p < tb_cnt
-            pcol = (85, 235, 160) if filled else (80, 100, 125)
+            pcol = (40, 235, 210) if filled else (120, 160, 130)
             cv2.circle(frame, (cx_p, cy_p), int(round(5 * sc)), pcol, -1 if filled else 1, cv2.LINE_AA)
         if bounce_unverified:
             cv2.putText(frame, "?", (bx1 + px_pad + int(round(104 * sc)), by1 + int(round(78 * sc))),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (185, 210, 230), 1, cv2.LINE_AA)
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (205, 230, 210), 1, cv2.LINE_AA)
 
         nvz_in = rule_frame.get("nvz_players_in_zone", [])
         nvz_short = "KITCHEN: IN" if nvz_in else "KITCHEN: OK"
-        cv2.putText(frame, f"|  {nvz_short}", (bx1 + px_pad + int(round(120 * sc)), by1 + int(round(78 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (140, 235, 185) if nvz_in else (190, 215, 235), 1, cv2.LINE_AA)
+        cv2.putText(frame, f"|  {nvz_short}", (bx1 + px_pad + int(round(120 * sc)), by1 + int(round(78 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (40, 235, 210) if nvz_in else (210, 235, 215), 1, cv2.LINE_AA)
 
         return frame
 

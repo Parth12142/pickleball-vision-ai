@@ -1,0 +1,7889 @@
+{
+  "schema_version": "1.0.0",
+  "producer": "Pickleball Base Perception Engine (Zero-Rule Core)",
+  "timestamp": "2026-12-01 16:20:40",
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/test_pro_tour_new.webm",
+  "total_frames_processed": 150,
+  "fps": 29.97,
+  "resolution": "854x480",
+  "elapsed_s": 35.34,
+  "processing_fps": 4.24,
+  "court": {
+    "calibrated": true,
+    "reprojection_rmse_ft": 0.0,
+    "pose_calibrated": true,
+    "camera_pos_ft": [
+      9.82,
+      80.2,
+      17.77
+    ],
+    "dimensions_ft": {
+      "width": 20.0,
+      "length": 44.0,
+      "net_y": 22.0,
+      "nvz_depth": 7.0
+    },
+    "corners_px": [
+      [
+        278.7,
+        114.8
+      ],
+      [
+        560.8,
+        114.8
+      ],
+      [
+        709.7,
+        390.5
+      ],
+      [
+        133.8,
+        390.5
+      ]
+    ]
+  },
+  "benchmark_summary": {
+    "ball_detection_rate_pct": 0.0,
+    "raw_ball_detection_rate_pct": 0.0,
+    "frames_with_ball": 0,
+    "raw_frames_with_ball": 0,
+    "mean_players_per_frame": 0.42,
+    "multiscale_inference": true,
+    "total_bounces_detected": 0,
+    "ball_3d_reconstruction_ms": 0.5,
+    "stage_latencies_ms": {
+      "player_ms": 39.0,
+      "ball_ms": 195.2,
+      "bounce_ms": 0.01,
+      "court_ms": 0.12,
+      "render_ms": 0.0
+    }
+  },
+  "bounces": [],
+  "total_bounces_detected": 0,
+  "court_calibrated": true,
+  "court_reprojection_rmse_ft": 0.0,
+  "multiscale_inference": false,
+  "mean_players_per_frame": 0.42,
+  "frames_with_ball": 0,
+  "ball_detection_rate_pct": 0.0,
+  "player_ms": 39.0,
+  "ball_ms": 195.2,
+  "bounce_ms": 0.01,
+  "court_ms": 0.12,
+  "render_ms": 0.0,
+  "telemetry_stream": [
+    {
+      "frame_idx": 0,
+      "timestamp_s": 0.0,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 1,
+      "timestamp_s": 0.033,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 2,
+      "timestamp_s": 0.067,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 3,
+      "timestamp_s": 0.1,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 4,
+      "timestamp_s": 0.133,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 5,
+      "timestamp_s": 0.167,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 6,
+      "timestamp_s": 0.2,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 7,
+      "timestamp_s": 0.234,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 8,
+      "timestamp_s": 0.267,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 9,
+      "timestamp_s": 0.3,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 10,
+      "timestamp_s": 0.334,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 11,
+      "timestamp_s": 0.367,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 12,
+      "timestamp_s": 0.4,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 13,
+      "timestamp_s": 0.434,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 14,
+      "timestamp_s": 0.467,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 15,
+      "timestamp_s": 0.501,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.24,
+            226.07,
+            683.35,
+            284.07
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.83,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 16,
+      "timestamp_s": 0.534,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.23,
+            226.06,
+            683.34,
+            284.07
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 17,
+      "timestamp_s": 0.567,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.22,
+            226.07,
+            683.34,
+            284.08
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 18,
+      "timestamp_s": 0.601,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.15,
+            226.03,
+            683.34,
+            284.1
+          ],
+          "foot_px": [
+            671.2,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 19,
+      "timestamp_s": 0.634,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.19,
+            226.05,
+            683.34,
+            284.07
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 20,
+      "timestamp_s": 0.667,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.18,
+            226.04,
+            683.35,
+            284.1
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 21,
+      "timestamp_s": 0.701,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.17,
+            226.01,
+            683.35,
+            284.1
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 22,
+      "timestamp_s": 0.734,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.22,
+            226.0,
+            683.35,
+            284.1
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 23,
+      "timestamp_s": 0.767,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.26,
+            226.02,
+            683.35,
+            284.1
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 24,
+      "timestamp_s": 0.801,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.27,
+            225.99,
+            683.35,
+            284.09
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 25,
+      "timestamp_s": 0.834,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.27,
+            225.97,
+            683.36,
+            284.09
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.83,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 26,
+      "timestamp_s": 0.868,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.25,
+            225.97,
+            683.35,
+            284.1
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 27,
+      "timestamp_s": 0.901,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.25,
+            225.96,
+            683.36,
+            284.1
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 28,
+      "timestamp_s": 0.934,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.27,
+            225.97,
+            683.36,
+            284.09
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.83,
+            33.64
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 29,
+      "timestamp_s": 0.968,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.19,
+            225.93,
+            683.35,
+            284.13
+          ],
+          "foot_px": [
+            671.3,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.65
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 30,
+      "timestamp_s": 1.001,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.1,
+            225.91,
+            683.34,
+            284.18
+          ],
+          "foot_px": [
+            671.2,
+            284.2
+          ],
+          "court_ft": [
+            20.82,
+            33.65
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 31,
+      "timestamp_s": 1.034,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.03,
+            225.91,
+            683.33,
+            284.24
+          ],
+          "foot_px": [
+            671.2,
+            284.2
+          ],
+          "court_ft": [
+            20.82,
+            33.66
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 32,
+      "timestamp_s": 1.068,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.0,
+            225.9,
+            683.33,
+            284.26
+          ],
+          "foot_px": [
+            671.2,
+            284.3
+          ],
+          "court_ft": [
+            20.82,
+            33.66
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 33,
+      "timestamp_s": 1.101,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.98,
+            225.91,
+            683.34,
+            284.26
+          ],
+          "foot_px": [
+            671.2,
+            284.3
+          ],
+          "court_ft": [
+            20.81,
+            33.66
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 34,
+      "timestamp_s": 1.134,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.0,
+            225.94,
+            683.34,
+            284.24
+          ],
+          "foot_px": [
+            671.2,
+            284.2
+          ],
+          "court_ft": [
+            20.82,
+            33.66
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 35,
+      "timestamp_s": 1.168,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.0,
+            225.91,
+            683.34,
+            284.22
+          ],
+          "foot_px": [
+            671.2,
+            284.2
+          ],
+          "court_ft": [
+            20.82,
+            33.66
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 36,
+      "timestamp_s": 1.201,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.97,
+            225.87,
+            683.32,
+            284.24
+          ],
+          "foot_px": [
+            671.1,
+            284.2
+          ],
+          "court_ft": [
+            20.81,
+            33.66
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 37,
+      "timestamp_s": 1.235,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.93,
+            225.79,
+            683.29,
+            284.27
+          ],
+          "foot_px": [
+            671.1,
+            284.3
+          ],
+          "court_ft": [
+            20.81,
+            33.66
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 38,
+      "timestamp_s": 1.268,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.95,
+            225.78,
+            683.28,
+            284.28
+          ],
+          "foot_px": [
+            671.1,
+            284.3
+          ],
+          "court_ft": [
+            20.81,
+            33.66
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 39,
+      "timestamp_s": 1.301,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.93,
+            225.75,
+            683.28,
+            284.29
+          ],
+          "foot_px": [
+            671.1,
+            284.3
+          ],
+          "court_ft": [
+            20.81,
+            33.67
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 40,
+      "timestamp_s": 1.335,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.1,
+            225.65,
+            683.3,
+            284.27
+          ],
+          "foot_px": [
+            671.2,
+            284.3
+          ],
+          "court_ft": [
+            20.81,
+            33.66
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 41,
+      "timestamp_s": 1.368,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.15,
+            225.6,
+            683.3,
+            284.26
+          ],
+          "foot_px": [
+            671.2,
+            284.3
+          ],
+          "court_ft": [
+            20.82,
+            33.66
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 42,
+      "timestamp_s": 1.401,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.18,
+            225.58,
+            683.34,
+            284.2
+          ],
+          "foot_px": [
+            671.3,
+            284.2
+          ],
+          "court_ft": [
+            20.82,
+            33.66
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 43,
+      "timestamp_s": 1.435,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.11,
+            225.64,
+            683.34,
+            284.12
+          ],
+          "foot_px": [
+            671.2,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.65
+          ],
+          "speed_mph": 0.2,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 44,
+      "timestamp_s": 1.468,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.03,
+            225.64,
+            683.31,
+            284.05
+          ],
+          "foot_px": [
+            671.2,
+            284.1
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.2,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 45,
+      "timestamp_s": 1.502,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.93,
+            225.72,
+            683.3,
+            283.98
+          ],
+          "foot_px": [
+            671.1,
+            284.0
+          ],
+          "court_ft": [
+            20.82,
+            33.64
+          ],
+          "speed_mph": 0.2,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 46,
+      "timestamp_s": 1.535,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.89,
+            225.74,
+            683.29,
+            283.96
+          ],
+          "foot_px": [
+            671.1,
+            284.0
+          ],
+          "court_ft": [
+            20.82,
+            33.63
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 47,
+      "timestamp_s": 1.568,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.9,
+            225.76,
+            683.28,
+            283.94
+          ],
+          "foot_px": [
+            671.1,
+            283.9
+          ],
+          "court_ft": [
+            20.82,
+            33.63
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 48,
+      "timestamp_s": 1.602,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            658.97,
+            225.78,
+            683.26,
+            283.91
+          ],
+          "foot_px": [
+            671.1,
+            283.9
+          ],
+          "court_ft": [
+            20.82,
+            33.62
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 49,
+      "timestamp_s": 1.635,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.06,
+            225.83,
+            683.25,
+            283.89
+          ],
+          "foot_px": [
+            671.2,
+            283.9
+          ],
+          "court_ft": [
+            20.82,
+            33.62
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 50,
+      "timestamp_s": 1.668,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.08,
+            225.71,
+            683.26,
+            283.88
+          ],
+          "foot_px": [
+            671.2,
+            283.9
+          ],
+          "court_ft": [
+            20.82,
+            33.62
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 51,
+      "timestamp_s": 1.702,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.15,
+            225.66,
+            683.2,
+            283.77
+          ],
+          "foot_px": [
+            671.2,
+            283.8
+          ],
+          "court_ft": [
+            20.83,
+            33.61
+          ],
+          "speed_mph": 0.2,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 52,
+      "timestamp_s": 1.735,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.17,
+            225.65,
+            683.18,
+            283.75
+          ],
+          "foot_px": [
+            671.2,
+            283.8
+          ],
+          "court_ft": [
+            20.83,
+            33.61
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 53,
+      "timestamp_s": 1.768,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.05,
+            225.63,
+            683.25,
+            283.7
+          ],
+          "foot_px": [
+            671.1,
+            283.7
+          ],
+          "court_ft": [
+            20.83,
+            33.6
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 54,
+      "timestamp_s": 1.802,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.12,
+            225.62,
+            683.23,
+            283.68
+          ],
+          "foot_px": [
+            671.2,
+            283.7
+          ],
+          "court_ft": [
+            20.83,
+            33.6
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 55,
+      "timestamp_s": 1.835,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.04,
+            225.64,
+            683.23,
+            283.67
+          ],
+          "foot_px": [
+            671.1,
+            283.7
+          ],
+          "court_ft": [
+            20.83,
+            33.59
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 56,
+      "timestamp_s": 1.869,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.03,
+            225.65,
+            683.24,
+            283.64
+          ],
+          "foot_px": [
+            671.1,
+            283.6
+          ],
+          "court_ft": [
+            20.83,
+            33.59
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 57,
+      "timestamp_s": 1.902,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.02,
+            225.65,
+            683.24,
+            283.64
+          ],
+          "foot_px": [
+            671.1,
+            283.6
+          ],
+          "court_ft": [
+            20.83,
+            33.59
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 58,
+      "timestamp_s": 1.935,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.07,
+            225.65,
+            683.22,
+            283.54
+          ],
+          "foot_px": [
+            671.1,
+            283.5
+          ],
+          "court_ft": [
+            20.83,
+            33.58
+          ],
+          "speed_mph": 0.2,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 59,
+      "timestamp_s": 1.969,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.25,
+            225.69,
+            683.22,
+            283.51
+          ],
+          "foot_px": [
+            671.2,
+            283.5
+          ],
+          "court_ft": [
+            20.83,
+            33.58
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 60,
+      "timestamp_s": 2.002,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.33,
+            225.87,
+            683.2,
+            283.38
+          ],
+          "foot_px": [
+            671.3,
+            283.4
+          ],
+          "court_ft": [
+            20.84,
+            33.57
+          ],
+          "speed_mph": 0.2,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 61,
+      "timestamp_s": 2.035,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.43,
+            226.33,
+            683.28,
+            282.52
+          ],
+          "foot_px": [
+            671.4,
+            282.5
+          ],
+          "court_ft": [
+            20.86,
+            33.5
+          ],
+          "speed_mph": 1.3,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 62,
+      "timestamp_s": 2.069,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.37,
+            226.51,
+            683.34,
+            282.22
+          ],
+          "foot_px": [
+            671.4,
+            282.2
+          ],
+          "court_ft": [
+            20.87,
+            33.45
+          ],
+          "speed_mph": 1.0,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 63,
+      "timestamp_s": 2.102,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.49,
+            226.55,
+            683.32,
+            282.23
+          ],
+          "foot_px": [
+            671.4,
+            282.2
+          ],
+          "court_ft": [
+            20.87,
+            33.43
+          ],
+          "speed_mph": 0.4,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 64,
+      "timestamp_s": 2.135,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.44,
+            226.1,
+            683.22,
+            283.03
+          ],
+          "foot_px": [
+            671.3,
+            283.0
+          ],
+          "court_ft": [
+            20.86,
+            33.48
+          ],
+          "speed_mph": 0.9,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 65,
+      "timestamp_s": 2.169,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.51,
+            226.39,
+            683.32,
+            282.41
+          ],
+          "foot_px": [
+            671.4,
+            282.4
+          ],
+          "court_ft": [
+            20.87,
+            33.46
+          ],
+          "speed_mph": 0.5,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 66,
+      "timestamp_s": 2.202,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.38,
+            226.06,
+            683.23,
+            283.17
+          ],
+          "foot_px": [
+            671.3,
+            283.2
+          ],
+          "court_ft": [
+            20.86,
+            33.5
+          ],
+          "speed_mph": 0.9,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 67,
+      "timestamp_s": 2.236,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            659.9,
+            226.63,
+            683.46,
+            282.47
+          ],
+          "foot_px": [
+            671.7,
+            282.5
+          ],
+          "court_ft": [
+            20.87,
+            33.47
+          ],
+          "speed_mph": 0.7,
+          "is_coasting": false,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 68,
+      "timestamp_s": 2.269,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.12,
+            226.63,
+            683.68,
+            282.47
+          ],
+          "foot_px": [
+            671.9,
+            282.5
+          ],
+          "court_ft": [
+            20.89,
+            33.46
+          ],
+          "speed_mph": 0.4,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 69,
+      "timestamp_s": 2.302,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.29,
+            226.64,
+            683.85,
+            282.47
+          ],
+          "foot_px": [
+            672.1,
+            282.5
+          ],
+          "court_ft": [
+            20.89,
+            33.45
+          ],
+          "speed_mph": 0.2,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 70,
+      "timestamp_s": 2.336,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.41,
+            226.64,
+            683.97,
+            282.47
+          ],
+          "foot_px": [
+            672.2,
+            282.5
+          ],
+          "court_ft": [
+            20.9,
+            33.45
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 71,
+      "timestamp_s": 2.369,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.51,
+            226.64,
+            684.07,
+            282.47
+          ],
+          "foot_px": [
+            672.3,
+            282.5
+          ],
+          "court_ft": [
+            20.91,
+            33.45
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 72,
+      "timestamp_s": 2.402,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.58,
+            226.64,
+            684.14,
+            282.47
+          ],
+          "foot_px": [
+            672.4,
+            282.5
+          ],
+          "court_ft": [
+            20.91,
+            33.45
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 73,
+      "timestamp_s": 2.436,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.63,
+            226.64,
+            684.19,
+            282.47
+          ],
+          "foot_px": [
+            672.4,
+            282.5
+          ],
+          "court_ft": [
+            20.91,
+            33.45
+          ],
+          "speed_mph": 0.1,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 74,
+      "timestamp_s": 2.469,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.67,
+            226.64,
+            684.23,
+            282.48
+          ],
+          "foot_px": [
+            672.5,
+            282.5
+          ],
+          "court_ft": [
+            20.91,
+            33.45
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 75,
+      "timestamp_s": 2.502,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.7,
+            226.64,
+            684.26,
+            282.48
+          ],
+          "foot_px": [
+            672.5,
+            282.5
+          ],
+          "court_ft": [
+            20.92,
+            33.45
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 76,
+      "timestamp_s": 2.536,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.72,
+            226.64,
+            684.28,
+            282.48
+          ],
+          "foot_px": [
+            672.5,
+            282.5
+          ],
+          "court_ft": [
+            20.92,
+            33.45
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 77,
+      "timestamp_s": 2.569,
+      "court_calibrated": true,
+      "players": [
+        {
+          "id": 1,
+          "slot": "P1",
+          "box": [
+            660.74,
+            226.64,
+            684.3,
+            282.48
+          ],
+          "foot_px": [
+            672.5,
+            282.5
+          ],
+          "court_ft": [
+            20.92,
+            33.45
+          ],
+          "speed_mph": 0.0,
+          "is_coasting": true,
+          "side": "near",
+          "history": [
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              284
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ],
+            [
+              671,
+              283
+            ],
+            [
+              671,
+              282
+            ]
+          ]
+        }
+      ],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 78,
+      "timestamp_s": 2.603,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 79,
+      "timestamp_s": 2.636,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 80,
+      "timestamp_s": 2.669,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 81,
+      "timestamp_s": 2.703,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 82,
+      "timestamp_s": 2.736,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 83,
+      "timestamp_s": 2.769,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 84,
+      "timestamp_s": 2.803,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 85,
+      "timestamp_s": 2.836,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 86,
+      "timestamp_s": 2.87,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 87,
+      "timestamp_s": 2.903,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 88,
+      "timestamp_s": 2.936,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 89,
+      "timestamp_s": 2.97,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 90,
+      "timestamp_s": 3.003,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 91,
+      "timestamp_s": 3.036,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 92,
+      "timestamp_s": 3.07,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 93,
+      "timestamp_s": 3.103,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 94,
+      "timestamp_s": 3.136,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 95,
+      "timestamp_s": 3.17,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 96,
+      "timestamp_s": 3.203,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 97,
+      "timestamp_s": 3.237,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 98,
+      "timestamp_s": 3.27,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 99,
+      "timestamp_s": 3.303,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 100,
+      "timestamp_s": 3.337,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 101,
+      "timestamp_s": 3.37,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 102,
+      "timestamp_s": 3.403,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 103,
+      "timestamp_s": 3.437,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 104,
+      "timestamp_s": 3.47,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 105,
+      "timestamp_s": 3.504,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 106,
+      "timestamp_s": 3.537,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 107,
+      "timestamp_s": 3.57,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 108,
+      "timestamp_s": 3.604,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 109,
+      "timestamp_s": 3.637,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 110,
+      "timestamp_s": 3.67,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 111,
+      "timestamp_s": 3.704,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 112,
+      "timestamp_s": 3.737,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 113,
+      "timestamp_s": 3.77,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 114,
+      "timestamp_s": 3.804,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 115,
+      "timestamp_s": 3.837,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 116,
+      "timestamp_s": 3.871,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 117,
+      "timestamp_s": 3.904,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 118,
+      "timestamp_s": 3.937,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 119,
+      "timestamp_s": 3.971,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 120,
+      "timestamp_s": 4.004,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 121,
+      "timestamp_s": 4.037,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 122,
+      "timestamp_s": 4.071,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 123,
+      "timestamp_s": 4.104,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 124,
+      "timestamp_s": 4.137,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 125,
+      "timestamp_s": 4.171,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 126,
+      "timestamp_s": 4.204,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 127,
+      "timestamp_s": 4.238,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 128,
+      "timestamp_s": 4.271,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 129,
+      "timestamp_s": 4.304,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 130,
+      "timestamp_s": 4.338,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 131,
+      "timestamp_s": 4.371,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 132,
+      "timestamp_s": 4.404,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 133,
+      "timestamp_s": 4.438,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 134,
+      "timestamp_s": 4.471,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 135,
+      "timestamp_s": 4.505,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 136,
+      "timestamp_s": 4.538,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 137,
+      "timestamp_s": 4.571,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 138,
+      "timestamp_s": 4.605,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 139,
+      "timestamp_s": 4.638,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 140,
+      "timestamp_s": 4.671,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 141,
+      "timestamp_s": 4.705,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 142,
+      "timestamp_s": 4.738,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 143,
+      "timestamp_s": 4.771,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 144,
+      "timestamp_s": 4.805,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 145,
+      "timestamp_s": 4.838,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 146,
+      "timestamp_s": 4.872,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 147,
+      "timestamp_s": 4.905,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 148,
+      "timestamp_s": 4.938,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    },
+    {
+      "frame_idx": 149,
+      "timestamp_s": 4.972,
+      "court_calibrated": true,
+      "players": [],
+      "ball": null,
+      "bounce": null
+    }
+  ]
+}

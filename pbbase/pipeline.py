@@ -153,7 +153,8 @@ class BasePerceptionPipeline:
         self,
         player_weights: str = "weights/yolo26n.pt",
         ball_weights: Optional[str] = None,
-        player_conf: float = 0.25,
+        player_conf: float = 0.18,
+        player_imgsz: int = 1280,
         ball_conf: float = 0.08,
         ball_imgsz: Optional[int] = None,
         multiscale: bool = False,
@@ -167,7 +168,8 @@ class BasePerceptionPipeline:
         resolved_ball_weights = ball_weights or _default_ball_weights()
         resolved_ball_imgsz = ball_imgsz if ball_imgsz is not None else (1312 if "best" in resolved_ball_weights else 1280)
 
-        print(f"[BasePerceptionPipeline] Loading Player Model: {player_weights}")
+        self.player_imgsz = int(player_imgsz)
+        print(f"[BasePerceptionPipeline] Loading Player Model: {player_weights} (imgsz={self.player_imgsz}, conf={player_conf})")
         self.player_detector = PlayerDetector(player_weights, conf_thresh=player_conf)
         print(f"[BasePerceptionPipeline] Loading Ball Model  : {resolved_ball_weights} (imgsz={resolved_ball_imgsz}, multiscale={multiscale})")
         self.ball_detector = BallDetector(
@@ -268,7 +270,7 @@ class BasePerceptionPipeline:
 
             # 2. Detect & Track Players
             t_p_start = time.time()
-            raw_players = self.player_detector.detect(frame)
+            raw_players = self.player_detector.detect(frame, imgsz=self.player_imgsz)
             active_players = self.player_tracker.update(raw_players, (h, w), timestamp_s, self.court_calibrator, frame=frame)
             player_counts.append(len(active_players))
             t_player_total += (time.time() - t_p_start)

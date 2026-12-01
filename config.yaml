@@ -7,7 +7,8 @@ clip: "clips/match1.mp4"
 models:
   players:
     weights: "weights/player_yolo26_best.pt"  # Auto-falls back to weights/yolo26n.pt if not downloaded
-    conf: 0.25
+    conf: 0.18
+    imgsz: 1280
     max_players: 4
     filter_spectators: true
 
