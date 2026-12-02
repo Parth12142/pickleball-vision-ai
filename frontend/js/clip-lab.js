@@ -391,6 +391,7 @@ function addReviewRow(event) {
     const advisory = document.createElement('p');
     advisory.className = 'clip-footnote';
     advisory.textContent = `Unverified suggestion · ${formatTeamLabel(suggestion.winner_team)} · ${suggestion.reason.replaceAll('_', ' ')} · The frame shown is the start of the gap.`;
+    if (suggestion.basis) advisory.textContent += ` ${suggestion.basis}`;
     const use = document.createElement('button');
     use.type = 'button';
     use.className = 'clip-secondary';

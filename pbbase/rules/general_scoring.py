@@ -10,6 +10,8 @@ OUT_MARGIN_FT = 0.5
 # A permissive upper bound for continuous ground-plane motion. Exceeding it
 # means these projected observations cannot establish an unbroken shot.
 MAX_PROJECTED_SPEED_FT_S = 180
+MIN_RALLY_SECONDS = 1.0
+MIN_PRIOR_IN_BOUNDS_BOUNCES = 1
 
 
 def observed_positions(telemetry):
@@ -71,6 +73,46 @@ def outside_distance(point):
     return max(-x, x - 20.0, -y, y - 44.0)
 
 
+def rally_start_evidence(window, terminal, observations, bounces, frames, fps):
+    """Require an observed opening shot and enough live play before a call."""
+    track = [(f, point) for f, point in observations if window[0] <= f < terminal]
+    if not track:
+        return "rally start was not observed"
+    first = track[0][0]
+    prior_bounces = sorted((f, p) for f, p in bounces.items()
+                           if first < f < terminal and outside_distance(p) <= 0)
+    if terminal - first < round(MIN_RALLY_SECONDS * fps) or len(prior_bounces) < MIN_PRIOR_IN_BOUNDS_BOUNCES:
+        return "insufficient rally duration or prior in-bounds bounces"
+
+    bounce_frame, landing = prior_bounces[0]
+    receiver = court_team(landing)
+    opening_limit = first + round(0.25 * fps)
+    max_gap = max(1, round(0.12 * fps))
+    for i, (frame, point) in enumerate(track):
+        if frame > opening_limit or frame >= bounce_frame:
+            break
+        if (court_team(point) == receiver
+                or min(abs(point[1]), abs(point[1] - CourtGeometry.LENGTH_FT)) > 10.0):
+            continue
+        near_player = any(p.get("court_ft") and not p.get("is_coasting")
+                          and court_team(p["court_ft"]) != receiver and dist(point, p["court_ft"]) <= 5.0
+                          for p in frames[frame].get("players", []))
+        if not near_player:
+            continue
+        receiving_observations = 0
+        for (f, a), (g, b) in zip(track[i:], track[i + 1:]):
+            if (g > bounce_frame or g - f > max_gap
+                    or dist(a, b) * fps > MAX_PROJECTED_SPEED_FT_S * (g - f)):
+                break
+            if court_team(b) == receiver and abs(b[1] - CourtGeometry.NET_Y_FT) >= 1.0:
+                receiving_observations += 1
+                if receiving_observations >= 2:
+                    return None
+            else:
+                receiving_observations = 0
+    return "opening shot could not be confirmed from player proximity and tracked flight"
+
+
 def _confidence(event, window, observations, bounces, fps, clip_end):
     frame = event["frame_idx"]
     fault = event["fault_type"]
@@ -119,6 +161,30 @@ def net_impact_frame(stream, terminal_frame, window_start, fps):
         if approach > 0 > max(recoil, continuation):
             return c[0]
     return None
+
+
+def net_end_signals(telemetry, *, net_band_ft=4.0):
+    """Unverified last-side hypotheses. These are separate from score decisions."""
+    observations = observed_positions(telemetry)
+    fps = _resolve_fps(telemetry)
+    stream = telemetry["telemetry_stream"]
+    if not observations:
+        return []
+    end = int(stream[-1]["frame_idx"])
+    bounces = [int(b["frame_idx"]) for b in telemetry.get("bounces", [])
+               if b.get("is_ground_bounce", True)]
+    signals = []
+    for (frame, point), (resumes, _) in zip(observations, [*observations[1:], (end + 1, None)]):
+        x, y = point
+        if (resumes - frame - 1 < round(0.3 * fps)
+                or not 0 <= x <= CourtGeometry.WIDTH_FT
+                or not 0.5 <= abs(y - CourtGeometry.NET_Y_FT) <= net_band_ft
+                or any(frame < bounce < resumes for bounce in bounces)):
+            continue
+        signals.append({"frame_idx": frame + 1, "evidence_span": (frame, resumes - 1),
+                        "winner_team": "A" if court_team(point) == "B" else "B",
+                        "reason": "NET_FAULT", "verified": False})
+    return signals
 
 
 def lost_ball_reviews(observations, windows, decisions, clip_end, fps):
@@ -188,6 +254,7 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
     observations = observed_positions(telemetry)
     bounces = {int(b["frame_idx"]): b["court_ft"] for b in telemetry.get("bounces", [])
                if b.get("is_ground_bounce", True) and b.get("court_ft")}
+    frames = {int(frame["frame_idx"]): frame for frame in stream}
     decisions = []
     for event in suggestions:
         frame = event["frame_idx"]
@@ -200,6 +267,10 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
             else:
                 event = {**event, "frame_idx": impact,
                          "reason": f"Net recoil at f{impact}; last stall observation f{frame}"}
+        if confidence >= SCORE_THRESHOLD:
+            issue = rally_start_evidence(window, event["frame_idx"], observations, bounces, frames, fps)
+            if issue:
+                confidence, evidence = 0.3, issue
         if confidence >= SCORE_THRESHOLD:
             decisions.append({**event, "confidence": confidence})
         else:

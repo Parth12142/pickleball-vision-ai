@@ -420,3 +420,24 @@ Without match_hd_1min.mp4 | 66.7% (3/5/4) | 2/5 | 1.0 (2) | 1/4 | 0 | 3 | 2/3
 Without match_mlp.mp4 | 57.1% (4/7/7) | 1/7 | 0.0 (1) | 1/4 | 0 | 14 | 6/6
 Without upload_f458a9a94af226e322ef588a.mp4 | 53.3% (4/8/7) | 2/8 | 1.0 (2) | 1/4 | 0 | 13 | 5/6
 ```
+
+## Deduplicated evaluation and rally-start safety
+
+Run `python3 scripts/eval_scoring.py --leave-one-out --probe-net-endings`. The evaluator hashes all 26 label entries with SHA-256 and finds 19 distinct videos. Eight unique verified clips are eligible. It retains `upload_f458…` over `upload_24c7…` and skips `upload_b888…` pending confirmation. Source videos and label entries stay on disk.
+
+The start gate requires an observed opening shot near a player, a continuous tracked crossing before the first in-bounds bounce, at least one prior in-bounds bounce, and at least one second of observed rally span before the candidate decision. A scoreboard's starting serving team alone does not establish the start of live play. The false B OUT at 32 in `upload_21041…` now goes to review. The `match_mlp` net candidate also goes to review because the opening shot lacks nearby-player evidence.
+
+On these same eight clips, automatic coverage went from 3/12 to 1/12, and precision increased from 2/3 to 1/1. Wrong calls went from one to zero. The final REVIEW rate is 8/12 by labeled rally and there are 19 raw review events. The leave-one-clip-out results show zero wrong calls in every fold. Excluding `match1` leaves no automatic calls, so precision for that fold is undefined.
+
+| Clip | Coverage | Precision | REVIEW count | Remaining labeled endings |
+| --- | ---: | ---: | ---: | --- |
+| `clip5` | 0/1 | — | 2 | 420 unconfirmed. The first gap after the labeled ending is 424–436. |
+| `match1` | 1/1 | 1/1 | 0 | None. Correct OUT at 263. |
+| `match2` | 0/1 | — | 1 | 272. The projected OUT candidate at 276 lacks verified landing or hitter evidence. |
+| `match_hd_1min` | 0/4 | — | 11 | 111, 695, and 1705 fall in ball gaps. OUT at 1414 still lacks landing and hitter evidence. |
+| `match_mlp` | 0/2 | — | 2 | Serve fault at 25 lacks evidence. Net recoil near 234 does not establish the rally start for the labeled end at 236. |
+| `upload_f458…` | 0/1 | — | 1 | 163. The saved track loses the ball after 169, and corridor recovery at 170–171 showed flight without a verified landing. |
+| `upload_21041…` | 0/1 | — | 2 | 96. The track projects away from the net around the labeled contact. The false OUT at 32 is now REVIEW. |
+| `upload_a2b9…` | 0/1 | — | 0 | 85. The saved telemetry contains no ball around the labeled serve fault. |
+
+The separate net-ending probe requires a loss of at least 0.3 seconds, a last observed position on one side of the net within the specified band, and no detected ground bounce before the next observation or the end of the clip. Hypotheses are matched one-to-one by evidence span with the evaluator's 0.5-second tolerance. Winner and reason must both match. At 4 ft, precision is 1/2. The false hypothesis covers HD 1634–1643. At 2 ft it is 1/1, with no hits at 96, 111, 695, or 1705. At 6 ft it is 2/3 and adds the correct HD 695 hypothesis. The 4-ft signal can inform an unverified draft on an existing Clip Lab REVIEW row. It has no scoring effect.

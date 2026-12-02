@@ -12,7 +12,7 @@ from pbbase.court.broadcast_fx import BroadcastAnimator
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.general_scoring import inferred_timeline_events, score_decisions
+from pbbase.rules.general_scoring import inferred_timeline_events, net_end_signals, score_decisions
 from pbbase.rules.score_timeline import apply_score_timeline
 
 REASONS = (
@@ -63,11 +63,20 @@ def editable_events(saved):
 def unverified_net_suggestions(telem, events):
     """Offer an editor-only hypothesis based on the last observed court side."""
     stream = {frame["frame_idx"]: frame for frame in telem["telemetry_stream"]}
+    track_ends = {signal["frame_idx"]: signal for signal in net_end_signals(telem)}
     suggestions = {}
     for event in events:
+        if event["winner_team"] is not None:
+            continue
+        signal = track_ends.get(event["frame_idx"])
+        if signal:
+            suggestions[event["frame_idx"]] = {
+                "winner_team": signal["winner_team"], "reason": signal["reason"], "verified": False,
+                "basis": "The observed track stopped near the net with no detected bounce in the gap.",
+            }
+            continue
         detail = str(event.get("reason") or "")
-        if (event["winner_team"] is not None or not detail.startswith("REVIEW: ball lost")
-                or "the net" not in detail):
+        if not detail.startswith("REVIEW: ball lost") or "the net" not in detail:
             continue
         before = stream.get(event["frame_idx"] - 1, {})
         ball = before.get("ball") or {}

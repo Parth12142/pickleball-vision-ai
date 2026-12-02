@@ -56,3 +56,39 @@ def test_ball_loss_at_net_and_boundary_produces_review_with_evidence():
     reviews = lost_ball_reviews(obs, [(0, 16)], [], 30, 30)
     assert [event["evidence_span"] for event in reviews] == [(3, 13), (17, 30)]
     assert all(event["winner_team"] is None for event in reviews)
+
+
+def test_out_bounce_in_short_fragment_cannot_score():
+    frames = [{"frame_idx": i, "ball": {"court_ft": [8, 30 - i]}} for i in range(18)]
+    telemetry = {"fps": 30, "telemetry_stream": frames, "bounces": [
+        {"frame_idx": 16, "court_ft": [22, 14]},
+    ]}
+    candidate = {"frame_idx": 16, "winner_team": "B", "fault_type": "OUT_OF_BOUNDS", "reason": "Out"}
+    decision, = score_decisions(telemetry, [candidate], windows=[(0, 17)])
+    assert decision["winner_team"] is None
+    assert "insufficient rally duration" in decision["reason"]
+
+
+def test_net_track_end_signal_is_unverified_and_a_later_bounce_suppresses_it():
+    from pbbase.rules.general_scoring import net_end_signals
+
+    telemetry = {"fps": 30, "telemetry_stream": [
+        {"frame_idx": f, "ball": {"court_ft": [8, 19]} if f == 2 else None}
+        for f in range(18)
+    ]}
+    signal, = net_end_signals(telemetry)
+    assert signal == {"frame_idx": 3, "evidence_span": (2, 17), "winner_team": "A",
+                      "reason": "NET_FAULT", "verified": False}
+    telemetry["bounces"] = [{"frame_idx": 6, "court_ft": [8, 19]}]
+    assert net_end_signals(telemetry) == []
+
+
+def test_out_bounce_after_a_long_fragment_without_opening_contact_cannot_score():
+    frames = [{"frame_idx": i, "ball": {"court_ft": [8, max(10, 40 - i)]}} for i in range(41)]
+    telemetry = {"fps": 30, "telemetry_stream": frames, "bounces": [
+        {"frame_idx": 25, "court_ft": [8, 15]}, {"frame_idx": 38, "court_ft": [22, 14]},
+    ]}
+    candidate = {"frame_idx": 38, "winner_team": "B", "fault_type": "OUT_OF_BOUNDS", "reason": "Out"}
+    decision, = score_decisions(telemetry, [candidate], windows=[(0, 40)])
+    assert decision["winner_team"] is None
+    assert "opening shot could not be confirmed" in decision["reason"]

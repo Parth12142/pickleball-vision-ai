@@ -4,6 +4,7 @@
 import argparse
 from dataclasses import dataclass
 from functools import lru_cache
+from hashlib import file_digest
 import json
 from pathlib import Path
 import statistics
@@ -13,10 +14,39 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.general_scoring import general_rally_windows, inferred_timeline_events, score_decisions
+from pbbase.rules.general_scoring import general_rally_windows, inferred_timeline_events, net_end_signals, score_decisions
 from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.score_timeline import apply_score_timeline
 from run_base import verify_and_refine_telemetry
+
+PENDING_LABEL_REVIEW = {"upload_b8885638164014e0e38e456b.mp4"}
+PREFERRED_CANONICAL_CLIPS = {"upload_f458a9a94af226e322ef588a.mp4"}
+
+
+def verified_unique_clips(entries, clips_dir):
+    """Hash every labeled source and select one eligible label per video."""
+    groups = {}
+    for name in entries:
+        if Path(name).name != name:
+            raise ValueError(f"Expected a clip filename: {name}")
+        with (clips_dir / name).open("rb") as source:
+            digest = file_digest(source, "sha256").hexdigest()
+        groups.setdefault(digest, []).append(name)
+    selected = {}
+    for digest, names in groups.items():
+        eligible = [name for name in names
+                    if entries[name].get("verified") is True and name not in PENDING_LABEL_REVIEW]
+        canonical = next((name for name in eligible if name in PREFERRED_CANONICAL_CLIPS),
+                         eligible[0] if eligible else None)
+        if len(names) > 1:
+            print(f"Duplicate SHA-256 {digest}: {', '.join(names)}. "
+                  f"Evaluating {canonical or 'no verified member'}.")
+        if canonical:
+            selected[canonical] = entries[canonical]
+    for name in entries.keys() & PENDING_LABEL_REVIEW:
+        print(f"Excluded pending label confirmation: {name}")
+    print(f"Hashed {len(entries)} clip entries, {len(groups)} unique videos, {len(selected)} eligible for evaluation.")
+    return selected
 
 
 @dataclass
@@ -83,7 +113,7 @@ def expected_score(start, serving, number, fmt, rallies):
     return score, serving, number
 
 
-def evaluate_clip(name, entry, telem, boundary_seconds):
+def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None):
     labels = sorted(entry["rallies"], key=lambda rally: rally["end_frame"])
     if any(rally.get("verified") is not True for rally in labels):
         raise ValueError(f"{name}: a verified clip contains unverified rallies")
@@ -102,6 +132,22 @@ def evaluate_clip(name, entry, telem, boundary_seconds):
     events = score_decisions(telem, windows=windows)
     predictions = [e for e in events if e["winner_team"] is not None]
     tolerance = round(boundary_seconds * _resolve_fps(telem))
+    if net_probe is not None:
+        for band, results in net_probe.items():
+            signals = net_end_signals(telem, net_band_ft=band)
+
+            def net_distance(label, signal):
+                lo, hi = signal["evidence_span"]
+                end = label["end_frame"]
+                gap = max(lo - end, end - hi, 0)
+                return gap if gap <= tolerance else None
+
+            matched = dict((j, i) for i, j in pair_ordered(labels, signals, net_distance))
+            for j, signal in enumerate(signals):
+                label = labels[matched[j]] if j in matched else None
+                correct = bool(label and label["reason"] == signal["reason"]
+                               and label["winner_team"] == signal["winner_team"])
+                results.append((name, signal, label, correct))
 
     def split_distance(label, window):
         start = abs(label["start_frame"] - window[0])
@@ -163,9 +209,14 @@ def summary(results):
     scores = [r.score_match for r in results if r.score_match is not None]
     reviews = sum(r.reviews for r in results)
     reviewed_misses = sum(r.reviewed_misses for r in results)
+    def rate(count, total):
+        return f"{count / total:.1%} ({count}/{total})" if total else "n/a"
+
     split_f1 = f"{2 * splits / (labeled + windows):.1%}" if labeled + windows else "100.0%"
     mean = f"{statistics.mean(errors):.1f} ({len(errors)})" if errors else "n/a"
-    return f"{split_f1} ({splits}/{labeled}/{windows}) | {correct}/{labeled} | {mean} | {sum(scores)}/{len(scores)} | {predicted - correct} | {reviews} | {reviewed_misses}/{labeled - correct}"
+    return (f"{split_f1} ({splits}/{labeled}/{windows}) | {correct}/{labeled} | {mean} | {sum(scores)}/{len(scores)}"
+            f" | {predicted - correct} | {rate(len(errors), labeled)} | {rate(correct, predicted)}"
+            f" | {rate(reviewed_misses, labeled)} | {reviews} | {reviewed_misses}/{labeled - correct}")
 
 
 def main():
@@ -174,14 +225,17 @@ def main():
     parser.add_argument("--telemetry-dir", type=Path, action="append")
     parser.add_argument("--boundary-seconds", type=float, default=0.5)
     parser.add_argument("--leave-one-out", action="store_true", help="Report metrics with each clip excluded in turn.")
+    parser.add_argument("--probe-net-endings", action="store_true",
+                        help="Measure unverified track-end net-fault hypotheses separately.")
     args = parser.parse_args()
     if args.boundary_seconds < 0:
         parser.error("--boundary-seconds must be nonnegative")
     directories = args.telemetry_dir or [ROOT / "output-JSON", ROOT / "outputs"]
+    net_probe = {2.0: [], 4.0: [], 6.0: []} if args.probe_net_endings else None
     try:
-        entries = json.loads(args.ground_truth.read_text())["clips"]
-        results = [evaluate_clip(name, entry, load_telemetry(name, directories), args.boundary_seconds)
-                   for name, entry in entries.items() if entry.get("verified") is True]
+        entries = verified_unique_clips(json.loads(args.ground_truth.read_text())["clips"], ROOT / "clips")
+        results = [evaluate_clip(name, entry, load_telemetry(name, directories), args.boundary_seconds, net_probe)
+                   for name, entry in entries.items()]
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     if not results:
@@ -189,13 +243,26 @@ def main():
     print(f"Boundary tolerance: {args.boundary_seconds:g}s. Split F1 lists matched/labeled/predicted windows.")
     print("Outcome counts winner + reason. Timing is mean absolute frame error (paired outcomes).")
     print("Incorrect calls includes incorrect and extra emitted outcomes. REVIEW is not an outcome.")
-    print("Clip | Split F1 | Outcomes | Timing (pairs) | Final score | Incorrect calls | REVIEW | Misses flagged")
+    print("Coverage is paired automatic calls per labeled rally. Precision counts all emitted automatic calls.")
+    print("REVIEW rate is labeled misses paired to explicit REVIEW events, divided by labeled rallies.")
+    print("Clip | Split F1 | Outcomes | Timing (pairs) | Final score | Incorrect calls"
+          " | Coverage | Precision | REVIEW rate | REVIEW count | Misses flagged")
     for result in results:
         print(f"{result.name} | {summary([result])}")
     print(f"Overall | {summary(results)}")
     if args.leave_one_out and len(results) > 1:
         for excluded in results:
             print(f"Without {excluded.name} | {summary([r for r in results if r is not excluded])}")
+    if net_probe is not None:
+        for band, candidates in net_probe.items():
+            correct = sum(item[3] for item in candidates)
+            precision = f"{correct / len(candidates):.1%} ({correct}/{len(candidates)})" if candidates else "n/a"
+            print(f"Unverified net-ending signal within {band:g} ft: {precision}")
+            for name, signal, label, passed in candidates:
+                lo, hi = signal["evidence_span"]
+                comparison = f"label f{label['end_frame']} {label['winner_team']} {label['reason']}" if label else "no label matched"
+                print(f"  {name} f{lo}–{hi}, suggested {signal['winner_team']} NET_FAULT: "
+                      f"{'correct' if passed else 'incorrect'} ({comparison})")
 
 
 if __name__ == "__main__":
