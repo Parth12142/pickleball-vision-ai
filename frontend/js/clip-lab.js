@@ -16,6 +16,7 @@ let saved = false;
 let dragIndex = null;
 let hoverIndex = null;
 let busy = false;
+let scoreReview = null;
 let padLeftPx = 0;
 let totalViewportWidth = 1280;
 
@@ -58,6 +59,7 @@ function choose(file) {
 function reset() {
   selected = null;
   clip = null;
+  scoreReview = null;
   frame = null;
   points = [];
   suggestedPoints = [];
@@ -344,6 +346,93 @@ function formatTeamLabel(team) {
   return team || 'unknown team';
 }
 
+function labeledReviewInput(label, control) {
+  const wrapper = document.createElement('label');
+  wrapper.textContent = label;
+  wrapper.append(control);
+  return wrapper;
+}
+
+function addReviewRow(event) {
+  const row = document.createElement('fieldset');
+  row.className = 'clip-score-options clip-score-grid';
+  const legend = document.createElement('legend');
+  legend.textContent = event.winner_team ? 'Rally outcome' : 'SCORE REVIEW';
+  const frameInput = document.createElement('input');
+  frameInput.type = 'number';
+  frameInput.min = scoreReview.first_frame;
+  frameInput.max = scoreReview.last_frame;
+  frameInput.step = 1;
+  frameInput.required = true;
+  frameInput.value = event.frame_idx ?? '';
+
+  const winner = document.createElement('select');
+  winner.append(new Option('REVIEW', ''), new Option('Team A (Near)', 'A'), new Option('Team B (Far)', 'B'));
+  winner.value = event.winner_team || '';
+  const reason = document.createElement('select');
+  reason.append(new Option('Select reason', ''));
+  for (const value of scoreReview.reasons) reason.append(new Option(value.replaceAll('_', ' '), value));
+  if (event.reason && !scoreReview.reasons.includes(event.reason)) {
+    reason.append(new Option('Keep recorded reason', event.reason));
+  }
+  reason.value = event.reason || '';
+  const help = document.createElement('p');
+  help.className = 'clip-footnote';
+  help.textContent = event.reason || '';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'clip-secondary';
+  remove.textContent = 'Delete outcome';
+  remove.addEventListener('click', () => row.remove());
+  row.append(legend, labeledReviewInput('Decision frame', frameInput),
+    labeledReviewInput('Winner', winner), labeledReviewInput('Reason', reason), remove, help);
+  $('clip-review-rows').append(row);
+}
+
+function syncReviewServerNumber() {
+  const doubles = $('clip-review-format').value === 'doubles';
+  $('clip-review-server').disabled = !doubles;
+  $('clip-review-server').required = doubles;
+}
+
+function showScoreReview(review) {
+  scoreReview = review;
+  $('clip-review-editor').hidden = !review;
+  $('clip-review-status').textContent = '';
+  if (!review) return;
+  const state = review.starting_state;
+  $('clip-review-a').value = state.starting_score?.[0] ?? '';
+  $('clip-review-b').value = state.starting_score?.[1] ?? '';
+  $('clip-review-serving').value = state.starting_serving_team ?? '';
+  $('clip-review-server').value = state.starting_server_number ?? '';
+  $('clip-review-format').value = state.score_format;
+  $('clip-review-opening').open = !state.starting_score || !state.starting_serving_team
+    || (state.score_format === 'doubles' && !state.starting_server_number);
+  syncReviewServerNumber();
+  $('clip-review-rows').replaceChildren();
+  review.events.forEach(addReviewRow);
+}
+
+function reviewPayload() {
+  const events = [...$('clip-review-rows').children].map(row => {
+    const [winner, reason] = row.querySelectorAll('select');
+    return {frame_idx: row.querySelector('input').valueAsNumber,
+      winner_team: winner.value || null, reason: reason.value || null};
+  });
+  const format = $('clip-review-format').value;
+  return {clip, revision: scoreReview.revision, events, starting_state: {
+    starting_score: [$('clip-review-a').valueAsNumber, $('clip-review-b').valueAsNumber],
+    starting_serving_team: $('clip-review-serving').value,
+    starting_server_number: format === 'doubles' ? Number($('clip-review-server').value) : null,
+    score_format: format,
+  }};
+}
+
+async function getSavedReview(name) {
+  const data = await jsonRequest(`/api/score-review?clip=${encodeURIComponent(name)}`, {cache: 'no-store'});
+  return data.result;
+}
+
 function showResult(result) {
   if (!result.preview_url || !result.telemetry_url || !result.score_review_url) {
     throw new Error('The server did not return all broadcast result files.');
@@ -365,6 +454,12 @@ function showResult(result) {
     ? outcomes.map((o, i) => `${outcomes.length > 1 ? `Rally ${i + 1}: ` : 'Rally outcome: '}${o.winner_team ? formatTeamLabel(o.winner_team) + " · " : ""}${(o.reason || 'reason unavailable').replace(/_/g, ' ')} (frame ${o.frame_idx ?? '—'})`).join(' | ')
     : 'No terminal rally fault/winner was inferred within this clip window. Review the broadcast and score report.';
   showPanel('clip-result');
+  showScoreReview(result.review);
+  if (!result.review) {
+    getSavedReview(result.clip).then(savedResult => {
+      if (clip === result.clip) showScoreReview(savedResult.review);
+    }).catch(err => { if (clip === result.clip) showError(err.message); });
+  }
 }
 
 async function run(savePins) {
@@ -395,6 +490,53 @@ async function run(savePins) {
     busy = false;
   }
 }
+
+$('clip-open-review').addEventListener('toggle', async () => {
+  if (!$('clip-open-review').open) return;
+  try {
+    const data = await jsonRequest('/api/score-review', {cache: 'no-store'});
+    $('clip-review-library').replaceChildren(...data.clips.map(name => new Option(name, name)));
+    $('clip-load-review').disabled = !data.clips.length;
+  } catch (err) {
+    showError(err.message);
+  }
+});
+$('clip-load-review').addEventListener('click', async () => {
+  if (busy || !$('clip-review-library').value) return;
+  busy = true;
+  showError();
+  try {
+    const result = await getSavedReview($('clip-review-library').value);
+    clip = result.clip;
+    frame = null;
+    points = [];
+    saved = false;
+    showResult(result);
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    busy = false;
+  }
+});
+$('clip-review-format').addEventListener('change', syncReviewServerNumber);
+$('clip-review-add').addEventListener('click', () => addReviewRow({}));
+$('clip-review-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (busy || !scoreReview) return;
+  busy = true;
+  $('clip-review-save').disabled = true;
+  $('clip-review-status').textContent = 'Re-rendering scoreboard from saved telemetry…';
+  try {
+    await postJSON('/api/score-review', reviewPayload());
+    showResult(await pollResult());
+    $('clip-review-status').textContent = 'Saved. The scoreboard has been re-rendered.';
+  } catch (err) {
+    $('clip-review-status').textContent = err.message;
+  } finally {
+    busy = false;
+    $('clip-review-save').disabled = false;
+  }
+});
 
 input.addEventListener('change', () => choose(input.files[0]));
 $('clip-change').addEventListener('click', () => input.click());
@@ -551,10 +693,22 @@ $('clip-reset-pins').addEventListener('click', () => {
 $('clip-pin-run').addEventListener('click', () => run(true));
 $('clip-run').addEventListener('click', () => run(false));
 $('clip-new').addEventListener('click', reset);
-$('clip-reset').addEventListener('click', reset);
-$('clip-edit').addEventListener('click', () => {
+$('clip-reset').addEventListener('click', () => { if (!busy) reset(); });
+$('clip-edit').addEventListener('click', async () => {
+  if (busy) return;
   $('clip-output').pause();
   showError();
+  if (!frame || !points.length) {
+    busy = true;
+    try {
+      await loadCourt();
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      busy = false;
+    }
+    return;
+  }
   updatePins();
   showPanel('clip-workbench');
 });

@@ -22,6 +22,7 @@ import http.server
 import json
 import mimetypes
 import os
+from pathlib import Path
 import secrets
 import shutil
 import socketserver
@@ -39,6 +40,7 @@ if ROOT_DIR not in sys.path:
 import cv2
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import BasePerceptionPipeline
+from frontend import clip_score_review
 import pbbase.patch_env
 
 from sqlalchemy import Column, DateTime, Integer, String, create_engine, text
@@ -311,11 +313,10 @@ def run_pipeline_worker(
     score_format: str = "doubles",
 ):
     global PIPELINE_STATUS
-    from pbbase.court.broadcast_fx import BroadcastAnimator
     from pbbase.rules.match_tracker import MatchScoreTracker
     from pbbase.rules.general_scoring import inferred_timeline_events, report_score_decisions, score_decisions
     from pbbase.rules.score_timeline import apply_score_timeline
-    from run_base import encode_h264, verify_and_refine_telemetry
+    from run_base import verify_and_refine_telemetry
 
     serving_team_ab = _normalize_serving_team(serving_team)
     score_fmt = _normalize_score_format(score_format)
@@ -442,53 +443,7 @@ def run_pipeline_worker(
             PIPELINE_STATUS["status"] = f"Stage 4/4: Rendering broadcast scoreboard, 2D minimap & bounce FX..."
             PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
 
-        raw_tmp = out_video + ".tmp.mp4"
-        cap = cv2.VideoCapture(clip_path)
-        fps_v = cap.get(cv2.CAP_PROP_FPS) or summary["fps"]
-        vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        writer = cv2.VideoWriter(raw_tmp, cv2.VideoWriter_fourcc(*"mp4v"), fps_v, (vw, vh))
-        if not writer.isOpened():
-            cap.release()
-            raise RuntimeError("Could not initialize OpenCV video writer.")
-
-        court_corners_px = [tuple(pt) for pt in telem.get("court", {}).get("corners_px", [])]
-        calibrator = CourtCalibrator(corners_px=court_corners_px if len(court_corners_px) == 4 else None)
-        if not calibrator.result.calibrated and len(court_corners_px) == 4:
-            calibrator.calibrate(court_corners_px, image_size=(vw, vh))
-
-        stream = telem.get("telemetry_stream", [])
-        bounces_by_f = {
-            int(b["frame_idx"]): b
-            for b in telem.get("bounces", [])
-            if b.get("is_ground_bounce", True)
-        }
-        animator = BroadcastAnimator(
-            calibrator=calibrator,
-            trail_len=20,
-            total_frames=len(stream),
-            fps=fps_v,
-            clip_name=stem,
-        )
-
-        for idx, rec in enumerate(stream):
-            ret, frame = cap.read()
-            if not ret:
-                break
-            fi = int(rec["frame_idx"])
-            vis = animator.render_frame(
-                frame=frame,
-                frame_idx=fi,
-                players=rec.get("players", []),
-                ball=rec.get("ball"),
-                bounce_event=bounces_by_f.get(fi),
-                rule_frame=frame_rules[idx] if idx < len(frame_rules) else None,
-            )
-            writer.write(vis)
-
-        cap.release()
-        writer.release()
-        encode_h264(raw_tmp, out_video)
+        clip_score_review.render_telemetry_video(clip_path, out_video, telem, frame_rules)
 
         ground_bounces = [b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]
         nvz_sum = rule_res.get("nvz_summary", {})
@@ -556,6 +511,18 @@ _SAFE_TELEMETRY_ROOTS = (
     os.path.realpath(os.path.join(ROOT_DIR, "data")),
 )
 _REAL_FRONTEND_DIR = os.path.realpath(FRONTEND_DIR)
+
+
+def rerender_score_worker(clip, telem, saved, state, frames, audit):
+    try:
+        result = clip_score_review.rerender_review(ROOT_DIR, clip, telem, saved, state, frames, audit)
+    except Exception as exc:
+        updates = {"status": "error", "error": str(exc), "result": None, "progress_pct": 0}
+    else:
+        updates = {"status": "completed", "error": None, "result": result, "progress_pct": 100}
+    with PIPELINE_LOCK:
+        PIPELINE_STATUS.update(running=False, **updates)
+        PIPELINE_RESULTS[clip] = dict(PIPELINE_STATUS)
 
 
 def _is_within(path: str, allowed_roots) -> bool:
@@ -739,6 +706,26 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
         parsed = url_obj.path
         query_params = urllib.parse.parse_qs(url_obj.query)
 
+        if parsed == "/api/score-review":
+            clip = query_params.get("clip", [None])[0]
+            if clip is None:
+                root = Path(ROOT_DIR)
+                clips = [
+                    path.name for path in sorted((root / "clips").iterdir()) if path.is_file()
+                    and path.suffix.lower() in {".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v"}
+                    and all((root / "output-JSON" / f"{path.stem}_{suffix}.json").is_file()
+                            for suffix in ("base_telemetry", "score_review"))
+                ]
+                return self.send_json(200, {"ok": True, "clips": clips})
+            try:
+                telem, saved, revision = clip_score_review.load_review(ROOT_DIR, clip)
+                return self.send_json(200, {"ok": True, "result":
+                    clip_score_review.result_for(ROOT_DIR, clip, telem, saved, revision)})
+            except FileNotFoundError as exc:
+                return self.send_json(404, {"ok": False, "error": str(exc)})
+            except (ValueError, KeyError, IndexError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+
         if parsed == "/api/clips":
             clips_dir = os.path.join(ROOT_DIR, "clips")
             clips_list = []
@@ -873,6 +860,48 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path).path
+        if parsed == "/api/score-review":
+            origin = self.headers.get("Origin")
+            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+                return self.send_json(403, {"ok": False, "error": "Open Clip Lab to save a score correction."})
+            if self.headers.get_content_type() != "application/json":
+                return self.send_json(400, {"ok": False, "error": "Expected a JSON score review."})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 2_000_000:
+                    raise ValueError("Invalid score review size.")
+                data = self.read_json_body()
+                if not isinstance(data, dict):
+                    raise ValueError("Expected a score review object.")
+            except ValueError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+            with PIPELINE_LOCK:
+                if PIPELINE_STATUS.get("running"):
+                    return self.send_json(409, {"ok": False, "error": "A clip is already being processed."})
+                try:
+                    clip = data.get("clip")
+                    telem, saved, revision = clip_score_review.load_review(ROOT_DIR, clip)
+                    if revision != data.get("revision"):
+                        return self.send_json(409, {"ok": False, "error": "The saved review changed. Reopen it before saving."})
+                    state = data.get("starting_state")
+                    if not isinstance(state, dict) or set(state) != set(clip_score_review.starting_state(saved)):
+                        raise ValueError("Provide the starting score, format, and serve.")
+                    stream = telem["telemetry_stream"]
+                    events = clip_score_review.normalize_events(data.get("events"), saved,
+                                                                stream[0]["frame_idx"], stream[-1]["frame_idx"])
+                    frames, audit = clip_score_review.review_frames(telem, state, events)
+                except FileNotFoundError as exc:
+                    return self.send_json(404, {"ok": False, "error": str(exc)})
+                except (ValueError, KeyError, IndexError) as exc:
+                    return self.send_json(400, {"ok": False, "error": str(exc)})
+                PIPELINE_STATUS.update({"running": True, "clip": clip, "progress_pct": 25,
+                                        "status": "Re-rendering scoreboard from saved telemetry…",
+                                        "result": None, "error": None})
+                PIPELINE_RESULTS[clip] = dict(PIPELINE_STATUS)
+            threading.Thread(target=rerender_score_worker,
+                             args=(clip, telem, saved, state, frames, audit), daemon=True).start()
+            return self.send_json(202, {"ok": True, "clip": clip})
+
         if parsed == "/api/clips/upload":
             try:
                 length = int(self.headers.get("Content-Length", "0"))

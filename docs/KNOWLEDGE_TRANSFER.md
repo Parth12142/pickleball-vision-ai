@@ -58,7 +58,7 @@ Input Video (.mp4/.webm/.mov)
 | **Verified Scoring Evaluation** | Compares rally windows, outcome, end-frame timing, and final score on verified ground-truth clips. Prints leave-one-clip-out results. | [eval_scoring.py](../scripts/eval_scoring.py), [baseline report](../reports/SCORING_BASELINE.md) |
 | **Two-Bounce & Kitchen (NVZ)** | Tracks Rule 4 (Two-Bounce pips) and Rule 9 (7-ft NVZ occupancy). Informational on general clips (`enable_nvz_faults=False`). | [two_bounce.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/rules/two_bounce.py), [nvz_detector.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/rules/nvz_detector.py) |
 | **Broadcast Video Overlay** | Draws court wireframe, foot rings, neon ball trail, 6-zone bounce FX, telemetry HUD, and bottom-right scoreboard. | [broadcast_fx.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/court/broadcast_fx.py) (`BroadcastAnimator`), [render_broadcast_animation.py](file:///home/pce118/Desktop/pickleball-vision-ai/scripts/render_broadcast_animation.py) |
-| **Clip Lab Web UI & API** | Upload clips, pin/adjust 4 court corners on frame 0, set starting score/format, poll pipeline progress, and view/download outputs. | [frontend/serve.py](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/serve.py), [frontend/index.html](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/index.html), [frontend/js/clip-lab.js](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/js/clip-lab.js) |
+| **Clip Lab Web UI & API** | Upload clips, pin/adjust 4 court corners on frame 0, set starting score/format, poll pipeline progress, review or correct rally outcomes, and re-render scores from saved telemetry. | [frontend/serve.py](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/serve.py), [frontend/index.html](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/index.html), [frontend/js/clip-lab.js](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/js/clip-lab.js) |
 | **AI Stroke Coach** | Single-player stroke biomechanics analysis with One-Euro smoothing and 3D pose lifting (`motionbert.pt`). | [run_coach.py](file:///home/pce118/Desktop/pickleball-vision-ai/run_coach.py), `pbbase/coach/` |
 
 ---
@@ -156,6 +156,10 @@ To make general clips work reliably:
 ---
 
 ## 10. Changelog & Recent Updates
+
+- **2026-12-02 — Score review override and ball-gap audit**
+  - Clip Lab loads saved score reviews and allows adding, editing, and deleting rally outcomes. Changes re-render the broadcast from saved telemetry and keep the existing score review fields.
+  - Audited four gaps near verified rally endings with raw detector overlays and compared threshold, crop, and short-horizon prediction recovery on visually confirmed ball frames. See the [ball-gap audit](../reports/BALL_GAP_AUDIT.md).
 
 - **2026-12-02 — Verified general-clip scoring and review**
   - Added the verified-clip evaluator and recorded the baseline. Split F1 increased from 23.1% to 58.8% and incorrect emitted calls fell from five to zero. Outcome and final-score matches stayed at 2/9 and 1/5.
