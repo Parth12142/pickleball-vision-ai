@@ -378,3 +378,45 @@ Without match_hd_1min.mp4 | 16.7% (1/5/7) | 2/5 | 66.7 (3) | 1/4 | 1 | 0
 Without match_mlp.mp4 | 18.2% (2/7/15) | 1/7 | 57.0 (4) | 1/4 | 5 | 0
 Without upload_f458a9a94af226e322ef588a.mp4 | 25.0% (3/8/16) | 2/8 | 48.6 (5) | 1/4 | 5 | 0
 ```
+
+## Steps 2 and 3 results
+
+Run `python3 scripts/eval_scoring.py --leave-one-out` in the pipeline's Python environment. All runs replayed the same five verified clips. The leave-one-out report recomputes metrics after excluding each clip. The rules use the same settings in every fold.
+
+| Clip | Split F1 before → after | Correct outcomes before → after | Paired end-frame MAE before → after | Correct final score before → after | Remaining event evidence |
+| --- | ---: | ---: | ---: | --- | --- |
+| `clip5.mp4` | 0.0% → 0.0% | 0/1 → 0/1 | 185 → — | No → REVIEW | Labeled end 420. No confirmed terminal contact; REVIEW at 424–436 and 442–448. |
+| `match1.mp4` | 0.0% → 100.0% | 1/1 → 1/1 | 0 → 0 | Yes → Yes | Out at 263. A remains serving and advances to server 2. |
+| `match_hd_1min.mp4` | 28.6% → 50.0% | 0/4 → 0/4 | 21.5 → — | No → REVIEW | Ends 111, 695, and 1705 overlap gaps 106–125, 690–699, and 1699–1786. The candidate at 1402 for the labeled out at 1414 lacks last-hitter and landing evidence. |
+| `match_mlp.mp4` | 50.0% → 66.7% | 1/2 → 1/2 | 15 → 2 | No → No | Serve fault at 25 still missing. Net fault moved from 251 to 234; label is 236. Missing the side-out at 25 still leaves the subsequent score wrong. |
+| `upload_f458a9a94af226e322ef588a.mp4` | 0.0% → 100.0% | 0/1 → 0/1 | — → — | No → REVIEW | Labeled out at 163. One confidently outside projection at 169 followed by no observed ball at 170–207. |
+| **Overall** | **23.1% → 58.8%** | **2/9 → 2/9** | **48.6 (5 pairs) → 1.0 (2 pairs)** | **1/5 → 1/5** | **Incorrect emitted calls 5 → 0.** |
+
+- **Safety.** Five unsupported calls became REVIEW. Incorrect-call count fell in all leave-one-out folds. The two formerly false mid-rally cuts (`clip5.mp4` through 250 and `match_hd_1min.mp4` through 105) now preserve points and service and show REVIEW. The controls at 220 in `match1.mp4` and 90 in `match_hd_1min.mp4` remain live without changes.
+- **Segmentation.** Split F1 improved in all leave-one-out folds. Gaps 276–292, 106–125 and 1003–1026 no longer split windows. This still leaves some rallies merged or with uncertain boundaries.
+- **Last hitter.** A projected direction-change and nearby-player prototype produced no trustworthy contact or ground landing around the HD out candidate at 1402. It improved no measured metric and was discarded. The call remains under review.
+- **Timing.** On the two calls retained after the safety gate, mean error fell from 7.5 to 1.0 frames. The only timing gain was on `match_mlp.mp4`; the fold without it was unchanged.
+- **Ball loss.** Coverage of unresolved labeled ends by REVIEW grew from 1/7 to 6/7, and improved in every leave-one-out fold. This added reviews on `clip5.mp4`, `match_hd_1min.mp4`, and `upload_f458a9a94af226e322ef588a.mp4`.
+- **Serve fault.** Before changing the serve rule for `match_mlp.mp4` at 25, record the serve paddle-contact frame, the serving player or side, the exact fault and its decisive frame, and the next serve's start frame. For a placement fault, also mark the first landing point and the intended receiving service box. Both existing rally labels begin at frame 0.
+
+The public telemetry and score review JSON fields are unchanged. A REVIEW decision uses the existing nullable winner and reason fields. The final suite had 141 passed (136 existing plus five targeted tests), 2 skipped, and 9 subtests passed.
+
+### Final evaluator output
+
+```text
+Boundary tolerance: 0.5s. Split F1 lists matched/labeled/predicted windows.
+Outcome counts winner + reason. Timing is mean absolute frame error (paired outcomes).
+Incorrect calls includes incorrect and extra emitted outcomes. REVIEW is not an outcome.
+Clip | Split F1 | Outcomes | Timing (pairs) | Final score | Incorrect calls | REVIEW | Misses flagged
+clip5.mp4 | 0.0% (0/1/1) | 0/1 | n/a | 0/1 | 0 | 2 | 1/1
+match1.mp4 | 100.0% (1/1/1) | 1/1 | 0.0 (1) | 1/1 | 0 | 0 | 0/0
+match_hd_1min.mp4 | 50.0% (2/4/4) | 0/4 | n/a | 0/1 | 0 | 11 | 4/4
+match_mlp.mp4 | 66.7% (1/2/1) | 1/2 | 2.0 (1) | 0/1 | 0 | 0 | 0/1
+upload_f458a9a94af226e322ef588a.mp4 | 100.0% (1/1/1) | 0/1 | n/a | 0/1 | 0 | 1 | 1/1
+Overall | 58.8% (5/9/8) | 2/9 | 1.0 (2) | 1/5 | 0 | 14 | 6/7
+Without clip5.mp4 | 66.7% (5/8/7) | 2/8 | 1.0 (2) | 1/4 | 0 | 12 | 5/6
+Without match1.mp4 | 53.3% (4/8/7) | 1/8 | 2.0 (1) | 0/4 | 0 | 14 | 6/7
+Without match_hd_1min.mp4 | 66.7% (3/5/4) | 2/5 | 1.0 (2) | 1/4 | 0 | 3 | 2/3
+Without match_mlp.mp4 | 57.1% (4/7/7) | 1/7 | 0.0 (1) | 1/4 | 0 | 14 | 6/6
+Without upload_f458a9a94af226e322ef588a.mp4 | 53.3% (4/8/7) | 2/8 | 1.0 (2) | 1/4 | 0 | 13 | 5/6
+```

@@ -20,6 +20,10 @@ This document explains how `pickleball-vision-ai` infers rally outcomes, advance
 
 ## 2. Rally Segmentation & Outcome Rules
 
+The CLI and Clip Lab use [general_scoring.py](../pbbase/rules/general_scoring.py) to select rally windows and qualify the tracker candidates. Short observation gaps stay inside a window. Longer gaps can separate runs with a crossing, bounce, or an observed departure from a tracked player. A stall needs recoil evidence near the net to supply an automatic net-fault timestamp. A projected out trajectory or a missing return alone goes to review. Ball gaps that could hide play carry a frame span in the review reason.
+
+The following describes the underlying candidate heuristics.
+
 `infer_rally_outcomes()` splits `telemetry_stream` into rally windows whenever there is a ball-absence gap (`>= max(18, round(0.65 * fps))` frames) and evaluates each window with a `>= 1.0s` cooldown between rallies:
 
 1. **Out-of-Bounds Bounce (`OUT_OF_BOUNDS`)**:
@@ -45,9 +49,11 @@ For general clips, `run_base.py` and `frontend/serve.py` pass `enable_nvz_faults
 
 ## 3. Scoring Formats & Scoreboard Overlay
 
-`apply_score_timeline()` updates `frame_rules` chronologically (defaulting to `[0, 0]`, `0-0-2` doubles in Clip Lab and CLI when `--rally-score` is omitted):
+`apply_score_timeline()` updates `frame_rules` chronologically:
 - **`doubles`**: Serving team wins -> `+1` point (`RALLY_ENDED_POINT`). Receiving team wins on Server `1` -> Server `2` (`RALLY_ENDED_SECOND_SERVER`). Receiving team wins on Server `2` -> Side-out (`RALLY_ENDED_SIDE_OUT`, opponent serves as Server `1` from `RIGHT`).
 - **`singles`**: Serving team scores on own serve; loss causes `RALLY_ENDED_SIDE_OUT`.
 - **`rally`**: Rally winner always increments their score and takes/keeps serve.
+
+The automatic runners use a nullable winner for REVIEW. The timeline freezes points and service at the first unresolved event. An unknown opening state shows SCORE REVIEW from the first frame.
 
 After `highlight_frames` (`2 * fps` frames), `rally_state` returns to `RALLY_LIVE` with the updated score call. `_draw_scoreboard_overlay()` renders the header (`SCOREBOARD`, `ESTIMATED SCORE`, `POINT!`, `SIDE-OUT!`, `2ND SERVER`, `GAME OVER`, or `SCORE REVIEW`), the score call pill, active server `*` marker, 2-Bounce pips, and Kitchen status.
