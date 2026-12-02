@@ -284,6 +284,26 @@ class BallTrajectoryTracker:
                 return True
         return False
 
+    def _continues_outside_track(self, candidate, frame_idx, timestamp_s, scale_px):
+        """Allow strong detections to extend a recent moving track beyond the court."""
+        if (self.last_pos is None or self.last_observed_pos is None
+                or candidate.get("conf", 0.0) < self.min_init_conf):
+            return False
+        age = frame_idx - self.last_observed_pos["frame_idx"]
+        elapsed = timestamp_s - self.last_pos["timestamp_s"]
+        if not (1 <= age <= self.max_coast_frames + 1 and 0 < elapsed < 0.1):
+            return False
+        vx, vy = self.velocity
+        if np.hypot(vx, vy) < 2.0 * scale_px:
+            return False
+        x, y = self.last_pos["pixel"]
+        cx, cy = candidate["center_px"]
+        fps_ratio = float(np.clip(elapsed * 30.0, 0.45, 2.0))
+        predicted_y = y + vy + 0.5 * self.gravity_px * scale_px * fps_ratio ** 2
+        residual = np.hypot(cx - x - vx, cy - predicted_y)
+        return ((cx - x) * vx + (cy - y) * vy > 0
+                and residual <= self.tight_gate_px * scale_px * max(0.65, fps_ratio))
+
     def process_candidates(
         self,
         candidates: List[Dict[str, Any]],
@@ -305,12 +325,16 @@ class BallTrajectoryTracker:
         hotspot_tol = max(1.5, 1.9 * scale_px)
         prior_raw_cands = list(self.prev_raw_cands)
 
-        # Filter out obvious white sneaker / apparel decoys, off-court stands, and static hotspots
+        # Strong off-court candidates can extend a track. The corridor still
+        # constrains initialization, including a reset later in this frame.
         pre_cands = []
+        outside_extensions = set()
         for c in (candidates or []):
             cx, cy = c["center_px"]
             if self._is_outside_court_corridor(cx, cy, court_calibrator, frame):
-                continue
+                if not self._continues_outside_track(c, frame_idx, timestamp_s, scale_px):
+                    continue
+                outside_extensions.add(id(c))
             if not self._is_achromatic_player_decoy(frame, cx, cy, players):
                 pre_cands.append(c)
 
@@ -337,7 +361,8 @@ class BallTrajectoryTracker:
 
         # Case 1: Initial track start (no active track) — require clean init confidence (no low-conf bleacher jump-starts)
         if self.last_pos is None:
-            valid_cands = [c for c in clean_cands if c.get("conf", 0.0) >= self.min_init_conf]
+            valid_cands = [c for c in clean_cands
+                           if id(c) not in outside_extensions and c.get("conf", 0.0) >= self.min_init_conf]
 
             if not valid_cands:
                 self.raw_history.append(None)
