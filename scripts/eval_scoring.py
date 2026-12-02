@@ -61,6 +61,7 @@ class Result:
     score_match: bool | None
     reviews: int
     reviewed_misses: int
+    missing_review: int
 
 
 def load_telemetry(name, directories):
@@ -113,7 +114,53 @@ def expected_score(start, serving, number, fmt, rallies):
     return score, serving, number
 
 
-def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None):
+def measure_overlay(labels, entry, predictions, overlay):
+    """Compare graphic increments to labeled points and simulate strict agreement."""
+    expected = []
+    start, serving, fmt = (entry[key] for key in ("starting_score", "starting_serving_team", "score_format"))
+    number = entry["starting_server_number"] if fmt == "doubles" else None
+    if overlay["has_overlay"]:
+        if start is None or not serving or not fmt or (fmt == "doubles" and number not in (1, 2)):
+            return None
+        score = start
+        for label in labels:
+            next_state = expected_score(score, serving, number, fmt, [label])
+            if next_state is None:
+                return None
+            new_score, serving, number = next_state
+            if new_score != score:
+                expected.append(label)
+            score = new_score
+
+    fps = overlay["fps"]
+    events = overlay["events"] if overlay["has_overlay"] else []
+
+    def graphic_delay(label, event):
+        delay = event["frame_idx"] - label["end_frame"]
+        return delay if 0 <= delay <= 4 * fps else None
+
+    point_pairs = pair_ordered(expected, events, graphic_delay)
+    team_correct = sum(expected[i]["winner_team"] == events[j]["team"] for i, j in point_pairs)
+
+    def agreement_delay(call, event):
+        if call["winner_team"] == event["team"]:
+            return graphic_delay({"end_frame": call["frame_idx"]}, event)
+        return None
+
+    agreed = [predictions[i] for i, _ in pair_ordered(predictions, events, agreement_delay)]
+
+    def end_distance(label, event):
+        distance = abs(label["end_frame"] - event["frame_idx"])
+        return distance if distance <= 0.5 * fps else None
+
+    agreed_pairs = pair_ordered(labels, agreed, end_distance)
+    agreed_correct = sum(labels[i]["winner_team"] == agreed[j]["winner_team"]
+                         and labels[i]["reason"] == agreed[j]["fault_type"] for i, j in agreed_pairs)
+    return (len(expected), len(events), len(point_pairs), team_correct,
+            len(agreed), len(agreed_pairs), agreed_correct)
+
+
+def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=None, overlay_results=None):
     labels = sorted(entry["rallies"], key=lambda rally: rally["end_frame"])
     if any(rally.get("verified") is not True for rally in labels):
         raise ValueError(f"{name}: a verified clip contains unverified rallies")
@@ -131,6 +178,8 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None):
     windows = general_rally_windows(telem)
     events = score_decisions(telem, windows=windows)
     predictions = [e for e in events if e["winner_team"] is not None]
+    if overlay is not None:
+        overlay_results[name] = (overlay["has_overlay"], measure_overlay(labels, entry, predictions, overlay))
     tolerance = round(boundary_seconds * _resolve_fps(telem))
     if net_probe is not None:
         for band, results in net_probe.items():
@@ -196,7 +245,7 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None):
                            ([final["score_a"], final["score_b"]], final["serving_team"], final["server_number"])
                            == expected)
     return Result(name, len(labels), len(windows), split_matches, len(predictions), correct,
-                  errors, score_match, len(reviews), reviewed_misses)
+                  errors, score_match, len(reviews), reviewed_misses, len(unresolved) - reviewed_misses)
 
 
 def summary(results):
@@ -209,6 +258,7 @@ def summary(results):
     scores = [r.score_match for r in results if r.score_match is not None]
     reviews = sum(r.reviews for r in results)
     reviewed_misses = sum(r.reviewed_misses for r in results)
+    missing = sum(r.missing_review for r in results)
     def rate(count, total):
         return f"{count / total:.1%} ({count}/{total})" if total else "n/a"
 
@@ -216,7 +266,7 @@ def summary(results):
     mean = f"{statistics.mean(errors):.1f} ({len(errors)})" if errors else "n/a"
     return (f"{split_f1} ({splits}/{labeled}/{windows}) | {correct}/{labeled} | {mean} | {sum(scores)}/{len(scores)}"
             f" | {predicted - correct} | {rate(len(errors), labeled)} | {rate(correct, predicted)}"
-            f" | {rate(reviewed_misses, labeled)} | {reviews} | {reviewed_misses}/{labeled - correct}")
+            f" | {rate(reviewed_misses, labeled)} | {reviews} | {reviewed_misses}/{labeled - correct} | {missing}")
 
 
 def main():
@@ -227,15 +277,26 @@ def main():
     parser.add_argument("--leave-one-out", action="store_true", help="Report metrics with each clip excluded in turn.")
     parser.add_argument("--probe-net-endings", action="store_true",
                         help="Measure unverified track-end net-fault hypotheses separately.")
+    parser.add_argument("--overlay-probe", type=Path, help="JSON output of probe_broadcast_overlay.py.")
+    parser.add_argument("--fail-on-missing-review", action="store_true",
+                        help="Exit unsuccessfully if a labeled ending has neither a correct call nor REVIEW.")
     args = parser.parse_args()
     if args.boundary_seconds < 0:
         parser.error("--boundary-seconds must be nonnegative")
     directories = args.telemetry_dir or [ROOT / "output-JSON", ROOT / "outputs"]
     net_probe = {2.0: [], 4.0: [], 6.0: []} if args.probe_net_endings else None
+    overlay_results = {}
     try:
         entries = verified_unique_clips(json.loads(args.ground_truth.read_text())["clips"], ROOT / "clips")
-        results = [evaluate_clip(name, entry, load_telemetry(name, directories), args.boundary_seconds, net_probe)
-                   for name, entry in entries.items()]
+        overlays = json.loads(args.overlay_probe.read_text()) if args.overlay_probe else None
+        results = []
+        for name, entry in entries.items():
+            overlay = None
+            if overlays is not None:
+                with (ROOT / "clips" / name).open("rb") as source:
+                    overlay = overlays[file_digest(source, "sha256").hexdigest()]
+            results.append(evaluate_clip(name, entry, load_telemetry(name, directories),
+                                         args.boundary_seconds, net_probe, overlay, overlay_results))
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     if not results:
@@ -246,7 +307,7 @@ def main():
     print("Coverage is paired automatic calls per labeled rally. Precision counts all emitted automatic calls.")
     print("REVIEW rate is labeled misses paired to explicit REVIEW events, divided by labeled rallies.")
     print("Clip | Split F1 | Outcomes | Timing (pairs) | Final score | Incorrect calls"
-          " | Coverage | Precision | REVIEW rate | REVIEW count | Misses flagged")
+          " | Coverage | Precision | REVIEW rate | REVIEW count | Misses flagged | Missing REVIEW")
     for result in results:
         print(f"{result.name} | {summary([result])}")
     print(f"Overall | {summary(results)}")
@@ -263,6 +324,35 @@ def main():
                 comparison = f"label f{label['end_frame']} {label['winner_team']} {label['reason']}" if label else "no label matched"
                 print(f"  {name} f{lo}–{hi}, suggested {signal['winner_team']} NET_FAULT: "
                       f"{'correct' if passed else 'incorrect'} ({comparison})")
+    if overlays is not None:
+        print(f"Overlay detected on {sum(v['has_overlay'] for v in overlays.values())}/{len(overlays)} distinct scanned videos.")
+        print("Graphic point matching uses 0–4 seconds of lag. Side-outs and server changes are not points.")
+
+        def fraction(a, b):
+            return f"{a / b:.1%} ({a}/{b})" if b else "n/a"
+
+        print("Overlay-present labeled clip | Point precision | Point recall | Team precision | Team recall")
+        totals = [0, 0, 0, 0]
+        fused = [0, 0, 0]
+        for name, (present, counts) in overlay_results.items():
+            if counts is None:
+                print(f"{name} | unscorable reference")
+                continue
+            expected, emitted, paired, teams, *agreement = counts
+            fused = [a + b for a, b in zip(fused, agreement)]
+            if present:
+                print(f"{name} | {fraction(paired, emitted)} | {fraction(paired, expected)}"
+                      f" | {fraction(teams, emitted)} | {fraction(teams, expected)}")
+                totals = [a + b for a, b in zip(totals, counts[:4])]
+        expected, emitted, paired, teams = totals
+        print(f"Overlay overall | {fraction(paired, emitted)} | {fraction(paired, expected)}"
+              f" | {fraction(teams, emitted)} | {fraction(teams, expected)}")
+        accepted, paired, correct = fused
+        labeled = sum(r.labeled for r in results)
+        print(f"Offline agreement policy | coverage {fraction(paired, labeled)}"
+              f" | precision {fraction(correct, accepted)} | REVIEW {labeled - paired}/{labeled}")
+    if args.fail_on_missing_review and any(r.missing_review for r in results):
+        parser.exit(1, "Some labeled endings have neither a correct automatic call nor a REVIEW.\n")
 
 
 if __name__ == "__main__":

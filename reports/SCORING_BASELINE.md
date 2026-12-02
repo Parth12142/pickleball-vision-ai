@@ -441,3 +441,35 @@ On these same eight clips, automatic coverage went from 3/12 to 1/12, and precis
 | `upload_a2b9…` | 0/1 | — | 0 | 85. The saved telemetry contains no ball around the labeled serve fault. |
 
 The separate net-ending probe requires a loss of at least 0.3 seconds, a last observed position on one side of the net within the specified band, and no detected ground bounce before the next observation or the end of the clip. Hypotheses are matched one-to-one by evidence span with the evaluator's 0.5-second tolerance. Winner and reason must both match. At 4 ft, precision is 1/2. The false hypothesis covers HD 1634–1643. At 2 ft it is 1/1, with no hits at 96, 111, 695, or 1705. At 6 ft it is 2/3 and adds the correct HD 695 hypothesis. The 4-ft signal can inform an unverified draft on an existing Clip Lab REVIEW row. It has no scoring effect.
+
+## Missing REVIEW check and broadcast overlay feasibility
+
+The automatic scorer now emits a clip-wide REVIEW when there is no supported rally track and a window-level REVIEW when an observed window has no terminal decision. Unverified opening activity is also exposed separately, so a later candidate does not hide an earlier possible rally. On the eight eligible verified videos, all 12 endings now have either the correct automatic call or a matching REVIEW. The `upload_a2b9…` gap at 85 is covered by the clip-wide REVIEW. The evaluator counts zero missing reviews and zero wrong automatic calls. Automatic coverage remains 1/12 and precision 1/1.
+
+### Offline overlay probe
+
+```bash
+python3 scripts/probe_broadcast_overlay.py --output outputs/broadcast-overlay/probe.json
+python3 scripts/eval_scoring.py --overlay-probe outputs/broadcast-overlay/probe.json --fail-on-missing-review --leave-one-out
+```
+
+The probe requires OpenCV, NumPy, Pillow, and a supported DejaVu or Liberation Sans font. It detects known layouts with static image anchors, OCRs digit regions with font and sample glyph templates, and reports unit increments only after the new pair repeats. The reported timestamp is the first sample of the confirmed reading at approximately 0.2-second intervals. A score change includes the graphic row, the display team where identified, and the A/B mapping where verified. These are local, separate artifacts. The live score pipeline does not read them.
+
+An overlay was detected on **12 of 19** distinct videos. The detected set includes `clip1`, `clip2`, `clip4`, `clip5`, `match`, `match2`, `match_1min`, `match_hd_1min`, `match_mlp`, `rally_sample`, `screencast`, and the `upload_f458…` source group. The other seven are `cut`, `forehand1`, `match1`, both `test_pro_tour` videos, `upload_21041…`, and `upload_a2b9…`. This is a layout-calibrated prototype for the corpus. Only five overlay videos currently have eligible rally labels, so point and team accuracy are measured on those five.
+
+A reference point is a labeled rally winner that increases the score under the label's serving state and format. A graphic increment is matched to at most one reference point using a lag of zero to four seconds. For team precision and recall, the pair must also agree on the winning team. The denominator for precision is all emitted increments and the denominator for recall is all labeled points.
+
+| Verified clip with overlay | Labeled points | OCR increments | Point precision | Point recall | Team precision | Team recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `clip5` | 1 | 0 | — | 0/1 | — | 0/1 |
+| `match2` | 0 | 0 | — | — | — | — |
+| `match_hd_1min` | 3 | 4 | 3/4 | 3/3 | 3/4 | 3/3 |
+| `match_mlp` | 0 | 0 | — | — | — | — |
+| `upload_f458…` | 1 | 0 | — | 0/1 | — | 0/1 |
+| **Overall** | **5** | **4** | **75%** | **60%** | **75%** | **60%** |
+
+The HD graphic shows increments for Team A at sampled frames 252, 774, 1512, and 1788. The latter three pair with labeled points at 695, 1414, and 1705 at lags of 2.63, 3.27, and 2.77 seconds. The increment at 252 is visible in the video and has no matched labeled point. The two missed graphic increments follow labels at 420 in `clip5` and 163 in `upload_f458…`. Both videos end before a full four-second update window can elapse. [OCR events and samples](../outputs/broadcast-overlay/probe.json) · [Graphic change crops](../outputs/broadcast-overlay/change-evidence.jpg)
+
+### Offline agreement policy
+
+A pipeline call can be confirmed only if a later graphic point within four seconds credits the same team. All other cases go to review. This policy yields **0/12 coverage**, **undefined precision**, and **12/12 REVIEW** on the current labeled set. The sole automatic pipeline call is `match1` at 263, a side-out on a clip without a supported overlay. The three matching graphic points in the HD clip have no automatic pipeline call. Point-only OCR cannot corroborate a receiver winning a non-scoring side-out or server change. The agreement policy remains offline.
