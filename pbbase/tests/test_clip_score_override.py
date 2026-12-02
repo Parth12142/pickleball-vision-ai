@@ -63,3 +63,15 @@ def test_review_rerenders_score_from_telemetry_without_model(tmp_path, monkeypat
     video = cv2.VideoCapture(str(output))
     assert int(video.get(cv2.CAP_PROP_FRAME_COUNT)) == count
     video.release()
+
+
+def test_net_gap_suggestion_stays_out_of_scoring_until_edited():
+    telemetry = {"telemetry_stream": [
+        {"frame_idx": 9, "ball": {"court_ft": [5, 17], "interpolated": False}},
+        {"frame_idx": 10, "ball": None},
+    ]}
+    event = {"frame_idx": 10, "winner_team": None, "reason": "REVIEW: ball lost f10–19 near the net",
+             "source": "inferred"}
+    hint = review.unverified_net_suggestions(telemetry, [event])
+    assert hint == {10: {"winner_team": "A", "reason": "NET_FAULT", "verified": False}}
+    assert review.normalize_events([event], {"events": [event]}, 0, 20) == [event]

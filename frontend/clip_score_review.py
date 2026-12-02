@@ -9,9 +9,10 @@ import tempfile
 import cv2
 
 from pbbase.court.broadcast_fx import BroadcastAnimator
-from pbbase.court.homography import CourtCalibrator
+from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264
 from pbbase.rules import MatchScoreTracker
+from pbbase.rules.general_scoring import inferred_timeline_events, score_decisions
 from pbbase.rules.score_timeline import apply_score_timeline
 
 REASONS = (
@@ -41,7 +42,14 @@ def load_review(root, clip):
         raise ValueError("This clip uses broadcast score snapshots.")
     if Path(saved.get("video_path") or clip).name != clip:
         raise ValueError("The saved review belongs to a different clip.")
-    return json.loads(telemetry.read_text()), saved, hashlib.sha256(raw).hexdigest()
+    telem = json.loads(telemetry.read_text())
+    if saved.get("score_source") is None and not saved.get("events"):
+        # Older reports may predate REVIEW. Populate the editor from saved
+        # observations without scoring any of the reconstructed suggestions.
+        saved["events"] = inferred_timeline_events([
+            event for event in score_decisions(telem) if event.get("evidence_span")
+        ])
+    return telem, saved, hashlib.sha256(raw).hexdigest()
 
 
 def editable_events(saved):
@@ -50,6 +58,28 @@ def editable_events(saved):
         for entry in saved.get("events", []) if "winner_team" in entry
         and not str(entry.get("reason", "")).startswith("REVIEW: starting score or serve is unknown")
     ]
+
+
+def unverified_net_suggestions(telem, events):
+    """Offer an editor-only hypothesis based on the last observed court side."""
+    stream = {frame["frame_idx"]: frame for frame in telem["telemetry_stream"]}
+    suggestions = {}
+    for event in events:
+        detail = str(event.get("reason") or "")
+        if (event["winner_team"] is not None or not detail.startswith("REVIEW: ball lost")
+                or "the net" not in detail):
+            continue
+        before = stream.get(event["frame_idx"] - 1, {})
+        ball = before.get("ball") or {}
+        point = ball.get("court_ft")
+        if not point or ball.get("interpolated") or abs(point[1] - CourtGeometry.NET_Y_FT) < 0.5:
+            continue
+        suggestions[event["frame_idx"]] = {
+            "winner_team": "A" if point[1] < CourtGeometry.NET_Y_FT else "B",
+            "reason": "NET_FAULT",
+            "verified": False,
+        }
+    return suggestions
 
 
 def starting_state(saved):
@@ -168,6 +198,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
         "telemetry_url": f"/output-JSON/{telemetry.name}", "score_review_url": f"/output-JSON/{report.name}",
         "review": {"events": events, "starting_state": state, "revision": revision,
                    "first_frame": stream[0]["frame_idx"], "last_frame": stream[-1]["frame_idx"],
+                   "suggestions": unverified_net_suggestions(telem, events),
                    "reasons": REASONS},
     }
 

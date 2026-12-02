@@ -32,3 +32,43 @@ All tested detector recoveries are blocked by the existing corridor check or the
 ## Clip Lab override
 
 Open an existing result via **Open a saved score review**, or use **Correct rally outcomes** after an analysis. Set a REVIEW event's decision frame, winner, and reason. Add missing events or delete spurious review entries when necessary. Supply the opening score and serve if they are unknown. **Save and re-render** saves the corrected event audit and reuses the original source video, saved ball/player telemetry, and broadcast renderer. An unresolved REVIEW continues to suspend automatic changes to points and service. Source video and perception telemetry are left intact.
+
+## Held-out baseline before the corridor change
+
+The evaluator ran on saved telemetry with the four confirmed held-out uploads and the original five clips. `match2.mp4` was excluded from both groups. No code changed during baseline collection.
+
+| Set | Split F1 | Correct outcomes | Final-score matches | Paired end-frame MAE | Wrong automatic calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original five | 58.8% | 2/9 | 1/5 | 1.0 frames (2 pairs) | 0 |
+| Four held-out uploads | 0.0% | 0/4 | 0/4 | 64.0 frames (1 pair) | 1 |
+| Combined nine | 40.0% | 2/13 | 1/9 | 22.0 frames (3 pairs) | 1 |
+
+| Held-out clip | Labeled end | Baseline failure and cause |
+| --- | ---: | --- |
+| `upload_21041af2f4365c2e4d2a2062.mp4` | 96 | Wrong B OUT at 32 instead of A NET_FAULT. Scoring accepted a projected out bounce in an earlier fragment. Ball telemetry at 96 projects to a court Y of 6.53 ft and provides no net-contact evidence. |
+| `upload_24c7bb6c963d91d285285453.mp4` | 177 | Missing B OUT, REVIEW at 170–207. The track ends at 169 without verified landing. This video is byte-identical to development upload `f458…`; its ending label is 177 rather than 163. It was excluded from the development replay, and the duplicate is not an independent test. |
+| `upload_a2b9a665e117b5021fe80d07.mp4` | 85 | Missing A SERVE_FAULT. Saved telemetry observes no ball around the serve or the labeled end. |
+| `upload_b8885638164014e0e38e456b.mp4` | 0 | Missing B UNRETURNED_WINNER. The zero-length label marks the first frame; no ball is observed until frame 4, so the saved stream cannot establish a terminal rally event at 0. |
+
+## Corridor continuation on the original five clips
+
+An outside-corridor detection can extend an established moving track if it clears the existing initialization confidence floor (0.28 by default), is recent enough to be within the coasting horizon, moves in the predicted direction, and falls within the resolution- and timing-scaled tight prediction gate. The outside candidate cannot start or restart a track. In-corridor acceptance follows the existing logic.
+
+This audit uses an archived-state replay. The sample includes 285 frames spanning the five development clips, with raw detections selected at corridor-risk opportunities inferred from the archived track, labeled ends, and the prior gap audit. It compares hard and soft rejection on matched raw candidates, carries successful continuations through adjacent sampled frames, and replays scoring through the full archived streams with the resulting observed points. The archived player tracks and bounce list were retained. This is a targeted regression check and does not measure ghost-track rates under a fresh full-clip perception run.
+
+| Clip | Split F1 before → after | Correct outcomes before → after | Exact final score before → after | New observed balls | Extra ghost tracks / false automatic OUT calls |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `clip5.mp4` | 0% → 0% | 0/1 → 0/1 | 0/1 → 0/1 | 0 | 0 / 0 |
+| `match1.mp4` | 100% → 100% | 1/1 → 1/1 | 1/1 → 1/1 | 3, at 265 and 267–268 | 0 / 0 |
+| `match_hd_1min.mp4` | 50% → 50% | 0/4 → 0/4 | 0/1 → 0/1 | 4, at 61 and 1055–1057 | 0 / 0 |
+| `match_mlp.mp4` | 66.7% → 66.7% | 1/2 → 1/2 | 0/1 → 0/1 | 0 | 0 / 0 |
+| `upload_f458a9a94af226e322ef588a.mp4` | 100% → 100% | 0/1 → 0/1 | 0/1 → 0/1 | 2, at 170–171 | 0 / 0 |
+| **Original five** | **58.8% → 58.8%** | **2/9 → 2/9** | **1/5 → 1/5** | **9** | **0 / 0** |
+
+All nine added observations show the ball in the source frames. Wrong automatic calls stayed at zero in this replay. The upload's frame 179 is outside the active track horizon and remains rejected. Frames 170–171 establish visible flight; the labeled out at 163 still lacks a verified landing and remains REVIEW. The 424 candidate on `clip5` only exists in the earlier zoom audit. The label at 420 is currently `UNRETURNED_WINNER` and remains REVIEW.
+
+HD endings at 695 and 1705 remain REVIEW. The Clip Lab editor offers an **Unverified suggestion** for the gaps starting at 690 and 1699, using the last observed court side to suggest Team A and NET_FAULT. The suggestion stays separate from the score audit. The user can fill the draft, correct the decision frame, and explicitly save.
+
+The optional near-net detector checks can be invoked with `python3 scripts/check_net_gap.py match_hd_1min.mp4 690 --check low --check zoom`. The script accepts only the start of an existing near-net REVIEW gap and prints candidates. The production detector settings are unchanged.
+
+[Source crops for newly retained detections](../outputs/ball-gap-review/corridor-added-observations.jpg) · [Replay frame lists](../outputs/ball-gap-review/corridor-replay/)

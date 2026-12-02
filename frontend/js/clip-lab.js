@@ -386,6 +386,21 @@ function addReviewRow(event) {
   remove.addEventListener('click', () => row.remove());
   row.append(legend, labeledReviewInput('Decision frame', frameInput),
     labeledReviewInput('Winner', winner), labeledReviewInput('Reason', reason), remove, help);
+  const suggestion = scoreReview.suggestions?.[event.frame_idx];
+  if (suggestion && !event.winner_team) {
+    const advisory = document.createElement('p');
+    advisory.className = 'clip-footnote';
+    advisory.textContent = `Unverified suggestion · ${formatTeamLabel(suggestion.winner_team)} · ${suggestion.reason.replaceAll('_', ' ')} · The frame shown is the start of the gap.`;
+    const use = document.createElement('button');
+    use.type = 'button';
+    use.className = 'clip-secondary';
+    use.textContent = 'Use suggestion';
+    use.addEventListener('click', () => {
+      winner.value = suggestion.winner_team;
+      reason.value = suggestion.reason;
+    });
+    row.append(advisory, use);
+  }
   $('clip-review-rows').append(row);
 }
 
