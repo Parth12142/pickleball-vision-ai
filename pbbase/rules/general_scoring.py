@@ -100,6 +100,26 @@ def _confidence(event, window, observations, bounces, fps, clip_end):
     return 0.35, "absence of a detected return does not establish that the rally ended"
 
 
+
+def net_impact_frame(stream, terminal_frame, window_start, fps):
+    """Look back from a verified stall for a sustained image-space recoil at the net."""
+    start = max(window_start, terminal_frame - round(fps))
+    track = [(record["frame_idx"], ball)
+             for record in stream if start <= record["frame_idx"] <= terminal_frame
+             if (ball := record.get("ball")) and ball.get("pixel") and ball.get("court_ft")
+             and not ball.get("interpolated")]
+    max_gap = max(1, round(0.05 * fps))
+    for a, b, c, d in zip(track, track[1:], track[2:], track[3:]):
+        if max(b[0] - a[0], c[0] - b[0], d[0] - c[0]) > max_gap:
+            continue
+        if any(abs(sample[1]["court_ft"][1] - CourtGeometry.NET_Y_FT) > 2.0 for sample in (c, d)):
+            continue
+        y0, y1, y2, y3 = (sample[1]["pixel"][1] for sample in (a, b, c, d))
+        approach, recoil, continuation = y1 - y0, y2 - y1, y3 - y2
+        if approach > 0 > max(recoil, continuation):
+            return c[0]
+    return None
+
 def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, windows=None):
     """Score only supported terminal events. Weak candidates retain their evidence."""
     stream = telemetry["telemetry_stream"]
@@ -122,6 +142,13 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
         frame = event["frame_idx"]
         window = next((w for w in windows if w[0] <= frame <= w[1]), (frame, frame))
         confidence, evidence = _confidence(event, window, observations, bounces, fps, int(stream[-1]["frame_idx"]))
+        if confidence >= SCORE_THRESHOLD and event["fault_type"] == "NET_FAULT":
+            impact = net_impact_frame(stream, frame, window[0], fps)
+            if impact is None:
+                confidence, evidence = 0.45, "net stall observed but impact frame is unverified"
+            else:
+                event = {**event, "frame_idx": impact,
+                         "reason": f"Net recoil at f{impact}; last stall observation f{frame}"}
         if confidence >= SCORE_THRESHOLD:
             decisions.append({**event, "confidence": confidence})
         else:

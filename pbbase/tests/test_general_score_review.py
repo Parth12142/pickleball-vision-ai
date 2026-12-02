@@ -34,3 +34,15 @@ def test_short_occlusion_bridges_crossing_at_supported_frame_rates():
                   for i in range(3 * fps)]
         telemetry = {"fps": fps, "telemetry_stream": frames}
         assert general_rally_windows(telemetry) == [(0, max(observations))]
+
+
+def test_net_timing_uses_recoil_before_last_observation():
+    from pbbase.rules.general_scoring import net_impact_frame
+
+    track = [
+        {"frame_idx": i, "ball": {"pixel": [20, pixel_y], "court_ft": [10, court_y]}}
+        for i, (pixel_y, court_y) in enumerate(
+            [(10, 27), (18, 26), (16, 22), (12, 21), (11, 21), (11, 21)]
+        )
+    ]
+    assert net_impact_frame(track, 5, 0, 30) == 2
