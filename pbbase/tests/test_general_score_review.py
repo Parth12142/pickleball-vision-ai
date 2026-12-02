@@ -89,6 +89,21 @@ def test_out_bounce_after_a_long_fragment_without_opening_contact_cannot_score()
         {"frame_idx": 25, "court_ft": [8, 15]}, {"frame_idx": 38, "court_ft": [22, 14]},
     ]}
     candidate = {"frame_idx": 38, "winner_team": "B", "fault_type": "OUT_OF_BOUNDS", "reason": "Out"}
-    decision, = score_decisions(telemetry, [candidate], windows=[(0, 40)])
+    opening, decision = score_decisions(telemetry, [candidate], windows=[(0, 40)])
+    assert opening["evidence_span"] == (0, 30)
+    assert opening["winner_team"] is None
     assert decision["winner_team"] is None
     assert "opening shot could not be confirmed" in decision["reason"]
+
+
+def test_clip_without_any_ball_evidence_emits_review_for_whole_stream():
+    telemetry = {"fps": 30, "telemetry_stream": [
+        {"frame_idx": i, "players": [], "ball": None} for i in range(100)
+    ]}
+    review, = score_decisions(telemetry)
+    assert review["winner_team"] is None
+    assert review["evidence_span"] == (0, 99)
+    frames = [{"frame_idx": i} for i in range(100)]
+    apply_score_timeline(frames, [0, 0], "B", 1, "doubles", inferred_timeline_events([review]))
+    assert frames[85]["score_unverified"]
+    assert frames[85]["score_call"] == "0-0-1"

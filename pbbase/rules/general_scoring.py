@@ -243,12 +243,18 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
     if not stream:
         return []
     first = int(stream[0]["frame_idx"])
+    last = int(stream[-1]["frame_idx"])
     if not starting_state_known:
         return [{"frame_idx": first, "winner_team": None, "fault_type": "REVIEW",
-                 "reason": "REVIEW: starting score or serve is unknown", "confidence": 0.0}]
+                 "reason": "REVIEW: starting score or serve is unknown", "confidence": 0.0,
+                 "evidence_span": (first, last)}]
     fps = _resolve_fps(telemetry)
     if windows is None:
         windows = general_rally_windows(telemetry)
+    if not windows and suggestions is None:
+        return [{"frame_idx": first, "winner_team": None, "fault_type": "REVIEW",
+                 "confidence": 0.0, "evidence_span": (first, last),
+                 "reason": f"REVIEW: no supported rally track in frames {first}–{last}"}]
     if suggestions is None:
         suggestions = infer_rally_outcomes(telemetry, windows=windows)
     observations = observed_positions(telemetry)
@@ -256,6 +262,7 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
                if b.get("is_ground_bounce", True) and b.get("court_ft")}
     frames = {int(frame["frame_idx"]): frame for frame in stream}
     decisions = []
+    unconfirmed_openings = set()
     for event in suggestions:
         frame = event["frame_idx"]
         window = next((w for w in windows if w[0] <= frame <= w[1]), (frame, frame))
@@ -271,6 +278,8 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
             issue = rally_start_evidence(window, event["frame_idx"], observations, bounces, frames, fps)
             if issue:
                 confidence, evidence = 0.3, issue
+                if issue.startswith("opening shot"):
+                    unconfirmed_openings.add(window)
         if confidence >= SCORE_THRESHOLD:
             decisions.append({**event, "confidence": confidence})
         else:
@@ -282,6 +291,18 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
     lost_reviews = lost_ball_reviews(observations, windows, decisions, int(stream[-1]["frame_idx"]), fps)
     decision_frames = {event["frame_idx"] for event in decisions}
     decisions.extend(review for review in lost_reviews if review["frame_idx"] not in decision_frames)
+    decision_frames.update(event["frame_idx"] for event in decisions)
+    for start, end in windows:
+        has_decision = any(start <= frame <= end for frame in decision_frames)
+        if (start, end) in unconfirmed_openings and start not in decision_frames:
+            reviews_through = min(end, start + round(fps))
+            decisions.append({"frame_idx": start, "winner_team": None, "fault_type": "REVIEW",
+                              "confidence": 0.0, "evidence_span": (start, reviews_through),
+                              "reason": f"REVIEW: opening rally activity was not verified in frames {start}–{reviews_through}"})
+        elif not has_decision:
+            decisions.append({"frame_idx": end, "winner_team": None, "fault_type": "REVIEW",
+                              "confidence": 0.0, "evidence_span": (start, end),
+                              "reason": f"REVIEW: terminal outcome unresolved in frames {start}–{end}"})
     return sorted(decisions, key=lambda event: event["frame_idx"])
 
 
