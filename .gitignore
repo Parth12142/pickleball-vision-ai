@@ -32,3 +32,9 @@ outputs/keyframes/
 outputs/match1_sample_*.jpg
 outputs/roi_check.png
 data/*.json
+
+/outputs/labeling/
+
+/outputs/ball-gap-review/
+
+/outputs/broadcast-overlay/

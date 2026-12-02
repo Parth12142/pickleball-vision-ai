@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickleball rally labels</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; background: #10171e; color: #eef4f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header, main { max-width: 1600px; margin: auto; padding: 1rem clamp(1rem, 3vw, 2.5rem); }
+  header { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1.5rem; }
+  h1, h2 { margin: 0; line-height: 1.15; }
+  h1 { font-size: clamp(1.55rem, 3vw, 2.2rem); margin-right: auto; }
+  h2 { font-size: 1.2rem; }
+  main { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(23rem, 1fr); gap: 1.25rem; align-items: start; }
+  .panel { background: #18232e; border: 1px solid #324355; border-radius: .75rem; padding: 1rem; }
+  .player { position: sticky; top: .75rem; }
+  video { width: 100%; max-height: 67vh; display: block; border-radius: .4rem; background: #080d12; aspect-ratio: auto 16 / 9; }
+  .row { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+  .transport { margin-top: .8rem; }
+  #frame { width: 6rem; }
+  #progress { color: #c0d0dd; font-variant-numeric: tabular-nums; }
+  label { display: grid; gap: .22rem; font-size: .875rem; }
+  input, select, button { font: inherit; color: inherit; border: 1px solid #52677a; border-radius: .4rem; background: #111b25; padding: .4rem .55rem; min-width: 0; }
+  select { max-width: 100%; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { background: #2b3c4b; }
+  button:disabled, fieldset:disabled { opacity: .55; }
+  :focus-visible { outline: 2px solid #89e5c9; outline-offset: 2px; }
+  #clip { width: min(26rem, 80vw); }
+  #save { background: #a9edcc; color: #10251c; border-color: #a9edcc; font-weight: 700; }
+  #save:hover:not(:disabled) { background: #cbf7e1; }
+  .editor { display: grid; gap: .85rem; min-width: 0; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .check { display: flex; align-items: center; gap: .4rem; }
+  .check input { accent-color: #91eac4; }
+  .section-title { justify-content: space-between; }
+  #rallies { display: grid; gap: .6rem; }
+  article { border: 1px solid #3d5265; border-radius: .5rem; padding: .7rem; }
+  article strong { margin-right: auto; }
+  article .grid { margin: .6rem 0; }
+  article button { font-size: .875rem; }
+  .endpoints { align-items: end; }
+  .endpoint-buttons { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .2rem; }
+  .muted, #status { color: #c0d0dd; font-size: .875rem; margin: 0; }
+  #status[data-error="true"] { color: #ffb4a7; }
+  #status { min-height: 1.4em; }
+  @media (max-width: 850px) { main { grid-template-columns: 1fr; } .player { position: static; } }
+</style>
+<script src="/editor.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Pickleball rally labels</h1>
+  <label>Clip <select id="clip" disabled></select></label>
+</header>
+<main>
+  <section class="panel player" aria-label="Clip player">
+    <video id="video" controls playsinline preload="metadata"></video>
+    <div class="row transport">
+      <button id="prev" type="button" disabled>Previous frame</button>
+      <button id="next" type="button" disabled>Next frame</button>
+      <input id="frame" type="number" min="0" step="1" aria-label="Frame number" disabled>
+      <button id="go" type="button" disabled>Go to frame</button>
+      <output id="progress"></output>
+    </div>
+    <p class="muted">Use ← or → to step when you’re outside a form field.</p>
+  </section>
+  <form class="panel editor" id="editor">
+    <div class="row section-title"><h2>Clip settings</h2><button id="save" disabled>Save labels</button></div>
+    <fieldset id="fields" disabled>
+      <div class="grid">
+        <label>Scoring format <select id="format"></select></label>
+        <label>Starting serving team <select id="serving"></select></label>
+        <label>Starting score A <input id="score-a" type="number" min="0" step="1"></label>
+        <label>Starting score B <input id="score-b" type="number" min="0" step="1"></label>
+        <label>Starting server number <select id="server"></select></label>
+        <label class="check"><input id="clip-verified" type="checkbox"> Clip verified</label>
+      </div>
+    </fieldset>
+    <p id="status" role="status" aria-live="polite">Loading clips…</p>
+    <div class="row section-title"><h2>Rallies</h2><button id="add" type="button" disabled>Add rally</button></div>
+    <p class="muted" id="empty" hidden>No rallies entered for this clip.</p>
+    <div id="rallies"></div>
+  </form>
+</main>
+</body>
+</html>
