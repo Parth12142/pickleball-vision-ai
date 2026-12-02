@@ -410,7 +410,7 @@ def run_pipeline_worker(
 
         eff_rally_score = [int(rally_score[0]), int(rally_score[1])] if rally_score is not None else [0, 0]
         decisions = score_decisions(
-            telem, rule_res["suggested_outcomes"], starting_state_known=rally_score is not None)
+            telem, starting_state_known=rally_score is not None)
         events = inferred_timeline_events(decisions)
         suggestions = report_score_decisions(decisions)
 

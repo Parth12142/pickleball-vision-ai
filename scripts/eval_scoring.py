@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.general_scoring import inferred_timeline_events, score_decisions
-from pbbase.rules.match_tracker import _resolve_fps, _segment_rally_windows
+from pbbase.rules.general_scoring import general_rally_windows, inferred_timeline_events, score_decisions
+from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.score_timeline import apply_score_timeline
 from run_base import verify_and_refine_telemetry
 
@@ -97,9 +97,9 @@ def evaluate_clip(name, entry, telem, boundary_seconds):
     if any(not frames[0]["frame_idx"] <= r["start_frame"] <= r["end_frame"] <= frames[-1]["frame_idx"]
            for r in labels):
         raise ValueError(f"{name}: saved telemetry does not cover the labeled rally frames")
-    events = score_decisions(telem, result["suggested_outcomes"])
+    windows = general_rally_windows(telem)
+    events = score_decisions(telem, windows=windows)
     predictions = [e for e in events if e["winner_team"] is not None]
-    windows = _segment_rally_windows(telem)
     tolerance = round(boundary_seconds * _resolve_fps(telem))
 
     def split_distance(label, window):

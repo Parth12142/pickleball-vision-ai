@@ -22,3 +22,15 @@ def test_unknown_starting_state_enters_review_immediately():
     assert decisions[0]["frame_idx"] == 7
     assert decisions[0]["winner_team"] is None
     assert decisions[0]["confidence"] == 0
+
+
+def test_short_occlusion_bridges_crossing_at_supported_frame_rates():
+    from pbbase.rules.general_scoring import general_rally_windows
+
+    for fps in (23, 30, 60):
+        observations = {i: [10, 30] for i in range(fps)}
+        observations.update({i: [10, 12] for i in range(round(fps * 1.8), round(fps * 2.5))})
+        frames = [{"frame_idx": i, "ball": {"court_ft": observations[i]} if i in observations else None}
+                  for i in range(3 * fps)]
+        telemetry = {"fps": fps, "telemetry_stream": frames}
+        assert general_rally_windows(telemetry) == [(0, max(observations))]

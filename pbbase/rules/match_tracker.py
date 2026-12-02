@@ -508,9 +508,12 @@ def _infer_window_outcome(
     return _infer_net_stall_winner(telemetry_data, win_start=win_start, win_end=win_end)
 
 
-def infer_rally_outcomes(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+def infer_rally_outcomes(
+    telemetry_data: Dict[str, Any], *, windows: Optional[List[Tuple[int, int]]] = None
+) -> List[Dict[str, Any]]:
     """Infer chronological rally outcomes (OOB, net fault, double bounce, unreturned winner)."""
-    windows = _segment_rally_windows(telemetry_data)
+    if windows is None:
+        windows = _segment_rally_windows(telemetry_data)
     if not windows:
         return []
     fps = _resolve_fps(telemetry_data)

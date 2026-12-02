@@ -624,7 +624,7 @@ def main():
                        "winner_team": args.winner, "source": "reviewed"}]
         else:
             decisions = score_decisions(
-                telem, rule_res["suggested_outcomes"], starting_state_known=args.rally_score is not None)
+                telem, starting_state_known=args.rally_score is not None)
             events = inferred_timeline_events(decisions)
             suggestions = report_score_decisions(decisions)
         audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
