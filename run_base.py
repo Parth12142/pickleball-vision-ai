@@ -26,6 +26,7 @@ from pbbase.court.broadcast_fx import BroadcastAnimator
 from pbbase.court.homography import CourtCalibrator
 from pbbase.pipeline import BasePerceptionPipeline, encode_h264
 from pbbase.rules import MatchScoreTracker
+from pbbase.rules.general_scoring import inferred_timeline_events, report_score_decisions, score_decisions
 from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
 from scripts.render_broadcast_animation import apply_confirmed_score
@@ -604,16 +605,13 @@ def main():
     # clip the serve itself may be missing, so do not infer a service fault from
     # an assumed formation when the initial state is supplied.
     eff_serving = args.serving_team or rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team") or "A"
-    if args.rally_score is not None:
-        rule_res = MatchScoreTracker().analyze_clip_telemetry(
-            telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
-    else:
-        rule_res = MatchScoreTracker().analyze_clip_telemetry(
-            telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
+    rule_res = MatchScoreTracker().analyze_clip_telemetry(
+        telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
     frame_rules = rule_res["frame_rules"]
     for rule in frame_rules:
         rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
     audit = []
+    suggestions = rule_res["suggested_outcomes"]
     eff_rally_score = args.rally_score if args.rally_score is not None else [0, 0]
     eff_server_num = args.server_number if args.server_number is not None else (2 if args.score_format == "doubles" else None)
     if score_snapshots is not None:
@@ -625,23 +623,10 @@ def main():
             events = [{"frame_idx": args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"]),
                        "winner_team": args.winner, "source": "reviewed"}]
         else:
-            raw_outcomes = rule_res.get("suggested_outcomes") or (
-                [rule_res["suggested_outcome"]] if rule_res.get("suggested_outcome") else []
-            )
-            first_f = int(frame_rules[0]["frame_idx"]) if frame_rules else 0
-            last_f = int(frame_rules[-1]["frame_idx"]) if frame_rules else -1
-            events = []
-            prev_f = first_f - 1
-            for suggestion in raw_outcomes:
-                ev_f = int(suggestion.get("frame_idx", -1))
-                if first_f <= ev_f <= last_f and ev_f > prev_f and suggestion.get("winner_team") in ("A", "B"):
-                    events.append({
-                        "frame_idx": ev_f,
-                        "winner_team": suggestion["winner_team"],
-                        "source": "inferred",
-                        "reason": suggestion.get("reason", ""),
-                    })
-                    prev_f = ev_f
+            decisions = score_decisions(
+                telem, rule_res["suggested_outcomes"], starting_state_known=args.rally_score is not None)
+            events = inferred_timeline_events(decisions)
+            suggestions = report_score_decisions(decisions)
         audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
                                      eff_server_num, args.score_format, events,
                                      highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))))
@@ -651,8 +636,8 @@ def main():
                    "starting_score": eff_rally_score, "starting_serving_team": eff_serving,
                    "starting_server_number": eff_server_num, "events": audit,
                    "score_source": "reviewed_broadcast" if score_snapshots is not None else "rally_events",
-                   "suggested_outcome": rule_res.get("suggested_outcome"),
-                   "suggested_outcomes": rule_res.get("suggested_outcomes", [])}, dst, indent=2)
+                   "suggested_outcome": suggestions[0] if suggestions else None,
+                   "suggested_outcomes": suggestions}, dst, indent=2)
     dt_s3 = time.time() - t_s3
 
     # Stage 4: Single Unified Broadcast Video Render (Scoreboard + Minimap + Bounce FX)

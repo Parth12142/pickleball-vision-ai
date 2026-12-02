@@ -313,6 +313,7 @@ def run_pipeline_worker(
     global PIPELINE_STATUS
     from pbbase.court.broadcast_fx import BroadcastAnimator
     from pbbase.rules.match_tracker import MatchScoreTracker
+    from pbbase.rules.general_scoring import inferred_timeline_events, report_score_decisions, score_decisions
     from pbbase.rules.score_timeline import apply_score_timeline
     from run_base import encode_h264, verify_and_refine_telemetry
 
@@ -408,30 +409,10 @@ def run_pipeline_worker(
             rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
 
         eff_rally_score = [int(rally_score[0]), int(rally_score[1])] if rally_score is not None else [0, 0]
-        events = []
-        raw_outcomes = rule_res.get("suggested_outcomes") or (
-            [rule_res["suggested_outcome"]] if rule_res.get("suggested_outcome") else []
-        )
-        if frame_rules and raw_outcomes:
-            first_f = int(frame_rules[0]["frame_idx"])
-            last_f = int(frame_rules[-1]["frame_idx"])
-            prev_f = first_f - 1
-            for suggestion in raw_outcomes:
-                ev_frame = int(suggestion.get("frame_idx", -1))
-                raw_winner = suggestion.get("winner_team")
-                ev_winner = (
-                    _normalize_serving_team(raw_winner)
-                    if raw_winner in ("A", "B", "near", "far")
-                    else None
-                )
-                if first_f <= ev_frame <= last_f and ev_frame > prev_f and ev_winner in ("A", "B"):
-                    events.append({
-                        "frame_idx": ev_frame,
-                        "winner_team": ev_winner,
-                        "source": "inferred",
-                        "reason": suggestion.get("reason", ""),
-                    })
-                    prev_f = ev_frame
+        decisions = score_decisions(
+            telem, rule_res["suggested_outcomes"], starting_state_known=rally_score is not None)
+        events = inferred_timeline_events(decisions)
+        suggestions = report_score_decisions(decisions)
 
         audit = apply_score_timeline(
             frame_rules,
@@ -452,8 +433,8 @@ def run_pipeline_worker(
                 "starting_server_number": srv_num,
                 "events": audit,
                 "score_source": "rally_events",
-                "suggested_outcome": rule_res.get("suggested_outcome"),
-                "suggested_outcomes": rule_res.get("suggested_outcomes", []),
+                "suggested_outcome": suggestions[0] if suggestions else None,
+                "suggested_outcomes": suggestions,
             }, dst, indent=2)
 
         with PIPELINE_LOCK:
@@ -514,7 +495,7 @@ def run_pipeline_worker(
         score_call = (
             frame_rules[-1]["score_call"]
             if frame_rules and not frame_rules[-1].get("score_unverified")
-            else "0-0-2"
+            else "SCORE REVIEW"
         )
 
         with PIPELINE_LOCK:
@@ -532,8 +513,8 @@ def run_pipeline_worker(
                     "bounces_detected": len(ground_bounces),
                     "nvz_fault": bool(nvz_sum.get("fault_detected")),
                     "score_call": score_call,
-                    "suggested_outcome": rule_res.get("suggested_outcome"),
-                    "suggested_outcomes": rule_res.get("suggested_outcomes", []),
+                    "suggested_outcome": suggestions[0] if suggestions else None,
+                    "suggested_outcomes": suggestions,
                     "preview_url": f"/outputs/{stem}.mp4",
                     "telemetry_url": f"/output-JSON/{stem}_base_telemetry.json",
                     "score_review_url": f"/output-JSON/{stem}_score_review.json",

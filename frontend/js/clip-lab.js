@@ -354,7 +354,7 @@ function showResult(result) {
   $('clip-download-video').href = fresh;
   $('clip-download-data').href = result.telemetry_url;
   $('clip-download-score').href = result.score_review_url;
-  $('clip-result-score').textContent = result.score_call || '0-0-2';
+  $('clip-result-score').textContent = result.score_call || 'SCORE REVIEW';
   $('clip-result-bounces').textContent = result.bounces_detected ?? '—';
   $('clip-result-frames').textContent = result.frames_processed ?? '—';
   $('clip-result-ball').textContent = result.ball_detect_pct == null ? '—' : `${result.ball_detect_pct}%`;
@@ -362,7 +362,7 @@ function showResult(result) {
     ? result.suggested_outcomes
     : (result.suggested_outcome ? [result.suggested_outcome] : []);
   $('clip-result-outcome').textContent = outcomes.length
-    ? outcomes.map((o, i) => `${outcomes.length > 1 ? `Rally ${i + 1}: ` : 'Rally outcome: '}${formatTeamLabel(o.winner_team)} · ${(o.reason || 'reason unavailable').replace(/_/g, ' ')} (frame ${o.frame_idx ?? '—'})`).join(' | ')
+    ? outcomes.map((o, i) => `${outcomes.length > 1 ? `Rally ${i + 1}: ` : 'Rally outcome: '}${o.winner_team ? formatTeamLabel(o.winner_team) + " · " : ""}${(o.reason || 'reason unavailable').replace(/_/g, ' ')} (frame ${o.frame_idx ?? '—'})`).join(' | ')
     : 'No terminal rally fault/winner was inferred within this clip window. Review the broadcast and score report.';
   showPanel('clip-result');
 }

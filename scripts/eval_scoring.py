@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from pbbase.rules import MatchScoreTracker
+from pbbase.rules.general_scoring import inferred_timeline_events, score_decisions
 from pbbase.rules.match_tracker import _resolve_fps, _segment_rally_windows
 from pbbase.rules.score_timeline import apply_score_timeline
 from run_base import verify_and_refine_telemetry
@@ -96,7 +97,7 @@ def evaluate_clip(name, entry, telem, boundary_seconds):
     if any(not frames[0]["frame_idx"] <= r["start_frame"] <= r["end_frame"] <= frames[-1]["frame_idx"]
            for r in labels):
         raise ValueError(f"{name}: saved telemetry does not cover the labeled rally frames")
-    events = result["suggested_outcomes"]
+    events = score_decisions(telem, result["suggested_outcomes"])
     predictions = [e for e in events if e["winner_team"] is not None]
     windows = _segment_rally_windows(telem)
     tolerance = round(boundary_seconds * _resolve_fps(telem))
@@ -128,7 +129,7 @@ def evaluate_clip(name, entry, telem, boundary_seconds):
     score_match = None
     if start is not None and fmt and (confirmed_serve or fmt == "rally") and (fmt != "doubles" or number):
         expected = expected_score(start, serving, number, fmt, labels)
-        apply_score_timeline(frames, start, serving, number, fmt, [{**e, "source": "inferred"} for e in events])
+        apply_score_timeline(frames, start, serving, number, fmt, inferred_timeline_events(events))
         final = frames[-1]
         if expected is not None:
             score_match = (not final["score_unverified"] and
