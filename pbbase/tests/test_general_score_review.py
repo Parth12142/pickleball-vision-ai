@@ -46,3 +46,13 @@ def test_net_timing_uses_recoil_before_last_observation():
         )
     ]
     assert net_impact_frame(track, 5, 0, 30) == 2
+
+
+def test_ball_loss_at_net_and_boundary_produces_review_with_evidence():
+    from pbbase.rules.general_scoring import lost_ball_reviews
+
+    obs = [(0, [10, 26]), (1, [10, 23]), (2, [10, 22.5]),
+           (14, [10, 23]), (15, [1, 10]), (16, [-2, 10])]
+    reviews = lost_ball_reviews(obs, [(0, 16)], [], 30, 30)
+    assert [event["evidence_span"] for event in reviews] == [(3, 13), (17, 30)]
+    assert all(event["winner_team"] is None for event in reviews)

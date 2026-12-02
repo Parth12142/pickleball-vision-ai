@@ -120,6 +120,57 @@ def net_impact_frame(stream, terminal_frame, window_start, fps):
             return c[0]
     return None
 
+
+def lost_ball_reviews(observations, windows, decisions, clip_end, fps):
+    """Flag observation gaps that could hide a net contact, return, or landing."""
+    reviews = []
+    net = CourtGeometry.NET_Y_FT
+    minimum_missing = round(0.3 * fps)
+    for start, end in windows:
+        track = [(frame, point) for frame, point in observations if start <= frame <= end]
+        scored = [event["frame_idx"] for event in decisions
+                  if event["winner_team"] is not None and start <= event["frame_idx"] <= end]
+        next_observed = next((frame for frame, _ in observations if frame > end), clip_end + 1)
+        for i, (frame, point) in enumerate(track):
+            if scored and frame >= scored[0]:
+                break
+            continued = i + 1 < len(track)
+            resumes, later = track[i + 1] if continued else (next_observed, None)
+            missing = resumes - frame - 1
+            if missing < minimum_missing:
+                continue
+
+            net_distance = abs(point[1] - net)
+            approaching_net = False
+            if i:
+                previous, prior = track[i - 1]
+                elapsed = (frame - previous) / fps
+                approach = abs(prior[1] - net) - net_distance
+                approaching_net = 0 < elapsed <= 0.15 and approach * 0.25 > net_distance * elapsed
+
+            detail = None
+            if later is None:
+                if outside_distance(point) > OUT_MARGIN_FT:
+                    detail = "outside the court projection before ground contact was verified"
+                elif net_distance <= 6.0 or approaching_net:
+                    detail = "while approaching or near the net"
+            elif net_distance <= 6.0 and dist(point, later) <= 5.0:
+                detail = "near the net with no observed contact"
+            elif approaching_net and court_team(point) == court_team(later):
+                detail = "approaching the net without an observed crossing"
+            elif (net_distance <= 8.0 and outside_distance(point) <= 0
+                  and outside_distance(later) <= 0 and court_team(point) != court_team(later)):
+                detail = "across a possible return or net crossing"
+
+            if detail:
+                lo, hi = frame + 1, resumes - 1
+                reviews.append({
+                    "frame_idx": lo, "winner_team": None, "fault_type": "REVIEW",
+                    "confidence": 0.2, "evidence_span": (lo, hi),
+                    "reason": f"REVIEW: ball lost f{lo}–{hi} {detail} (confidence 0.20)",
+                })
+    return reviews
+
 def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, windows=None):
     """Score only supported terminal events. Weak candidates retain their evidence."""
     stream = telemetry["telemetry_stream"]
@@ -157,7 +208,10 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
                 "confidence": confidence,
                 "reason": f"REVIEW: {evidence} (candidate f{frame}, window f{window[0]}–{window[1]}, confidence {confidence:.2f})",
             })
-    return decisions
+    lost_reviews = lost_ball_reviews(observations, windows, decisions, int(stream[-1]["frame_idx"]), fps)
+    decision_frames = {event["frame_idx"] for event in decisions}
+    decisions.extend(review for review in lost_reviews if review["frame_idx"] not in decision_frames)
+    return sorted(decisions, key=lambda event: event["frame_idx"])
 
 
 def inferred_timeline_events(decisions):

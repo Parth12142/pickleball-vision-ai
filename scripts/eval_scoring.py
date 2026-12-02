@@ -30,6 +30,7 @@ class Result:
     timing_errors: list[int]
     score_match: bool | None
     reviews: int
+    reviewed_misses: int
 
 
 def load_telemetry(name, directories):
@@ -124,6 +125,19 @@ def evaluate_clip(name, entry, telem, boundary_seconds):
                     and label["winner_team"] == prediction["winner_team"]
                     and label["reason"] == prediction["fault_type"])
 
+    matched_correct = {i for i, j in pairs
+                       if labels[i]["winner_team"] == predictions[j]["winner_team"]
+                       and labels[i]["reason"] == predictions[j]["fault_type"]}
+    unresolved = [label for i, label in enumerate(labels) if i not in matched_correct]
+    reviews = [event for event in events if event["winner_team"] is None]
+
+    def review_distance(label, review):
+        end = label["end_frame"]
+        lo, hi = review.get("evidence_span", (review["frame_idx"], review["frame_idx"]))
+        distance = max(lo - end, end - hi, 0)
+        return distance if distance <= tolerance else None
+
+    reviewed_misses = len(pair_ordered(unresolved, reviews, review_distance))
     start, fmt = entry["starting_score"], entry["score_format"]
     number = entry["starting_server_number"] if fmt == "doubles" else None
     score_match = None
@@ -136,7 +150,7 @@ def evaluate_clip(name, entry, telem, boundary_seconds):
                            ([final["score_a"], final["score_b"]], final["serving_team"], final["server_number"])
                            == expected)
     return Result(name, len(labels), len(windows), split_matches, len(predictions), correct,
-                  errors, score_match, len(events) - len(predictions))
+                  errors, score_match, len(reviews), reviewed_misses)
 
 
 def summary(results):
@@ -148,9 +162,10 @@ def summary(results):
     errors = [error for r in results for error in r.timing_errors]
     scores = [r.score_match for r in results if r.score_match is not None]
     reviews = sum(r.reviews for r in results)
+    reviewed_misses = sum(r.reviewed_misses for r in results)
     split_f1 = f"{2 * splits / (labeled + windows):.1%}" if labeled + windows else "100.0%"
     mean = f"{statistics.mean(errors):.1f} ({len(errors)})" if errors else "n/a"
-    return f"{split_f1} ({splits}/{labeled}/{windows}) | {correct}/{labeled} | {mean} | {sum(scores)}/{len(scores)} | {predicted - correct} | {reviews}"
+    return f"{split_f1} ({splits}/{labeled}/{windows}) | {correct}/{labeled} | {mean} | {sum(scores)}/{len(scores)} | {predicted - correct} | {reviews} | {reviewed_misses}/{labeled - correct}"
 
 
 def main():
@@ -174,7 +189,7 @@ def main():
     print(f"Boundary tolerance: {args.boundary_seconds:g}s. Split F1 lists matched/labeled/predicted windows.")
     print("Outcome counts winner + reason. Timing is mean absolute frame error (paired outcomes).")
     print("Incorrect calls includes incorrect and extra emitted outcomes. REVIEW is not an outcome.")
-    print("Clip | Split F1 | Outcomes | Timing (pairs) | Final score | Incorrect calls | REVIEW")
+    print("Clip | Split F1 | Outcomes | Timing (pairs) | Final score | Incorrect calls | REVIEW | Misses flagged")
     for result in results:
         print(f"{result.name} | {summary([result])}")
     print(f"Overall | {summary(results)}")
