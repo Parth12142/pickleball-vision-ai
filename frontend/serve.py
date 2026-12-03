@@ -860,7 +860,8 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path).path
-        if parsed == "/api/score-review":
+        if parsed in ("/api/score-review", "/api/score-review-preview"):
+            preview = parsed == "/api/score-review-preview"
             origin = self.headers.get("Origin")
             if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
                 return self.send_json(403, {"ok": False, "error": "Open Clip Lab to save a score correction."})
@@ -876,7 +877,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             except ValueError as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)})
             with PIPELINE_LOCK:
-                if PIPELINE_STATUS.get("running"):
+                if not preview and PIPELINE_STATUS.get("running"):
                     return self.send_json(409, {"ok": False, "error": "A clip is already being processed."})
                 try:
                     clip = data.get("clip")
@@ -889,6 +890,11 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                     stream = telem["telemetry_stream"]
                     events = clip_score_review.normalize_events(data.get("events"), saved,
                                                                 stream[0]["frame_idx"], stream[-1]["frame_idx"])
+                    if preview:
+                        final = clip_score_review.preview_score(state, events, stream[-1]["frame_idx"])
+                        return self.send_json(200, {"ok": True, "final": {
+                            key: final[key] for key in ("score_call", "score_unverified", "serving_team")
+                        }})
                     frames, audit = clip_score_review.review_frames(telem, state, events)
                 except FileNotFoundError as exc:
                     return self.send_json(404, {"ok": False, "error": str(exc)})

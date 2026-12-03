@@ -12,8 +12,11 @@ from pbbase.court.broadcast_fx import BroadcastAnimator
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.general_scoring import inferred_timeline_events, net_end_signals, score_decisions
+from pbbase.rules.general_scoring import (
+    GROUPED_REVIEW_PREFIX, inferred_timeline_events, net_end_signals, report_score_decisions, score_decisions,
+)
 from pbbase.rules.score_timeline import apply_score_timeline
+from pbbase.rules.serve_landing import SERVE_REVIEW_REASON
 
 REASONS = (
     "OUT_OF_BOUNDS", "NET_FAULT", "DOUBLE_BOUNCE", "UNRETURNED_WINNER",
@@ -43,13 +46,60 @@ def load_review(root, clip):
     if Path(saved.get("video_path") or clip).name != clip:
         raise ValueError("The saved review belongs to a different clip.")
     telem = json.loads(telemetry.read_text())
-    if saved.get("score_source") is None and not saved.get("events"):
-        # Older reports may predate REVIEW. Populate the editor from saved
-        # observations without scoring any of the reconstructed suggestions.
-        saved["events"] = inferred_timeline_events([
-            event for event in score_decisions(telem) if event.get("evidence_span")
-        ])
+    refresh_legacy_review(telem, saved)
     return telem, saved, hashlib.sha256(raw).hexdigest()
+
+
+def refresh_legacy_review(telem, saved):
+    """Group unedited older reviews in memory while respecting saved corrections and dismissals."""
+    original = saved.get("suggested_outcomes") or []
+    events = saved.get("events") or []
+    if any(str(event.get("reason")).startswith(GROUPED_REVIEW_PREFIX) for event in (*original, *events)):
+        return
+
+    def identity(rows):
+        return [(event.get("frame_idx"), event.get("winner_team"), event.get("reason")) for event in rows]
+    if original and not any(event.get("source") == "reviewed" for event in events) and identity(events) == identity(original):
+        decisions = score_decisions(telem, starting_state_known=starting_state(saved)["starting_score"] is not None)
+        prior_winners = {(event["frame_idx"], event["winner_team"]) for event in events}
+        decisions = [event for event in decisions if event["winner_team"] is None
+                     or (event["frame_idx"], event["winner_team"]) in prior_winners]
+    elif saved.get("score_source") is None and not events:
+        decisions = [event for event in score_decisions(telem) if event["winner_team"] is None]
+    else:
+        pending = [event for event in events if event.get("source") == "inferred" and event.get("winner_team") is None
+                   and not str(event.get("reason")).startswith("REVIEW: starting score or serve is unknown")]
+        if not pending:
+            return
+        decisions = []
+        inferred = score_decisions(telem)
+        opening_frames = {event["serve_landing"]["frame_idx"] for event in inferred if "serve_landing" in event}
+        debug_rows = [event for event in pending
+                      if event["reason"] == SERVE_REVIEW_REASON and event["frame_idx"] not in opening_frames]
+        events = [event for event in events if event not in debug_rows]
+        pending = [event for event in pending if event not in debug_rows]
+        for group in inferred:
+            if not str(group["reason"]).startswith(GROUPED_REVIEW_PREFIX):
+                continue
+            spans = [group["rally_window"], *group["evidence_intervals"]]
+            covered = {event["frame_idx"] for event in events
+                       if any(lo <= event["frame_idx"] <= hi for lo, hi in spans)}
+            replaced = [event for event in pending if event["frame_idx"] in covered]
+            if replaced:
+                pending = [event for event in pending if event not in replaced]
+                events = [event for event in events if event not in replaced]
+                if not any(event["frame_idx"] in covered and event.get("source") == "reviewed" for event in events):
+                    events = [event for event in events
+                              if event["frame_idx"] not in covered or event.get("source") != "inferred"]
+                    decisions.append(group)
+        if not decisions and events == saved["events"]:
+            return
+        saved["events"] = sorted([*events, *inferred_timeline_events(decisions)], key=lambda event: event["frame_idx"])
+        saved["suggested_outcomes"] = [*original, *report_score_decisions(decisions)]
+        return
+    saved["events"] = inferred_timeline_events(decisions)
+    saved["suggested_outcomes"] = report_score_decisions(decisions)
+    saved["suggested_outcome"] = saved["suggested_outcomes"][0] if decisions else None
 
 
 def editable_events(saved):
@@ -122,7 +172,7 @@ def normalize_events(entries, saved, first, last):
         if winner is not None and reason not in REASONS:
             raise ValueError("Select a reason for each corrected rally winner.")
         events[frame] = {"frame_idx": frame, "winner_team": winner,
-                         "reason": reason if reason in REASONS else "REVIEW",
+                         "reason": reason if reason in (*REASONS, SERVE_REVIEW_REASON) else "REVIEW",
                          "source": "reviewed"}
     return [events[frame] for frame in sorted(events)]
 
@@ -145,6 +195,19 @@ def review_frames(telem, state, events):
         state["score_format"], events, highlight_frames=max(1, round(float(telem.get("fps") or 30) * 2)),
     )
     return frames, audit
+
+
+def preview_score(state, events, last):
+    """Replay edited decisions on a single final frame using the render's score rules."""
+    if not isinstance(state["starting_score"], list):
+        raise ValueError("Enter the starting score and serve.")
+    first = events[0]["frame_idx"] if events else last
+    frames = [{"frame_idx": first}]
+    if first != last:
+        frames.append({"frame_idx": last})
+    apply_score_timeline(frames, state["starting_score"], state["starting_serving_team"],
+                         state["starting_server_number"], state["score_format"], events)
+    return frames[-1]
 
 
 def render_telemetry_video(source, output, telem, frame_rules):
@@ -195,6 +258,19 @@ def result_for(root, clip, telem, saved, revision, frames=None):
     stream = telem["telemetry_stream"]
     state = starting_state(saved)
     events = editable_events(saved)
+    pending = {event["frame_idx"] for event in events if event["winner_team"] is None}
+    review_details = {}
+    if pending:
+        for event in score_decisions(telem):
+            if event["winner_team"] is None and event["frame_idx"] in pending:
+                review_details[event["frame_idx"]] = {
+                    key: event[key] for key in ("serve_landing", "hypotheses", "low_signal", "review_notes", "rally_window")
+                    if key in event
+                }
+        for frame, suggestion in unverified_net_suggestions(telem, events).items():
+            detail = review_details.setdefault(frame, {})
+            if "hypotheses" not in detail:
+                detail["hypotheses"] = [{**suggestion, "frame_idx": frame}]
     if frames is None and state["starting_score"] is not None and state["starting_serving_team"]:
         frames, _ = review_frames(telem, state, normalize_events(events, saved, stream[0]["frame_idx"], stream[-1]["frame_idx"]))
     final = frames[-1] if frames else {}
@@ -207,7 +283,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
         "telemetry_url": f"/output-JSON/{telemetry.name}", "score_review_url": f"/output-JSON/{report.name}",
         "review": {"events": events, "starting_state": state, "revision": revision,
                    "first_frame": stream[0]["frame_idx"], "last_frame": stream[-1]["frame_idx"],
-                   "suggestions": unverified_net_suggestions(telem, events),
+                   "details": review_details,
                    "reasons": REASONS},
     }
 

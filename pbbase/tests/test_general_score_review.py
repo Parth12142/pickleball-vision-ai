@@ -1,5 +1,11 @@
-from pbbase.rules.general_scoring import inferred_timeline_events, score_decisions
+import json
+
+import pytest
+
+from pbbase.court.homography import CourtCalibrator
+from pbbase.rules.general_scoring import GROUPED_REVIEW_PREFIX, inferred_timeline_events, score_decisions, serve_landing_reviews
 from pbbase.rules.score_timeline import apply_score_timeline
+from pbbase.rules.serve_landing import serve_landing_suggestion
 
 
 def test_unconfirmed_terminal_bounce_freezes_points_and_service():
@@ -66,7 +72,7 @@ def test_out_bounce_in_short_fragment_cannot_score():
     candidate = {"frame_idx": 16, "winner_team": "B", "fault_type": "OUT_OF_BOUNDS", "reason": "Out"}
     decision, = score_decisions(telemetry, [candidate], windows=[(0, 17)])
     assert decision["winner_team"] is None
-    assert "insufficient rally duration" in decision["reason"]
+    assert "insufficient rally duration" in decision["hypotheses"][0]["basis"]
 
 
 def test_net_track_end_signal_is_unverified_and_a_later_bounce_suppresses_it():
@@ -86,14 +92,20 @@ def test_net_track_end_signal_is_unverified_and_a_later_bounce_suppresses_it():
 def test_out_bounce_after_a_long_fragment_without_opening_contact_cannot_score():
     frames = [{"frame_idx": i, "ball": {"court_ft": [8, max(10, 40 - i)]}} for i in range(41)]
     telemetry = {"fps": 30, "telemetry_stream": frames, "bounces": [
-        {"frame_idx": 25, "court_ft": [8, 15]}, {"frame_idx": 38, "court_ft": [22, 14]},
+        {"frame_idx": 25, "court_ft": [8, 15]}, {"frame_idx": 32, "court_ft": [8, 10]},
+        {"frame_idx": 38, "court_ft": [22, 14]},
     ]}
     candidate = {"frame_idx": 38, "winner_team": "B", "fault_type": "OUT_OF_BOUNDS", "reason": "Out"}
-    opening, decision = score_decisions(telemetry, [candidate], windows=[(0, 40)])
-    assert opening["evidence_span"] == (0, 30)
-    assert opening["winner_team"] is None
+    windows = [(0, 40)]
+    decision, = score_decisions(telemetry, [candidate], windows=windows)
+    assert decision["frame_idx"] == 38
     assert decision["winner_team"] is None
-    assert "opening shot could not be confirmed" in decision["reason"]
+    assert decision["serve_landing"]["frame_idx"] == 25
+    assert (0, 30) in decision["evidence_intervals"]
+    assert (32, 32) not in decision["evidence_intervals"]
+    assert "opening shot could not be confirmed" in decision["hypotheses"][0]["basis"]
+    debug, = [event for event in serve_landing_reviews(telemetry, windows) if event["frame_idx"] == 32]
+    assert debug["debug_only"] and debug["serve_landing"]["status"] == "unknown"
 
 
 def test_clip_without_any_ball_evidence_emits_review_for_whole_stream():
@@ -107,3 +119,58 @@ def test_clip_without_any_ball_evidence_emits_review_for_whole_stream():
     apply_score_timeline(frames, [0, 0], "B", 1, "doubles", inferred_timeline_events([review]))
     assert frames[85]["score_unverified"]
     assert frames[85]["score_call"] == "0-0-1"
+
+
+@pytest.mark.parametrize(("stem", "frames", "bounce", "status"), [
+    ("upload_a2b9a665e117b5021fe80d07", 470, 86, "unknown"),
+    ("match_mlp", 300, 25, "wrong box"),
+])
+def test_full_backup_opening_landing_produces_review(stem, frames, bounce, status):
+    from pbbase.rules import MatchScoreTracker
+    from run_base import verify_and_refine_telemetry
+    from scripts.eval_scoring import BACKUP_TELEMETRY
+
+    path = BACKUP_TELEMETRY / f"{stem}_base_telemetry.json"
+    if not path.is_file():
+        pytest.skip("Full baseline backup is not available on this machine")
+    telemetry = json.loads(path.read_text())
+    assert len(telemetry["telemetry_stream"]) == frames
+    preliminary = MatchScoreTracker().analyze_clip_telemetry(telemetry, enable_nvz_faults=False)
+    telemetry, _, _ = verify_and_refine_telemetry(telemetry, preliminary)
+    decisions = score_decisions(telemetry)
+    landing, = decisions
+    assert landing["frame_idx"] == bounce
+    assert landing["reason"].startswith(GROUPED_REVIEW_PREFIX)
+    assert landing["winner_team"] is None
+    assert landing["serve_landing"]["status"] == status
+    assert not landing["serve_landing"]["verified"]
+    timeline = inferred_timeline_events(decisions)
+    assert all("serve_landing" not in event for event in timeline)
+    stream = [{"frame_idx": i} for i in range(frames)]
+    apply_score_timeline(stream, [0, 0], "B", 1, "doubles", timeline)
+    assert stream[bounce]["score_unverified"]
+    assert stream[bounce]["score_call"] == "0-0-1"
+
+
+@pytest.mark.parametrize(("origin_x", "near", "landing", "expected"), [
+    (16, False, (4, 36), "legal"),
+    (4, True, (16, 8), "legal"),
+    (16, False, (16, 36), "wrong box"),
+    (16, False, (10.1, 36), "on line"),
+    (16, False, (4, 29), "on line"),
+    (10, False, (4, 36), "unknown"),
+])
+def test_serve_box_uses_diagonal_and_line_margin(origin_x, near, landing, expected):
+    corners = [[100, 100], [500, 100], [500, 980], [100, 980]]
+    court = {"calibrated": True, "corners_px": corners}
+    pixel = CourtCalibrator(corners).court_to_pixel(*landing)
+    track = [(i, (origin_x, 42 - i * 2 if near else 2 + i * 2)) for i in range(16)]
+    player = {"court_ft": [origin_x, 45 if near else -1]}
+    frames = {f: {"players": [player]} for f, _ in track}
+    result = serve_landing_suggestion(court, {"pixel": pixel, "court_ft": landing}, track, frames, 30)
+    assert result["status"] == expected
+    assert result["verified"] is False
+    assert result["line_margin_ft"] >= 0.25
+    if landing[1] == 29:
+        assert result["nearest_line"] == "kitchen line"
+        assert "outside the legal service box" in result["basis"]

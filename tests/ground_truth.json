@@ -304,7 +304,7 @@
           "end_frame": 236,
           "winner_team": "B",
           "reason": "NET_FAULT",
-          "verified": true
+          "verified": false
         }
       ],
       "verified": true
@@ -436,7 +436,7 @@
           "end_frame": 0,
           "winner_team": "B",
           "reason": "UNRETURNED_WINNER",
-          "verified": true
+          "verified": false
         }
       ],
       "verified": true

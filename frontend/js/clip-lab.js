@@ -17,6 +17,8 @@ let dragIndex = null;
 let hoverIndex = null;
 let busy = false;
 let scoreReview = null;
+let scorePreviewTimer;
+let scorePreviewRevision = 0;
 let padLeftPx = 0;
 let totalViewportWidth = 1280;
 
@@ -353,11 +355,28 @@ function labeledReviewInput(label, control) {
   return wrapper;
 }
 
+function serveLandingAdvisory(suggestion, frame) {
+  const advisory = document.createElement('p');
+  advisory.className = 'clip-footnote';
+  advisory.textContent = `Frame ${frame} · Unverified serve landing · ${suggestion.status} · Calibration confidence ${suggestion.calibration_confidence}.`;
+  if (suggestion.line_margin_ft != null) advisory.textContent += ` Line margin ${suggestion.line_margin_ft} ft.`;
+  if (suggestion.basis) advisory.textContent += ` ${suggestion.basis}`;
+  return advisory;
+}
+
+function reviewAction(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'clip-secondary';
+  button.textContent = label;
+  button.addEventListener('click', action);
+  return button;
+}
+
 function addReviewRow(event) {
   const row = document.createElement('fieldset');
   row.className = 'clip-score-options clip-score-grid';
   const legend = document.createElement('legend');
-  legend.textContent = event.winner_team ? 'Rally outcome' : 'SCORE REVIEW';
   const frameInput = document.createElement('input');
   frameInput.type = 'number';
   frameInput.min = scoreReview.first_frame;
@@ -379,29 +398,51 @@ function addReviewRow(event) {
   const help = document.createElement('p');
   help.className = 'clip-footnote';
   help.textContent = event.reason || '';
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'clip-secondary';
-  remove.textContent = 'Delete outcome';
-  remove.addEventListener('click', () => row.remove());
+  const remove = reviewAction('', () => {
+    row.remove();
+    queueScorePreview();
+  });
   row.append(legend, labeledReviewInput('Decision frame', frameInput),
     labeledReviewInput('Winner', winner), labeledReviewInput('Reason', reason), remove, help);
-  const suggestion = scoreReview.suggestions?.[event.frame_idx];
-  if (suggestion && !event.winner_team) {
+  const details = scoreReview.details?.[event.frame_idx] || {};
+  row.dataset.lowSignal = details.low_signal ? 'true' : 'false';
+  const notes = document.createElement('div');
+  notes.style.gridColumn = '1 / -1';
+  if (details.serve_landing) notes.append(serveLandingAdvisory(details.serve_landing, details.serve_landing.frame_idx));
+  for (const note of details.review_notes || []) {
     const advisory = document.createElement('p');
     advisory.className = 'clip-footnote';
-    advisory.textContent = `Unverified suggestion · ${formatTeamLabel(suggestion.winner_team)} · ${suggestion.reason.replaceAll('_', ' ')} · The frame shown is the start of the gap.`;
+    advisory.textContent = note;
+    notes.append(advisory);
+  }
+  for (const suggestion of details.hypotheses || []) {
+    const advisory = document.createElement('p');
+    advisory.className = 'clip-footnote';
+    advisory.textContent = `Unverified suggestion · Frame ${suggestion.frame_idx} · ${formatTeamLabel(suggestion.winner_team)} · ${suggestion.reason.replaceAll('_', ' ')}.`;
     if (suggestion.basis) advisory.textContent += ` ${suggestion.basis}`;
-    const use = document.createElement('button');
-    use.type = 'button';
-    use.className = 'clip-secondary';
-    use.textContent = 'Use suggestion';
-    use.addEventListener('click', () => {
+    notes.append(advisory);
+    if (suggestion.actionable === false) continue;
+    const use = reviewAction('Accept suggestion', () => {
+      frameInput.value = suggestion.frame_idx;
       winner.value = suggestion.winner_team;
       reason.value = suggestion.reason;
+      row.dataset.lowSignal = 'false';
+      refreshRow();
+      queueScorePreview();
     });
-    row.append(advisory, use);
+    notes.append(use);
   }
+  function refreshRow() {
+    legend.textContent = winner.value ? 'Rally outcome' : 'SCORE REVIEW';
+    remove.textContent = winner.value ? 'Delete outcome' : 'Dismiss (no point)';
+    notes.hidden = !!winner.value;
+  }
+  row.addEventListener('input', () => {
+    row.dataset.lowSignal = 'false';
+    refreshRow();
+  });
+  refreshRow();
+  row.append(notes);
   $('clip-review-rows').append(row);
 }
 
@@ -415,7 +456,10 @@ function showScoreReview(review) {
   scoreReview = review;
   $('clip-review-editor').hidden = !review;
   $('clip-review-status').textContent = '';
-  if (!review) return;
+  if (!review) {
+    queueScorePreview();
+    return;
+  }
   const state = review.starting_state;
   $('clip-review-a').value = state.starting_score?.[0] ?? '';
   $('clip-review-b').value = state.starting_score?.[1] ?? '';
@@ -427,6 +471,7 @@ function showScoreReview(review) {
   syncReviewServerNumber();
   $('clip-review-rows').replaceChildren();
   review.events.forEach(addReviewRow);
+  queueScorePreview();
 }
 
 function reviewPayload() {
@@ -442,6 +487,33 @@ function reviewPayload() {
     starting_server_number: format === 'doubles' ? Number($('clip-review-server').value) : null,
     score_format: format,
   }};
+}
+
+function lowSignalRows() {
+  return $('clip-review-rows').querySelectorAll('[data-low-signal="true"]');
+}
+
+function queueScorePreview() {
+  clearTimeout(scorePreviewTimer);
+  const revision = ++scorePreviewRevision;
+  const summary = $('clip-review-final');
+  $('clip-review-dismiss-low').disabled = !scoreReview || !lowSignalRows().length;
+  if (!scoreReview) return;
+  if (!$('clip-review-form').checkValidity()) {
+    summary.textContent = 'Complete the starting score and decision frames to preview the final score.';
+    return;
+  }
+  scorePreviewTimer = setTimeout(async () => {
+    try {
+      const {final} = await postJSON('/api/score-review-preview', reviewPayload());
+      if (revision !== scorePreviewRevision) return;
+      summary.textContent = final.score_unverified
+        ? `Final score pending review · Last resolved score ${final.score_call} · ${formatTeamLabel(final.serving_team)} serving`
+        : `Corrected final score ${final.score_call} · ${formatTeamLabel(final.serving_team)} serving`;
+    } catch (err) {
+      if (revision === scorePreviewRevision) summary.textContent = err.message;
+    }
+  }, 180);
 }
 
 async function getSavedReview(name) {
@@ -535,7 +607,16 @@ $('clip-load-review').addEventListener('click', async () => {
   }
 });
 $('clip-review-format').addEventListener('change', syncReviewServerNumber);
-$('clip-review-add').addEventListener('click', () => addReviewRow({}));
+$('clip-review-form').addEventListener('input', queueScorePreview);
+$('clip-review-form').addEventListener('change', queueScorePreview);
+$('clip-review-add').addEventListener('click', () => {
+  addReviewRow({});
+  queueScorePreview();
+});
+$('clip-review-dismiss-low').addEventListener('click', () => {
+  for (const row of lowSignalRows()) row.remove();
+  queueScorePreview();
+});
 $('clip-review-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !scoreReview) return;

@@ -75,3 +75,43 @@ def test_net_gap_suggestion_stays_out_of_scoring_until_edited():
     hint = review.unverified_net_suggestions(telemetry, [event])
     assert hint == {10: {"winner_team": "A", "reason": "NET_FAULT", "verified": False}}
     assert review.normalize_events([event], {"events": [event]}, 0, 20) == [event]
+
+
+def test_legacy_bounce_reviews_group_and_dismissal_is_preserved(tmp_path):
+    from pbbase.rules.general_scoring import GROUPED_REVIEW_PREFIX
+    from pbbase.rules.serve_landing import SERVE_REVIEW_REASON
+    clip = "serve.mp4"
+    (tmp_path / "clips").mkdir()
+    (tmp_path / "clips" / clip).touch()
+    telemetry = {
+        "fps": 30,
+        "telemetry_stream": [{"frame_idx": i, "ball": {"court_ft": [9, min(40, i + 8)]}} for i in range(45)],
+        "bounces": [{"frame_idx": 25, "court_ft": [9, 35]}, {"frame_idx": 35, "court_ft": [9, 36]}],
+    }
+    old = [{"frame_idx": f, "winner_team": None, "reason": SERVE_REVIEW_REASON} for f in (25, 35)]
+    saved = {"events": [{**event, "source": "inferred"} for event in old],
+             "suggested_outcomes": old, "score_source": "rally_events", "starting_score": [0, 0]}
+    review.refresh_legacy_review(telemetry, saved)
+    result = review.result_for(tmp_path, clip, telemetry, saved, "revision")
+    event, = result["review"]["events"]
+    assert event["frame_idx"] == 25 and event["reason"].startswith(GROUPED_REVIEW_PREFIX)
+    suggestion = result["review"]["details"][25]["serve_landing"]
+    assert suggestion["status"] == "unknown"
+    assert not suggestion["verified"]
+
+    saved["events"] = review.normalize_events([], saved, 0, 44)
+    review.refresh_legacy_review(telemetry, saved)
+    assert saved["events"] == []
+    assert review.result_for(tmp_path, clip, telemetry, saved, "revision")["review"]["details"] == {}
+
+
+@pytest.mark.parametrize(("format", "expected"), [("doubles", "0-0-2"), ("singles", "0-0"), ("rally", "1-0")])
+def test_score_preview_uses_same_score_rules_after_dismissing_review(format, expected):
+    state = {"starting_score": [0, 0], "starting_serving_team": "A",
+             "score_format": format, "starting_server_number": 1}
+    outcome = {"frame_idx": 8, "winner_team": "B", "source": "reviewed", "reason": "NET_FAULT"}
+    pending = {"frame_idx": 4, "winner_team": None, "source": "inferred"}
+    assert review.preview_score(state, [pending, outcome], 12)["score_unverified"]
+    final = review.preview_score(state, [outcome], 12)
+    assert final["score_call"] == expected
+    assert not final["score_unverified"]

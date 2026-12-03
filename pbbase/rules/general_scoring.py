@@ -4,6 +4,7 @@ from math import dist
 
 from pbbase.court.homography import CourtGeometry
 from pbbase.rules.match_tracker import _resolve_fps, infer_rally_outcomes
+from pbbase.rules.serve_landing import SERVE_REVIEW_REASON, serve_landing_suggestion
 
 SCORE_THRESHOLD = 0.8
 OUT_MARGIN_FT = 0.5
@@ -12,6 +13,7 @@ OUT_MARGIN_FT = 0.5
 MAX_PROJECTED_SPEED_FT_S = 180
 MIN_RALLY_SECONDS = 1.0
 MIN_PRIOR_IN_BOUNDS_BOUNCES = 1
+GROUPED_REVIEW_PREFIX = "REVIEW: Rally ending"
 
 
 def observed_positions(telemetry):
@@ -217,28 +219,157 @@ def lost_ball_reviews(observations, windows, decisions, clip_end, fps):
             detail = None
             if later is None:
                 if outside_distance(point) > OUT_MARGIN_FT:
-                    detail = "outside the court projection before ground contact was verified"
+                    kind, detail = "out", "outside the court projection before ground contact was verified"
                 elif net_distance <= 6.0 or approaching_net:
-                    detail = "while approaching or near the net"
+                    kind, detail = "net_tail", "while approaching or near the net"
             elif net_distance <= 6.0 and dist(point, later) <= 5.0:
-                detail = "near the net with no observed contact"
+                kind, detail = "net_stall", "near the net with no observed contact"
             elif approaching_net and court_team(point) == court_team(later):
-                detail = "approaching the net without an observed crossing"
+                kind, detail = "net_approach", "approaching the net without an observed crossing"
             elif (net_distance <= 8.0 and outside_distance(point) <= 0
                   and outside_distance(later) <= 0 and court_team(point) != court_team(later)):
-                detail = "across a possible return or net crossing"
+                kind, detail = "return", "across a possible return or net crossing"
 
             if detail:
                 lo, hi = frame + 1, resumes - 1
+                hypothesis = None
+                recent = track[max(0, i - max(1, round(0.2 * fps))):i]
+                crossed = any(frame - f <= 0.2 * fps and court_team(p) != court_team(point) for f, p in recent)
+                if kind.startswith("net_") and net_distance >= 0.5 and not crossed:
+                    hypothesis = {"frame_idx": lo, "winner_team": "B" if court_team(point) == "A" else "A",
+                                  "reason": "NET_FAULT"}
                 reviews.append({
                     "frame_idx": lo, "winner_team": None, "fault_type": "REVIEW",
                     "confidence": 0.2, "evidence_span": (lo, hi),
+                    "rally_window": (start, end), "kind": "gap", "gap_kind": kind, "hypothesis": hypothesis,
                     "reason": f"REVIEW: ball lost f{lo}–{hi} {detail} (confidence 0.20)",
                 })
     return reviews
 
+
+def serve_landing_reviews(telemetry, windows=None):
+    """Return landing evidence, including subsequent bounces for diagnostics."""
+    if windows is None:
+        windows = general_rally_windows(telemetry)
+    observations = observed_positions(telemetry)
+    frames = {int(frame["frame_idx"]): frame for frame in telemetry["telemetry_stream"]}
+    fps = _resolve_fps(telemetry)
+    bounces = {int(b["frame_idx"]): b for b in telemetry.get("bounces", [])
+               if b.get("is_ground_bounce", True) and b.get("court_ft") and int(b["frame_idx"]) in frames}
+    positions = {f: b["court_ft"] for f, b in bounces.items()}
+    opened = set()
+    confirmed = set()
+    reviews = []
+    for frame, bounce in sorted(bounces.items()):
+        window = next((w for w in windows if w[0] <= frame <= w[1]), None)
+        opening = window is not None and window not in opened
+        track = []
+        if opening:
+            opened.add(window)
+            track = [(f, p) for f, p in observations if window[0] <= f <= frame]
+        elif window is not None and not rally_start_evidence(window, frame, observations, positions, frames, fps):
+            confirmed.add(window)
+        if window in confirmed:
+            continue
+        suggestion = serve_landing_suggestion(telemetry.get("court", {}), bounce, track, frames, fps)
+        if outside_distance(positions[frame]) > 0 and not suggestion["opening_supported"]:
+            continue
+        if not opening:
+            suggestion["basis"] = "This bounce preceded a confirmed rally start. Its serve context is unknown."
+        reviews.append({
+            "frame_idx": frame, "winner_team": None, "fault_type": "REVIEW", "confidence": 0.0,
+            "evidence_span": (frame, frame), "reason": SERVE_REVIEW_REASON,
+            "serve_landing": suggestion, "rally_window": window, "debug_only": not opening,
+        })
+    return reviews
+
+
 def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, windows=None):
     """Score only supported terminal events. Weak candidates retain their evidence."""
+    if windows is None:
+        windows = general_rally_windows(telemetry)
+    decisions = _terminal_decisions(telemetry, suggestions, starting_state_known, windows)
+    if not starting_state_known:
+        return decisions
+    groups = {}
+    for event in decisions:
+        window = event.get("rally_window") or (event["frame_idx"], event["frame_idx"])
+        groups.setdefault(window, []).append(event)
+    for landing in serve_landing_reviews(telemetry, windows):
+        if not landing["debug_only"]:
+            groups.setdefault(landing["rally_window"], []).append(landing)
+    first = telemetry["telemetry_stream"][0]["frame_idx"] if groups else 0
+    fps = _resolve_fps(telemetry)
+    grouped = [event for window, events in groups.items()
+               for event in _group_rally_review(window, events, first, fps)]
+    return sorted(grouped, key=lambda event: event["frame_idx"])
+
+
+def _group_rally_review(window, events, first, fps):
+    reviews = [event for event in events if event["winner_team"] is None]
+    if not reviews:
+        return events
+    if len(events) == 1 and "rally_window" not in events[0]:
+        return events
+    landing = next((event for event in reviews if "serve_landing" in event), None)
+    hypotheses = []
+    if landing:
+        suggestion = landing["serve_landing"]
+        if suggestion["calibration_confidence"] == "limited" and (
+            suggestion["status"] == "wrong box"
+            or (suggestion["status"] == "on line" and suggestion["nearest_line"] == "kitchen line")
+        ):
+            hypotheses.append({"frame_idx": landing["frame_idx"], "winner_team": suggestion["receiving_team"],
+                               "reason": "SERVE_FAULT", "basis": suggestion["basis"], "verified": False})
+
+    def priority(event):
+        if event is landing and hypotheses and hypotheses[0]["reason"] == "SERVE_FAULT":
+            return 6
+        if event["winner_team"] is not None:
+            return 5
+        if event.get("kind") == "candidate" and event.get("hypothesis"):
+            return 4
+        if event.get("gap_kind") == "net_stall" and event.get("hypothesis"):
+            return 3.5
+        if event.get("kind") == "gap":
+            return {"return": 3.4, "net_approach": 3.2, "out": 3.15, "net_tail": 3}.get(event["gap_kind"], 2)
+        if event is landing:
+            if window[0] == first and event["serve_landing"]["status"] == "unknown":
+                return 3.1
+            return 2
+        return 1
+
+    ordered = sorted(events, key=lambda event: (-priority(event), event["frame_idx"]))
+    primary = ordered[0]
+    spans = []
+    for event in ordered:
+        frame = event["frame_idx"]
+        spans.append(event.get("evidence_span", (frame, frame)))
+        hypothesis = ({"frame_idx": frame, "winner_team": event["winner_team"], "reason": event["fault_type"]}
+                      if event["winner_team"] is not None else event.get("hypothesis"))
+        if hypothesis and hypothesis["reason"] in {"NET_FAULT", "OUT_OF_BOUNDS", "SERVE_FAULT"}:
+            candidate = {**hypothesis, "basis": event["reason"].removeprefix("REVIEW: "), "verified": False}
+            if not any((h["winner_team"], h["reason"]) == (candidate["winner_team"], candidate["reason"])
+                       for h in hypotheses):
+                hypotheses.append(candidate)
+    for hypothesis in hypotheses:
+        hypothesis["actionable"] = abs(hypothesis["frame_idx"] - primary["frame_idx"]) <= round(0.5 * fps)
+    grouped = {
+        "frame_idx": primary["frame_idx"], "winner_team": None, "fault_type": "REVIEW",
+        "confidence": primary["confidence"] if primary["winner_team"] is None else 0.0,
+        "rally_window": window, "evidence_intervals": spans, "evidence_span": (min(a for a, _ in spans), max(b for _, b in spans)),
+        "reason": f"{GROUPED_REVIEW_PREFIX} f{primary['frame_idx']} (window f{window[0]}–{window[1]})",
+        "review_notes": [event["reason"].removeprefix("REVIEW: ") for event in ordered
+                         if event.get("kind") in {"candidate", "gap"} and not event.get("hypothesis")],
+        "hypotheses": hypotheses,
+        "low_signal": not hypotheses and all(event.get("kind") != "gap" for event in events),
+    }
+    if landing:
+        grouped["serve_landing"] = {**landing["serve_landing"], "frame_idx": landing["frame_idx"]}
+    return [grouped]
+
+
+def _terminal_decisions(telemetry, suggestions, starting_state_known, windows):
     stream = telemetry["telemetry_stream"]
     if not stream:
         return []
@@ -249,11 +380,10 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
                  "reason": "REVIEW: starting score or serve is unknown", "confidence": 0.0,
                  "evidence_span": (first, last)}]
     fps = _resolve_fps(telemetry)
-    if windows is None:
-        windows = general_rally_windows(telemetry)
     if not windows and suggestions is None:
         return [{"frame_idx": first, "winner_team": None, "fault_type": "REVIEW",
                  "confidence": 0.0, "evidence_span": (first, last),
+                 "low_signal": True,
                  "reason": f"REVIEW: no supported rally track in frames {first}–{last}"}]
     if suggestions is None:
         suggestions = infer_rally_outcomes(telemetry, windows=windows)
@@ -281,11 +411,14 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
                 if issue.startswith("opening shot"):
                     unconfirmed_openings.add(window)
         if confidence >= SCORE_THRESHOLD:
-            decisions.append({**event, "confidence": confidence})
+            decisions.append({**event, "confidence": confidence, "rally_window": window})
         else:
             decisions.append({
                 "frame_idx": frame, "winner_team": None, "fault_type": "REVIEW",
                 "confidence": confidence,
+                "rally_window": window, "kind": "candidate",
+                "hypothesis": {"frame_idx": frame, "winner_team": event["winner_team"], "reason": event["fault_type"]}
+                if event["fault_type"] in {"NET_FAULT", "OUT_OF_BOUNDS"} else None,
                 "reason": f"REVIEW: {evidence} (candidate f{frame}, window f{window[0]}–{window[1]}, confidence {confidence:.2f})",
             })
     lost_reviews = lost_ball_reviews(observations, windows, decisions, int(stream[-1]["frame_idx"]), fps)
@@ -297,10 +430,12 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
         if (start, end) in unconfirmed_openings and start not in decision_frames:
             reviews_through = min(end, start + round(fps))
             decisions.append({"frame_idx": start, "winner_team": None, "fault_type": "REVIEW",
+                              "rally_window": (start, end),
                               "confidence": 0.0, "evidence_span": (start, reviews_through),
                               "reason": f"REVIEW: opening rally activity was not verified in frames {start}–{reviews_through}"})
         elif not has_decision:
             decisions.append({"frame_idx": end, "winner_team": None, "fault_type": "REVIEW",
+                              "rally_window": (start, end),
                               "confidence": 0.0, "evidence_span": (start, end),
                               "reason": f"REVIEW: terminal outcome unresolved in frames {start}–{end}"})
     return sorted(decisions, key=lambda event: event["frame_idx"])
