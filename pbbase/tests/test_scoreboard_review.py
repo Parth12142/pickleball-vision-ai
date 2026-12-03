@@ -4,6 +4,7 @@ from unittest.mock import patch
 import numpy as np
 
 from pbbase.court.broadcast_fx import BroadcastAnimator
+from pbbase.rules.score_timeline import UNKNOWN_START_REASON, apply_score_timeline
 
 
 class ScoreboardReviewTests(unittest.TestCase):
@@ -29,6 +30,22 @@ class ScoreboardReviewTests(unittest.TestCase):
         labels = self.labels({'score_unverified': True, 'rally_score': [3, 4], 'rally_winner': 'B'})
         self.assertIn('POINT!', labels)
         self.assertIn('3-4', labels)
+
+    def test_pending_rally_displays_the_last_resolved_score(self):
+        frames = [{'frame_idx': i} for i in range(3)]
+        events = [{'frame_idx': 1, 'winner_team': None},
+                  {'frame_idx': 2, 'winner_team': 'B'}]
+        audit = apply_score_timeline(frames, [0, 0], 'B', 2, 'doubles', events)
+        self.assertIn('REVIEW PENDING', self.labels(frames[2]))
+        self.assertIn('0-0-2', self.labels(frames[2]))
+        self.assertEqual(audit[1]['winner_team'], 'B')
+        self.assertIsNone(audit[1]['after'])
+
+    def test_unknown_start_still_shows_an_unknown_score(self):
+        frames = [{'frame_idx': 0}]
+        apply_score_timeline(frames, [0, 0], 'A', 2, 'doubles',
+                             [{'frame_idx': 0, 'winner_team': None, 'reason': UNKNOWN_START_REASON}])
+        self.assertIn('?-?', self.labels(frames[0]))
 
     def test_reviewed_source_score_is_labeled(self):
         labels = self.labels({'score_unverified': True, 'rally_score': [5, 6], 'score_source': 'reviewed_broadcast'})

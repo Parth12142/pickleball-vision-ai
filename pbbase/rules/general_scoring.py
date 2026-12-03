@@ -4,6 +4,7 @@ from math import dist
 
 from pbbase.court.homography import CourtGeometry
 from pbbase.rules.match_tracker import _resolve_fps, infer_rally_outcomes
+from pbbase.rules.score_timeline import UNKNOWN_START_REASON
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON, serve_landing_suggestion
 
 SCORE_THRESHOLD = 0.8
@@ -398,7 +399,7 @@ def _terminal_decisions(telemetry, suggestions, starting_state_known, windows):
     last = int(stream[-1]["frame_idx"])
     if not starting_state_known:
         return [{"frame_idx": first, "winner_team": None, "fault_type": "REVIEW",
-                 "reason": "REVIEW: starting score or serve is unknown", "confidence": 0.0,
+                 "reason": UNKNOWN_START_REASON, "confidence": 0.0,
                  "evidence_span": (first, last)}]
     fps = _resolve_fps(telemetry)
     if not windows and suggestions is None:
@@ -469,5 +470,7 @@ def inferred_timeline_events(decisions):
 
 
 def report_score_decisions(decisions):
-    return [{key: event[key] for key in ("frame_idx", "winner_team", "fault_type", "reason")}
+    return [{key: event[key] for key in ("frame_idx", "winner_team", "fault_type", "reason",
+                                        "redetected_ball_frames", "next_serve_frame", "unresolved_serve_restarts")
+             if key in event}
             for event in decisions]

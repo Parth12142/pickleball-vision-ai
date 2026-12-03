@@ -1,0 +1,53 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/match1.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 263,
+      "winner_team": "B",
+      "source": "inferred",
+      "reason": "OUT_OF_BOUNDS",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT"
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "timeline_frames": 289,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 263,
+    "winner_team": "B",
+    "fault_type": "OUT_OF_BOUNDS",
+    "reason": "OUT_OF_BOUNDS"
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 263,
+      "winner_team": "B",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS"
+    }
+  ]
+}

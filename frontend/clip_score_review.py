@@ -16,7 +16,7 @@ from pbbase.rules.general_scoring import (
     GROUPED_REVIEW_PREFIX, inferred_timeline_events, net_end_signals, no_rally_detected,
     report_score_decisions, score_decisions,
 )
-from pbbase.rules.score_timeline import NO_RALLY_LABEL, apply_score_timeline
+from pbbase.rules.score_timeline import NO_RALLY_LABEL, UNKNOWN_START_REASON, apply_score_timeline, visible_score_call
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON
 
 REASONS = (
@@ -53,6 +53,8 @@ def load_review(root, clip):
 
 def refresh_legacy_review(telem, saved):
     """Group unedited older reviews in memory while respecting saved corrections and dismissals."""
+    if saved.get("score_source") == "automatic_doubles":
+        return
     original = saved.get("suggested_outcomes") or []
     events = saved.get("events") or []
     if no_rally_detected(telem) and not any(event.get("source") == "reviewed" for event in events):
@@ -72,7 +74,7 @@ def refresh_legacy_review(telem, saved):
         decisions = [event for event in score_decisions(telem) if event["winner_team"] is None]
     else:
         pending = [event for event in events if event.get("source") == "inferred" and event.get("winner_team") is None
-                   and not str(event.get("reason")).startswith("REVIEW: starting score or serve is unknown")]
+                   and not str(event.get("reason")).startswith(UNKNOWN_START_REASON)]
         if not pending:
             return
         decisions = []
@@ -110,7 +112,7 @@ def editable_events(saved):
     return [
         {key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")}
         for entry in saved.get("events", []) if "winner_team" in entry
-        and not str(entry.get("reason", "")).startswith("REVIEW: starting score or serve is unknown")
+        and not str(entry.get("reason", "")).startswith(UNKNOWN_START_REASON)
     ]
 
 
@@ -146,7 +148,7 @@ def unverified_net_suggestions(telem, events):
 
 
 def starting_state(saved):
-    unknown = any(str(event.get("reason", "")).startswith("REVIEW: starting score or serve is unknown")
+    unknown = any(str(event.get("reason", "")).startswith(UNKNOWN_START_REASON)
                   for event in saved.get("events", []))
     return {
         "starting_score": None if unknown else saved.get("starting_score"),
@@ -280,15 +282,14 @@ def result_for(root, clip, telem, saved, revision, frames=None):
     if frames is None and not no_rally and state["starting_score"] is not None and state["starting_serving_team"]:
         frames, _ = review_frames(telem, state, normalize_events(events, saved, stream[0]["frame_idx"], stream[-1]["frame_idx"]))
     final = frames[-1] if frames else {}
-    score_call = NO_RALLY_LABEL if no_rally else (
-        final.get("score_call", "SCORE REVIEW") if not final.get("score_unverified") else "SCORE REVIEW"
-    )
+    score_call = NO_RALLY_LABEL if no_rally else visible_score_call(final)
     return {
         "clip": clip, "frames_processed": len(stream),
         "max_frames": telem.get("max_frames"), "truncated": telem.get("truncated", False),
         "ball_detect_pct": telem.get("ball_detection_rate_pct"),
         "bounces_detected": sum(b.get("is_ground_bounce", True) for b in telem.get("bounces", [])),
         "score_call": score_call,
+        "score_pending_review": bool(final.get("score_pending_review")),
         "suggested_outcomes": events, "preview_url": f"/outputs/{video.name}" if video.is_file() else f"/clips/{source.name}",
         "telemetry_url": f"/output-JSON/{telemetry.name}", "score_review_url": f"/output-JSON/{report.name}",
         "review": {"events": events, "starting_state": state, "revision": revision,
@@ -300,7 +301,8 @@ def result_for(root, clip, telem, saved, revision, frames=None):
 
 def rerender_review(root, clip, telem, saved, state, frames, audit):
     source, _, report, video = paths_for(root, clip)
-    revised = {**saved, **state, "events": audit, "score_source": "rally_events"}
+    revised = {**saved, **state, "events": audit,
+               "score_source": "automatic_doubles" if saved.get("score_source") == "automatic_doubles" else "rally_events"}
     video.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=video.parent) as tmp_video, tempfile.TemporaryDirectory(dir=report.parent) as tmp_report:
         rendered = Path(tmp_video) / video.name

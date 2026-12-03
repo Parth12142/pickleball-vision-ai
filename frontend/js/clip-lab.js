@@ -531,7 +531,9 @@ function showResult(result) {
   $('clip-download-video').href = fresh;
   $('clip-download-data').href = result.telemetry_url;
   $('clip-download-score').href = result.score_review_url;
-  $('clip-result-score').textContent = result.score_call || 'SCORE REVIEW';
+  $('clip-result-score').textContent = result.score_pending_review
+    ? `${result.score_call} · Review pending`
+    : (result.score_call || 'SCORE REVIEW');
   $('clip-result-bounces').textContent = result.bounces_detected ?? '—';
   $('clip-result-frames').textContent = result.frames_processed ?? '—';
   $('clip-result-ball').textContent = result.ball_detect_pct == null ? '—' : `${result.ball_detect_pct}%`;

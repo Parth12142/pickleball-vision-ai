@@ -1,0 +1,98 @@
+[
+  {
+    "clip": "match1.mp4",
+    "test": "Controlled gap. Removed ball samples 261\u2013264 and the known bounce at frame 263 from scoring input.",
+    "without_retry": [
+      {
+        "frame_idx": 285,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear"
+      }
+    ],
+    "with_retry": [
+      {
+        "frame_idx": 263,
+        "winner_team": "B",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "redetected_ball_frames": [
+          261,
+          262,
+          263,
+          264
+        ]
+      }
+    ],
+    "score_call": "0-0-1",
+    "review_pending": false,
+    "audit": [
+      {
+        "frame_idx": 263,
+        "winner_team": "B",
+        "source": "inferred",
+        "reason": "OUT_OF_BOUNDS",
+        "before": {
+          "score": [
+            0,
+            0
+          ],
+          "serving_team": "A",
+          "server_number": 2
+        },
+        "after": {
+          "score": [
+            0,
+            0
+          ],
+          "serving_team": "B",
+          "server_number": 1
+        },
+        "state": "RALLY_ENDED_SIDE_OUT"
+      }
+    ]
+  },
+  {
+    "clip": "clip4.mp4",
+    "test": "Natural gap. Used the saved observations as recorded.",
+    "without_retry": [
+      {
+        "frame_idx": 232,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear"
+      }
+    ],
+    "with_retry": [
+      {
+        "frame_idx": 232,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+        "redetected_ball_frames": [
+          230
+        ]
+      }
+    ],
+    "score_call": "0-0-2",
+    "review_pending": true,
+    "audit": [
+      {
+        "frame_idx": 232,
+        "winner_team": null,
+        "source": "inferred",
+        "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+        "before": {
+          "score": [
+            0,
+            0
+          ],
+          "serving_team": "A",
+          "server_number": 2
+        },
+        "after": null,
+        "state": "RALLY_REVIEW"
+      }
+    ]
+  }
+]

@@ -313,9 +313,10 @@ def run_pipeline_worker(
     score_format: str = "doubles",
 ):
     global PIPELINE_STATUS
+    from pbbase.rules.basic_scoring import basic_doubles_decisions
     from pbbase.rules.match_tracker import MatchScoreTracker
     from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions, score_decisions
-    from pbbase.rules.score_timeline import apply_score_timeline
+    from pbbase.rules.score_timeline import apply_score_timeline, visible_score_call
     from run_base import verify_and_refine_telemetry
 
     serving_team_ab = _normalize_serving_team(serving_team)
@@ -402,6 +403,15 @@ def run_pipeline_worker(
             with open(out_json, "w", encoding="utf-8") as f:
                 json.dump(telem, f, indent=2)
 
+        automatic_doubles = score_fmt == "doubles" and rally_score is None
+        if automatic_doubles:
+            detected_serving, decisions = basic_doubles_decisions(
+                telem, video_path=clip_path, ball_detector=getattr(pipeline, "ball_detector", None))
+            serving_team_ab = detected_serving or "A"
+            srv_num = 2
+        else:
+            decisions = score_decisions(telem, starting_state_known=rally_score is not None)
+
         rule_res = MatchScoreTracker().analyze_clip_telemetry(
             telem, assume_serve_start=False, initial_serving_team=serving_team_ab, enable_nvz_faults=False
         )
@@ -410,8 +420,6 @@ def run_pipeline_worker(
             rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
 
         eff_rally_score = [int(rally_score[0]), int(rally_score[1])] if rally_score is not None else [0, 0]
-        decisions = score_decisions(
-            telem, starting_state_known=rally_score is not None)
         events = inferred_timeline_events(decisions)
         suggestions = report_score_decisions(decisions)
 
@@ -434,7 +442,7 @@ def run_pipeline_worker(
                 "starting_serving_team": serving_team_ab,
                 "starting_server_number": srv_num,
                 "events": audit,
-                "score_source": "rally_events",
+                "score_source": "automatic_doubles" if automatic_doubles else "rally_events",
                 "timeline_frames": len(frame_rules),
                 "max_frames": summary["max_frames"],
                 "truncated": summary["truncated"],
@@ -451,11 +459,7 @@ def run_pipeline_worker(
 
         ground_bounces = [b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]
         nvz_sum = rule_res.get("nvz_summary", {})
-        score_call = (
-            frame_rules[-1]["score_call"]
-            if frame_rules and not frame_rules[-1].get("score_unverified")
-            else "SCORE REVIEW"
-        )
+        final_score = frame_rules[-1] if frame_rules else {}
 
         with PIPELINE_LOCK:
             PIPELINE_STATUS.update({
@@ -473,7 +477,8 @@ def run_pipeline_worker(
                     "court_rmse_ft": summary["court_reprojection_rmse_ft"],
                     "bounces_detected": len(ground_bounces),
                     "nvz_fault": bool(nvz_sum.get("fault_detected")),
-                    "score_call": score_call,
+                    "score_call": visible_score_call(final_score),
+                    "score_pending_review": bool(final_score.get("score_pending_review")),
                     "suggested_outcome": suggestions[0] if suggestions else None,
                     "suggested_outcomes": suggestions,
                     "preview_url": f"/outputs/{stem}.mp4",

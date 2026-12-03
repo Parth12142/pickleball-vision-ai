@@ -233,6 +233,10 @@ class BallDetector:
             })
         return candidates
 
+    def detect_patch(self, patch: np.ndarray, conf: float) -> List[Dict[str, Any]]:
+        """Detect candidates in a small crop, with crop-relative coordinates."""
+        return self._predict_frame(patch, imgsz=640, conf_thresh=conf)
+
     def detect(self, frame: np.ndarray, multiscale: Optional[bool] = None) -> List[Dict[str, Any]]:
         """
         Runs ball detection with optional multi-scale / cropped-patch sliding inference.

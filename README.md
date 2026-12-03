@@ -128,7 +128,28 @@ The renderer applies the reviewed outcome at `--outcome-frame`, or the final
 frame if omitted. These options do not automatically detect rally winners,
 starting scores, scoring formats, or serving teams.
 
-For general clips, the unified runner can use a known starting score and serve:
+For a doubles clip, leave the starting score blank in Clip Lab or run:
+
+```bash
+python run_base.py --clip clips/match1.mp4 --out-dir score_ouptut
+```
+
+The automatic scoreboard assumes the clip starts at `0-0-2` and uses the first
+usable ball detection near the players to choose the serving side. It can score
+an observed net fault, out landing, or missed diagonal service box. When the
+rally ending is unclear, the scoreboard keeps the last resolved score visible
+and marks the rally for review. Resolving that rally lets the timeline apply
+any later detected results.
+
+For short gaps near the net or baselines, the scorer can retry detection in
+crops between two observed ball positions. A recovered out landing still needs
+an observed rebound and a traceable incoming shot.
+
+A new serve can separate two rallies even when ball tracking is continuous.
+The scorer applies the split when both outcomes are supported and the
+observed server matches the doubles serving order.
+
+For a clip with a known starting score and serve:
 
 ```bash
 python run_base.py --clip clips/clip1.mp4 --rally-score 0 0 --serving-team B --server-number 2
@@ -136,11 +157,9 @@ python run_base.py --clip clips/clip1.mp4 --rally-score 0 0 --serving-team B --s
 
 Scores are Team A (near camera), Team B (far camera). Doubles side-out scoring
 requires the current server number. Use `--score-format singles` for singles
-side-out scoring or `--score-format rally` for a point on every rally. If the
-starting score is unknown, omit these options: the overlay shows SCORE REVIEW.
-The automatic outcome is an estimate and is labeled ESTIMATED SCORE. The runner
-currently infers at most one rally outcome per clip; it does not reliably detect
-all rallies in a full game.
+side-out scoring or `--score-format rally` for a point on every rally.
+Inferred outcomes are labeled ESTIMATED SCORE. Automatic rally separation
+depends on gaps in ball tracking, so it can miss rallies in a full game.
 
 If a video already contains a readable broadcast scoreboard, reviewed score
 snapshots can reproduce its visible values without guessing a server number:

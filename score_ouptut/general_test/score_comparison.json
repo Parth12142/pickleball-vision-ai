@@ -1,0 +1,184 @@
+{
+  "method": "Saved perception replay with automatic net-crop retries against the source clips",
+  "starting_state": "Assumed 0-0-2 per clip",
+  "clips": [
+    {
+      "clip": "match1.mp4",
+      "frames_tested": 289,
+      "seconds_tested": 9.633,
+      "starting_serving_team": "A",
+      "last_resolved_score": "0-0-1",
+      "review_pending": false,
+      "calls": [
+        {
+          "frame_idx": 263,
+          "winner_team": "B",
+          "fault_type": "OUT_OF_BOUNDS",
+          "reason": "OUT_OF_BOUNDS",
+          "timestamp_s": 8.767,
+          "applied": true
+        }
+      ]
+    },
+    {
+      "clip": "match_mlp.mp4",
+      "frames_tested": 300,
+      "seconds_tested": 10.0,
+      "starting_serving_team": "B",
+      "last_resolved_score": "1-0-2",
+      "review_pending": false,
+      "calls": [
+        {
+          "frame_idx": 222,
+          "winner_team": "B",
+          "fault_type": "NET_FAULT",
+          "reason": "NET_FAULT",
+          "timestamp_s": 7.4,
+          "applied": true
+        }
+      ]
+    },
+    {
+      "clip": "clip1.mp4",
+      "frames_tested": 264,
+      "seconds_tested": 11.549,
+      "starting_serving_team": "B",
+      "last_resolved_score": "0-0-2",
+      "review_pending": true,
+      "calls": [
+        {
+          "frame_idx": 260,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "timestamp_s": 11.374,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "clip": "clip2.webm",
+      "frames_tested": 211,
+      "seconds_tested": 6.964,
+      "starting_serving_team": "B",
+      "last_resolved_score": "0-0-2",
+      "review_pending": true,
+      "calls": [
+        {
+          "frame_idx": 188,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "timestamp_s": 6.205,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "clip": "clip4.mp4",
+      "frames_tested": 240,
+      "seconds_tested": 8.0,
+      "starting_serving_team": "A",
+      "last_resolved_score": "0-0-2",
+      "review_pending": true,
+      "calls": [
+        {
+          "frame_idx": 232,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "timestamp_s": 7.733,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "clip": "clip5.mp4",
+      "frames_tested": 449,
+      "seconds_tested": 19.505,
+      "starting_serving_team": "B",
+      "last_resolved_score": "0-0-2",
+      "review_pending": true,
+      "calls": [
+        {
+          "frame_idx": 441,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "timestamp_s": 19.157,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "clip": "match2.mp4",
+      "frames_tested": 280,
+      "seconds_tested": 9.333,
+      "starting_serving_team": "A",
+      "last_resolved_score": "0-0-2",
+      "review_pending": true,
+      "calls": [
+        {
+          "frame_idx": 278,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "timestamp_s": 9.267,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "clip": "match_hd_1min.mp4",
+      "frames_tested": 1440,
+      "seconds_tested": 48.0,
+      "starting_serving_team": "B",
+      "last_resolved_score": "0-0-2",
+      "review_pending": true,
+      "calls": [
+        {
+          "frame_idx": 156,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "timestamp_s": 5.2,
+          "applied": false
+        },
+        {
+          "frame_idx": 851,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "timestamp_s": 28.367,
+          "applied": false
+        },
+        {
+          "frame_idx": 1412,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "timestamp_s": 47.067,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "clip": "upload_ec972094e3e480cf79ca7e54.mp4",
+      "frames_tested": 112,
+      "seconds_tested": 4.851,
+      "starting_serving_team": "A",
+      "last_resolved_score": "1-0-2",
+      "review_pending": false,
+      "calls": [
+        {
+          "frame_idx": 89,
+          "winner_team": "A",
+          "fault_type": "NET_FAULT",
+          "reason": "NET_FAULT",
+          "timestamp_s": 3.854,
+          "applied": true
+        }
+      ]
+    }
+  ]
+}

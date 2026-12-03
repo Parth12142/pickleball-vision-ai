@@ -26,6 +26,7 @@ from frontend.clip_score_review import render_telemetry_video
 from pbbase.court.homography import CourtCalibrator
 from pbbase.pipeline import BasePerceptionPipeline
 from pbbase.rules import MatchScoreTracker
+from pbbase.rules.basic_scoring import basic_doubles_decisions
 from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions, score_decisions
 from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
@@ -399,7 +400,8 @@ def parse_args():
     parser.add_argument("--out-dir", "--output", "-o", dest="out_dir", default=None, help="Output directory")
     parser.add_argument("--no-preview", action="store_true", help="Disable generating diagnostic preview video")
     parser.add_argument("--minimap", action="store_true", help="Overlay 2D minimap inside rendered preview video")
-    parser.add_argument("--rally-score", nargs=2, type=int, metavar=("A", "B"), default=None, help="Confirmed entering rally score (e.g. --rally-score 0 0) for mid-rally clips")
+    parser.add_argument("--rally-score", nargs=2, type=int, metavar=("A", "B"), default=None,
+                        help="Confirmed entering score. Omit to start doubles automatically at 0-0-2.")
     parser.add_argument("--serving-team", choices=("A", "B"), default=None, help="Serving team ('A' or 'B') when supplying --rally-score")
     parser.add_argument("--server-number", type=int, choices=(1, 2), default=None, help="Starting doubles server number")
     parser.add_argument("--score-format", choices=("doubles", "singles", "rally"), default="doubles", help="Scoring format: doubles side-out, singles side-out, or rally scoring")
@@ -601,10 +603,15 @@ def main():
     if verify_report["refined"]:
         with open(out_json, "w", encoding="utf-8") as f:
             json.dump(telem, f, indent=2)
-    # Re-evaluate with the supplied serving side after refinement. In a general
-    # clip the serve itself may be missing, so do not infer a service fault from
-    # an assumed formation when the initial state is supplied.
-    eff_serving = args.serving_team or rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team") or "A"
+    # Build the scoreboard from refined observations. Keep the tracker in
+    # mid-rally mode because the video may begin after paddle contact.
+    automatic_doubles = args.score_format == "doubles" and args.rally_score is None and score_snapshots is None
+    if automatic_doubles:
+        detected_serving, decisions = basic_doubles_decisions(
+            telem, video_path=clip_path, ball_detector=pipeline.ball_detector)
+    else:
+        detected_serving = rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team")
+    eff_serving = args.serving_team or detected_serving or "A"
     rule_res = MatchScoreTracker().analyze_clip_telemetry(
         telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
     frame_rules = rule_res["frame_rules"]
@@ -623,8 +630,8 @@ def main():
             events = [{"frame_idx": args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"]),
                        "winner_team": args.winner, "source": "reviewed"}]
         else:
-            decisions = score_decisions(
-                telem, starting_state_known=args.rally_score is not None)
+            if not automatic_doubles:
+                decisions = score_decisions(telem, starting_state_known=args.rally_score is not None)
             events = inferred_timeline_events(decisions)
             suggestions = report_score_decisions(decisions)
         audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
@@ -636,7 +643,8 @@ def main():
         json.dump({"video_path": clip_path, "score_format": args.score_format,
                    "starting_score": eff_rally_score, "starting_serving_team": eff_serving,
                    "starting_server_number": eff_server_num, "events": audit,
-                   "score_source": "reviewed_broadcast" if score_snapshots is not None else "rally_events",
+                   "score_source": ("reviewed_broadcast" if score_snapshots is not None else
+                                    "automatic_doubles" if automatic_doubles else "rally_events"),
                    "timeline_frames": len(frame_rules), "max_frames": summary["max_frames"],
                    "truncated": summary["truncated"],
                    "suggested_outcome": suggestions[0] if suggestions else None,
@@ -662,7 +670,6 @@ def main():
     ground_bounces = [b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]
     tb_sum = rule_res["two_bounce_summary"]
     nvz_sum = rule_res["nvz_summary"]
-    score_call = (frame_rules[-1]["score_call"] if frame_rules and not frame_rules[-1].get("score_unverified") else "SCORE REVIEW")
 
     print("\n" + "=" * 80)
     print(f" ✅ EXECUTION COMPLETED SUCCESSFULLY (End: {ts_end})")
@@ -685,6 +692,8 @@ def main():
     if score_snapshots is not None:
         last_score = frame_rules[-1].get("rally_score")
         serve_lbl = f"{last_score[0]}-{last_score[1]} (reviewed source scoreboard)" if last_score else "SCORE REVIEW"
+    elif frame_rules and frame_rules[-1].get("score_pending_review"):
+        serve_lbl = f"{frame_rules[-1]['score_call']} (last resolved score, review pending)"
     elif not frame_rules or frame_rules[-1].get("score_unverified"):
         serve_lbl = "SCORE REVIEW (starting score or rally outcome unknown)"
     else:

@@ -573,6 +573,7 @@ class BroadcastAnimator:
 
         r_state = rule_frame.get("rally_state", "RALLY_LIVE")
         review_score = bool(rule_frame.get("score_unverified"))
+        hide_score = review_score and not rule_frame.get("score_pending_review")
         rally_score = rule_frame.get("rally_score")
         # An unverified starting serve cannot support a USAP point or side-out
         # call. A separately confirmed rally winner may still be displayed.
@@ -604,6 +605,8 @@ class BroadcastAnimator:
             state_lbl = "2ND SERVER"
         elif is_point:
             state_lbl = "POINT!"
+        elif rule_frame.get("score_pending_review"):
+            state_lbl = "REVIEW PENDING"
         else:
             state_lbl = "SCORE REVIEW" if review_score and rally_score is None else "SCOREBOARD"
         if rule_frame.get("score_source") == "reviewed_broadcast":
@@ -626,7 +629,7 @@ class BroadcastAnimator:
 
         display_server = rule_frame.get("display_server_number")
         score_call = (f"{rally_score[0]}-{rally_score[1]}" + (f"-{display_server}" if display_server is not None else "") if rally_score is not None
-                      else "?-?" if review_score else rule_frame.get("score_call", "0-0-2"))
+                      else "?-?" if hide_score else rule_frame.get("score_call", "0-0-2"))
         pill_bg = (40, 235, 210) if has_result else (240, 248, 242)
         sx1, sy1 = bx2 - int(round(108 * sc)), by1 + int(round(5 * sc))
         sx2, sy2 = bx2 - int(round(8 * sc)), by1 + int(round(31 * sc))
@@ -637,8 +640,8 @@ class BroadcastAnimator:
         srv_team = None if review_score else rule_frame.get("serving_team", "A")
         mark_a = "*" if srv_team == "A" else ""
         mark_b = "*" if srv_team == "B" else ""
-        score_a = rally_score[0] if rally_score is not None else "?" if review_score else rule_frame.get("score_a", 0)
-        score_b = rally_score[1] if rally_score is not None else "?" if review_score else rule_frame.get("score_b", 0)
+        score_a = rally_score[0] if rally_score is not None else "?" if hide_score else rule_frame.get("score_a", 0)
+        score_b = rally_score[1] if rally_score is not None else "?" if hide_score else rule_frame.get("score_b", 0)
         team_txt = f"{mark_a}TEAM A: {score_a}   |   {mark_b}TEAM B: {score_b}"
         cv2.putText(
             frame,

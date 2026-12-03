@@ -2,6 +2,13 @@
 from typing import Any, Dict, List, Optional
 
 NO_RALLY_LABEL = "No rally"
+UNKNOWN_START_REASON = "REVIEW: starting score or serve is unknown"
+
+
+def visible_score_call(rule):
+    if rule.get('score_unverified') and not rule.get('score_pending_review'):
+        return 'SCORE REVIEW'
+    return rule.get('score_call', 'SCORE REVIEW')
 
 
 def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List[int],
@@ -39,6 +46,7 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
     number = server_number if scoring == 'doubles' else None
     event_index = 0
     uncertain = False
+    known_start = not any(str(event.get('reason', '')).startswith(UNKNOWN_START_REASON) for event in events)
     estimated = False
     last_state = 'RALLY_LIVE'
     last_event_frame: Optional[int] = None
@@ -82,6 +90,7 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
         rule.update(score_a=score[0], score_b=score[1], serving_team=serving,
                     receiving_team='B' if serving == 'A' else 'A', server_number=number,
                     score_call=NO_RALLY_LABEL if no_rally else call, score_unverified=uncertain,
+                    score_pending_review=uncertain and known_start,
                     score_estimated=estimated, rally_state=last_state)
     return audit
 
@@ -110,7 +119,8 @@ def apply_observed_score_timeline(frame_rules: List[Dict[str, Any]],
             i += 1
         rule.pop('rally_winner', None)
         rule.update(rally_score=score.copy() if score is not None else None,
-                    score_unverified=True, score_source='reviewed_broadcast' if score is not None else None,
+                    score_unverified=True, score_pending_review=False,
+                    score_source='reviewed_broadcast' if score is not None else None,
                     two_bounce_verified=False, rally_state='RALLY_LIVE')
     return [{'frame_idx': s['frame_idx'], 'score': s['score'].copy(),
              'source': 'reviewed_broadcast'} for s in snapshots]

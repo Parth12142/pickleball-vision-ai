@@ -651,5 +651,32 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "upload_ec972094e3e480cf79ca7e54.mp4": {
+    "resolution": [
+      1342,
+      758
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        497.0,
+        128.0
+      ],
+      [
+        832.0,
+        127.0
+      ],
+      [
+        1150.0,
+        588.0
+      ],
+      [
+        181.0,
+        588.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }
