@@ -1,11 +1,13 @@
 """Frame-aligned score progression for reviewed or inferred rally outcomes."""
 from typing import Any, Dict, List, Optional
 
+NO_RALLY_LABEL = "No rally"
+
 
 def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List[int],
                          serving_team: str, server_number: Optional[int],
                          scoring: str, events: List[Dict[str, Any]],
-                         highlight_frames: int = 45) -> List[Dict[str, Any]]:
+                         highlight_frames: int = 45, *, no_rally: bool = False) -> List[Dict[str, Any]]:
     """Apply rally results in order; an unresolved result prevents later score claims.
 
     Teams A/B are fixed camera sides. Each event contains a frame_idx and a
@@ -79,7 +81,8 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
         rule.pop('rally_winner', None)
         rule.update(score_a=score[0], score_b=score[1], serving_team=serving,
                     receiving_team='B' if serving == 'A' else 'A', server_number=number,
-                    score_call=call, score_unverified=uncertain, score_estimated=estimated, rally_state=last_state)
+                    score_call=NO_RALLY_LABEL if no_rally else call, score_unverified=uncertain,
+                    score_estimated=estimated, rally_state=last_state)
     return audit
 
 

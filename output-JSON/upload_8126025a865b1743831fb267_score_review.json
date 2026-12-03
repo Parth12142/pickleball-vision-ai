@@ -1,0 +1,1171 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_8126025a865b1743831fb267.mp4",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": null,
+  "starting_server_number": 2,
+  "score_format": "doubles",
+  "starting_state_source": "assumed",
+  "first_serve": null,
+  "start_notice": "ASSUMED START 0-0-2 (No serve detected)",
+  "events": [
+    {
+      "frame_idx": 60,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: Rally ending f60 (window f0\u201369)",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": null,
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW"
+    }
+  ],
+  "score_source": "rally_events",
+  "timeline_frames": 112,
+  "timeline": [
+    {
+      "frame_idx": 0,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 1,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 2,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 3,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 4,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 5,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 6,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 7,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 8,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 9,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 10,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 11,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 12,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 13,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 14,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 15,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 16,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 17,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 18,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 19,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 20,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 21,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 22,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 23,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 24,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 25,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 26,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 27,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 28,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 29,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 30,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 31,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 32,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 33,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 34,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 35,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 36,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 37,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 38,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 39,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 40,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 41,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 42,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 43,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 44,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 45,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 46,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 47,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 48,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 49,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 50,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 51,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 52,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 53,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 54,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 55,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 56,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 57,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 58,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 59,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": false,
+      "rally_state": "RALLY_LIVE"
+    },
+    {
+      "frame_idx": 60,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 61,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 62,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 63,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 64,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 65,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 66,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 67,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 68,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 69,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 70,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 71,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 72,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 73,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 74,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 75,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 76,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 77,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 78,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 79,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 80,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 81,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 82,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 83,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 84,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 85,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 86,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 87,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 88,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 89,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 90,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 91,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 92,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 93,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 94,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 95,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 96,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 97,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 98,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 99,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 100,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 101,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 102,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 103,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 104,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 105,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 106,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 107,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 108,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 109,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 110,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    },
+    {
+      "frame_idx": 111,
+      "score_call": "0-0-2",
+      "score_a": 0,
+      "score_b": 0,
+      "serving_team": null,
+      "server_number": 2,
+      "score_unverified": true,
+      "rally_state": "RALLY_REVIEW"
+    }
+  ],
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 60,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: Rally ending f60 (window f0\u201369)"
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 60,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: Rally ending f60 (window f0\u201369)"
+    }
+  ]
+}

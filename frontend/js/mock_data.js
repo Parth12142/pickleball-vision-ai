@@ -30,9 +30,9 @@ export const CLIPS_DATA = {
     },
     quality: {
       playersTracked: "4 / 4 Locked",
-      ballDetectionRate: "250 / 289 frames (86.5%)",
+      ballDetectionRate: "271 / 289 frames (93.8%)",
       nvzStatus: "SAFE (+112 mm)",
-      lineCallVerdict: "6 Bounces • OUT (-16 mm Far Baseline)"
+      lineCallVerdict: "4 Bounces • OUT (-16 mm Far Baseline)"
     },
     playerStats: [
       { id: "P1", team: "Near Team A", distM: "14.4 m", avgSpeed: "5.4 km/h", maxSpeed: "16.8 km/h", kitchenPct: "1%", baselinePct: "9%" },
@@ -43,9 +43,7 @@ export const CLIPS_DATA = {
     bounces: [
       { frame: 26, x: 0.11, y: 0.20, verdict: "IN", marginMm: 112.0, line: "Left Sideline Far", speedMph: 60.2 },
       { frame: 92, x: 0.10, y: 0.23, verdict: "IN", marginMm: 88.4, line: "Left Sideline Far", speedMph: 38.9 },
-      { frame: 146, x: 0.22, y: 0.23, verdict: "IN", marginMm: 132.0, line: "Far Court Left", speedMph: 23.5 },
       { frame: 201, x: 0.78, y: 0.21, verdict: "IN", marginMm: 94.2, line: "Far Court Right", speedMph: 43.2 },
-      { frame: 230, x: 0.48, y: 0.49, verdict: "IN", marginMm: 19.2, line: "NVZ Kitchen Far", speedMph: 75.0 },
       { frame: 263, x: 0.98, y: 0.01, verdict: "OUT", marginMm: -16.4, line: "Baseline Far", speedMph: 51.8 }
     ]
   },

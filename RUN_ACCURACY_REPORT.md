@@ -1,26 +1,26 @@
 # 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
-> **Last Updated**: `2026-12-01 17:51:39`  
-> **Total Pipeline Runs Recorded**: `99`  
+> **Last Updated**: `2026-12-03 11:32:00`  
+> **Total Pipeline Runs Recorded**: `115`  
 > **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
 
 ---
 
-## 🎯 Latest Execution Summary (`clip5.mp4`)
+## 🎯 Latest Execution Summary (`clip1.mp4`)
 
 | Metric | Result | Benchmark Target | Status |
 | :--- | :--- | :--- | :--- |
-| **Clip Name** | `clip5.mp4` | — | — |
-| **Resolution & Video FPS** | `1338x754` @ `23.02 FPS` | — | — |
-| **Frames Processed** | `449` frames | Full Rally | ✅ Analyzed |
-| **Inference Throughput** | **`3.98 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
-| **Ball Detection Rate** | **`47.9%`** (215 frames) | >= 85% Sustained | ⚠️ Tuning Required |
+| **Clip Name** | `clip1.mp4` | — | — |
+| **Resolution & Video FPS** | `1338x756` @ `22.86 FPS` | — | — |
+| **Frames Processed** | `264` frames | Full Rally | ✅ Analyzed |
+| **Inference Throughput** | **`4.17 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
+| **Ball Detection Rate** | **`81.8%`** (216 frames) | >= 85% Sustained | ⚠️ Tuning Required |
 | **Active Players Tracked** | **`4.0 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
 | **4-Corner Homography Fit Residual** | **`0.0000 ft`** | < 0.05 ft Corner Fit | ✅ 4-Corner Fit Converged |
 
 ### Generated Outputs for Latest Run:
-- 📊 **Structured JSON Telemetry**: [`output-JSON/clip5_base_telemetry.json`](output-JSON/clip5_base_telemetry.json)
-- 🎥 **Visual Overlay MP4**: [`outputs/clip5.mp4`](outputs/clip5.mp4)
+- 📊 **Structured JSON Telemetry**: [`output-JSON/clip1_base_telemetry.json`](output-JSON/clip1_base_telemetry.json)
+- 🎥 **Visual Overlay MP4**: [`outputs/clip1.mp4`](outputs/clip1.mp4)
 
 ---
 
@@ -28,6 +28,22 @@
 
 | Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | 4-Corner Fit Residual (ft) | FPS | Outputs |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| #115 | `2026-12-03 11:32:00` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 4.2 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
+| #114 | `2026-12-03 11:30:38` | **match1.mp4** | 1302x740 | 289 | **93.8%** (271f) | 4.0 / 4.0 | ✅ 0.0000 | 4.2 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |
+| #113 | `2026-12-03 10:49:30` | **upload_21041af2f4365c2e4d2a2062.mp4** | 1342x758 | 112 | **67.9%** (76f) | 3.48 / 4.0 | ✅ 0.0000 | 4.0 | [JSON](output-JSON/upload_21041af2f4365c2e4d2a2062_base_telemetry.json) | [MP4](outputs/upload_21041af2f4365c2e4d2a2062.mp4) |
+| #112 | `2026-12-03 10:47:00` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 4.2 | [JSON](output-JSON/match2_base_telemetry.json) | [MP4](outputs/match2.mp4) |
+| #111 | `2026-12-02 13:00:01` | **upload_369287eca1cc9196df1be602.mp4** | 1338x788 | 208 | **71.2%** (148f) | 4.0 / 4.0 | ✅ 0.0000 | 0.4 | [JSON](output-JSON/upload_369287eca1cc9196df1be602_base_telemetry.json) |
+| #110 | `2026-12-02 12:50:59` | **upload_24c7bb6c963d91d285285453.mp4** | 1338x788 | 208 | **71.2%** (148f) | 4.0 / 4.0 | ✅ 0.0000 | 0.5 | [JSON](output-JSON/upload_24c7bb6c963d91d285285453_base_telemetry.json) |
+| #109 | `2026-12-02 12:43:15` | **upload_1c302ee330a7a57bca15d2b9.mp4** | 1338x788 | 208 | **71.2%** (148f) | 4.0 / 4.0 | ✅ 0.0000 | 0.4 | [JSON](output-JSON/upload_1c302ee330a7a57bca15d2b9_base_telemetry.json) |
+| #108 | `2026-12-02 12:34:32` | **test_pro_tour_rally.mp4** | 854x480 | 200 | **72.5%** (145f) | 4.0 / 4.0 | ✅ 0.0000 | 0.3 | [JSON](output-JSON/test_pro_tour_rally_base_telemetry.json) |
+| #107 | `2026-12-02 12:24:10` | **match_mlp.mp4** | 1280x720 | 300 | **82.0%** (246f) | 4.0 / 4.0 | ✅ 0.0000 | 0.3 | [JSON](output-JSON/match_mlp_base_telemetry.json) |
+| #106 | `2026-12-02 12:09:17` | **upload_21041af2f4365c2e4d2a2062.mp4** | 1342x758 | 112 | **67.9%** (76f) | 3.48 / 4.0 | ✅ 0.0000 | 0.4 | [JSON](output-JSON/upload_21041af2f4365c2e4d2a2062_base_telemetry.json) |
+| #105 | `2026-12-02 12:04:19` | **match1.mp4** | 1302x740 | 289 | **86.5%** (250f) | 4.0 / 4.0 | ✅ 0.0000 | 0.2 | [JSON](output-JSON/match1_base_telemetry.json) |
+| #104 | `2026-12-02 11:43:36` | **match2.mp4** | 1296x738 | 280 | **90.4%** (253f) | 4.0 / 4.0 | ✅ 0.0000 | 0.1 | [JSON](output-JSON/match2_base_telemetry.json) |
+| #103 | `2026-12-02 11:12:34` | **rally_sample.mp4** | 640x360 | 300 | **67.3%** (202f) | 3.09 / 4.0 | ✅ 0.0000 | 0.2 | [JSON](output-JSON/rally_sample_base_telemetry.json) |
+| #102 | `2026-12-02 10:44:07` | **upload_e979be293bd841abb437d111.mp4** | 720x1280 | 470 | **32.6%** (153f) | 4.0 / 4.0 | ✅ 0.0000 | 0.4 | [JSON](output-JSON/upload_e979be293bd841abb437d111_base_telemetry.json) |
+| #101 | `2026-12-02 10:23:07` | **upload_dd9a7fc1c66561a115302893.mp4** | 720x1280 | 470 | **31.1%** (146f) | 4.0 / 4.0 | ✅ 0.0000 | 0.4 | [JSON](output-JSON/upload_dd9a7fc1c66561a115302893_base_telemetry.json) |
+| #100 | `2026-12-02 10:03:37` | **upload_a2b9a665e117b5021fe80d07.mp4** | 720x1280 | 470 | **31.1%** (146f) | 4.0 / 4.0 | ✅ 0.0000 | 0.5 | [JSON](output-JSON/upload_a2b9a665e117b5021fe80d07_base_telemetry.json) |
 | #99 | `2026-12-01 17:51:39` | **clip5.mp4** | 1338x754 | 449 | **47.9%** (215f) | 4.0 / 4.0 | ✅ 0.0000 | 4.0 | [JSON](output-JSON/clip5_base_telemetry.json) | [MP4](outputs/clip5.mp4) |
 | #98 | `2026-12-01 16:43:24` | **clip5.mp4** | 1338x754 | 449 | **47.9%** (215f) | 4.0 / 4.0 | ✅ 0.0000 | 4.3 | [JSON](output-JSON/clip5_base_telemetry.json) | [MP4](outputs/clip5.mp4) |
 | #97 | `2026-12-01 16:36:34` | **clip5.mp4** | 1338x754 | 449 | **52.6%** (236f) | 3.13 / 4.0 | ✅ 0.0000 | 6.2 | [JSON](output-JSON/clip5_base_telemetry.json) | [MP4](outputs/clip5.mp4) |

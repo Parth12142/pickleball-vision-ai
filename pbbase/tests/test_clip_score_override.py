@@ -7,6 +7,44 @@ import pytest
 from frontend import clip_score_review as review
 
 
+def test_solo_practice_shows_no_rally_without_a_review(tmp_path, monkeypatch):
+    from pbbase.rules.general_scoring import general_rally_windows, score_decisions
+
+    clip = "practice.mp4"
+    (tmp_path / "clips").mkdir()
+    (tmp_path / "output-JSON").mkdir()
+    (tmp_path / "clips" / clip).touch()
+    _, telemetry_path, report_path, _ = review.paths_for(tmp_path, clip)
+    telemetry = {
+        "fps": 30,
+        "telemetry_stream": [
+            {"frame_idx": i, "players": [{"court_ft": [8, 43]}],
+             "ball": {"court_ft": [8, 35] if i < 15 else [23, 19]}}
+            for i in range(30)
+        ],
+        "bounces": [{"frame_idx": 10, "court_ft": [8, 35]}],
+    }
+    state = {"starting_score": [0, 0], "starting_serving_team": "A", "starting_server_number": 2,
+             "score_format": "doubles"}
+    stale = {"frame_idx": 10, "winner_team": None, "source": "inferred", "reason": "REVIEW: Rally ending f10"}
+    telemetry_path.write_text(json.dumps(telemetry))
+    report_path.write_text(json.dumps({**state, "events": [stale]}))
+
+    assert not general_rally_windows(telemetry)
+    assert not score_decisions(telemetry, starting_state_known=False)
+    telem, saved, revision = review.load_review(tmp_path, clip)
+    result = review.result_for(tmp_path, clip, telem, saved, revision)
+    assert result["score_call"] == "No rally"
+    assert result["review"]["events"] == []
+    frames, audit = review.review_frames(telem, state, [])
+    assert audit == []
+    drawn = []
+    monkeypatch.setattr(cv2, "putText", lambda frame, label, *args: drawn.append(label))
+    animator = review.BroadcastAnimator(calibrator=review.CourtCalibrator())
+    animator._draw_scoreboard_overlay(np.zeros((360, 640, 3), dtype=np.uint8), frames[-1])
+    assert drawn == ["No rally"]
+
+
 def test_manual_outcomes_edit_add_delete_and_reject_duplicate_frames():
     saved = {"events": [
         {"frame_idx": 8, "winner_team": None, "reason": "REVIEW: lost ball", "source": "inferred"},

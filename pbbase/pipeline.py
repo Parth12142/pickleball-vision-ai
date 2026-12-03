@@ -207,6 +207,8 @@ class BasePerceptionPipeline:
     ) -> Dict[str, Any]:
         if not os.path.exists(video_path):
             raise FileNotFoundError(f"Input video not found: {video_path}")
+        if max_frames is not None and max_frames < 1:
+            raise ValueError("max_frames must be positive or None for the full clip")
 
         do_render_minimap = render_minimap if render_minimap is not None else self.render_minimap
         m_pos = minimap_position if minimap_position is not None else self.minimap_position
@@ -235,7 +237,7 @@ class BasePerceptionPipeline:
         if effective_corners and len(effective_corners) == 4:
             self.court_calibrator.calibrate(effective_corners, image_size=(w, h))
 
-        frames_to_read = min(total_frames, max_frames) if max_frames else total_frames
+        frames_to_read = min(total_frames, max_frames) if max_frames is not None else total_frames
         print(f"[BasePerceptionPipeline] Processing Pass 1 (Perception): {video_path} ({w}x{h} @ {fps:.1f} FPS, {frames_to_read} frames)")
 
         t0 = time.time()
@@ -253,9 +255,9 @@ class BasePerceptionPipeline:
         # =====================================================================
         # PASS 1: Object Detection, Canonical Tracking & Bounce Kinetics
         # =====================================================================
-        while cap.isOpened():
+        while max_frames is None or frame_idx < max_frames:
             ok, frame = cap.read()
-            if not ok or (max_frames and frame_idx >= max_frames):
+            if not ok:
                 break
 
             timestamp_s = frame_idx / fps
@@ -314,7 +316,16 @@ class BasePerceptionPipeline:
                 elapsed = time.time() - t0
                 print(f"  Processed {frame_idx}/{frames_to_read} frames ({frame_idx / max(0.01, elapsed):.1f} FPS)...")
 
+        truncated = max_frames is not None and frame_idx == max_frames and cap.grab()
         cap.release()
+        if frame_idx == 0:
+            raise RuntimeError(f"No frames could be decoded from {video_path}")
+        # OpenCV may estimate frame counts from duration for formats such as WebM.
+        # MP4 and MOV provide a sample count, so a short read there is an error.
+        if os.path.splitext(video_path)[1].lower() in (".mp4", ".mov") and frame_idx < frames_to_read:
+            raise RuntimeError(f"Decoded only {frame_idx} of {frames_to_read} expected frames from {video_path}")
+        if truncated:
+            print(f"[Warning] Frame limit reached. Only the first {frame_idx} frames were analyzed.")
 
         # Scrub speculative dead-end coasting & short orphan ghost tracks BEFORE SG / 3D fitting
         _scrub_unconfirmed_coast_tails(telemetry_stream)
@@ -399,7 +410,9 @@ class BasePerceptionPipeline:
             for r_idx in range(len(telemetry_stream)):
                 ok_v, v_frame = cap_vis.read()
                 if not ok_v:
-                    break
+                    cap_vis.release()
+                    writer.release()
+                    raise RuntimeError(f"Could not read source frame {r_idx} during preview rendering.")
 
                 t_r_start = time.time()
                 rec = telemetry_stream[r_idx]
@@ -482,6 +495,8 @@ class BasePerceptionPipeline:
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             "video_path": video_path,
             "total_frames_processed": frame_idx,
+            "max_frames": max_frames,
+            "truncated": truncated,
             "fps": round(fps, 2),
             "resolution": f"{w}x{h}",
             "elapsed_s": round(elapsed_total, 2),

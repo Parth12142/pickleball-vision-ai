@@ -622,14 +622,12 @@ export class CourtPinningWorkbench {
     if (hudStatus) hudStatus.textContent = `Initiating Perception Pipeline for ${this.activeClip}...`;
     if (hudBar) hudBar.style.width = "15%";
 
-    const clipMeta = this.availableClips.find((c) => c.name === this.activeClip);
     try {
       const res = await fetch("/api/run-pipeline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clip: this.activeClip || "match1.mp4",
-          frames: clipMeta?.total_frames || 300,
           multiscale: true,
         }),
       });

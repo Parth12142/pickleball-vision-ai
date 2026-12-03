@@ -543,5 +543,113 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "upload_9ef07f2e780da89ee986addd.mp4": {
+    "resolution": [
+      1280,
+      720
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        485.0,
+        122.0
+      ],
+      [
+        785.0,
+        122.0
+      ],
+      [
+        1146.0,
+        582.0
+      ],
+      [
+        112.0,
+        582.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_98d4b0313e6d6a9084339cca.mp4": {
+    "resolution": [
+      1302,
+      740
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        429.0,
+        175.0
+      ],
+      [
+        853.0,
+        175.0
+      ],
+      [
+        1079.0,
+        603.0
+      ],
+      [
+        210.0,
+        603.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_93a27a966876402f0eb219e8.mp4": {
+    "resolution": [
+      1280,
+      720
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        493.0,
+        156.0
+      ],
+      [
+        796.0,
+        153.0
+      ],
+      [
+        1033.0,
+        498.0
+      ],
+      [
+        125.0,
+        511.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_a34917c415733a692f1c09ac.mp4": {
+    "resolution": [
+      1342,
+      758
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        495.0,
+        132.0
+      ],
+      [
+        835.0,
+        129.0
+      ],
+      [
+        1142.0,
+        585.0
+      ],
+      [
+        187.0,
+        585.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }

@@ -9,10 +9,10 @@
   "starting_server_number": 2,
   "events": [
     {
-      "frame_idx": 204,
+      "frame_idx": 424,
       "winner_team": null,
       "source": "inferred",
-      "reason": "REVIEW: Rally ending f204 (window f183\u2013299)",
+      "reason": "REVIEW: Rally ending f424 (window f183\u2013441)",
       "before": {
         "score": [
           0,
@@ -26,18 +26,21 @@
     }
   ],
   "score_source": "rally_events",
+  "timeline_frames": 449,
+  "max_frames": null,
+  "truncated": false,
   "suggested_outcome": {
-    "frame_idx": 204,
+    "frame_idx": 424,
     "winner_team": null,
     "fault_type": "REVIEW",
-    "reason": "REVIEW: Rally ending f204 (window f183\u2013299)"
+    "reason": "REVIEW: Rally ending f424 (window f183\u2013441)"
   },
   "suggested_outcomes": [
     {
-      "frame_idx": 204,
+      "frame_idx": 424,
       "winner_team": null,
       "fault_type": "REVIEW",
-      "reason": "REVIEW: Rally ending f204 (window f183\u2013299)"
+      "reason": "REVIEW: Rally ending f424 (window f183\u2013441)"
     }
   ]
 }

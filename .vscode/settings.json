@@ -1,20 +1,33 @@
 {
-  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  "python.defaultInterpreterPath": "/home/pce118/Desktop/pickleball-vision-ai-main/.venv/bin/python",
+  "python.terminal.activateEnvironment": true,
+  "python.terminal.activateEnvInCurrentTerminal": true,
+  "terminal.integrated.profiles.linux": {
+    "Pickviz Bash (.venv)": {
+      "path": "/bin/bash",
+      "args": [
+        "--rcfile",
+        "${workspaceFolder}/.vscode/terminal-init.sh"
+      ],
+      "icon": "terminal-bash"
+    }
+  },
+  "terminal.integrated.defaultProfile.linux": "Pickviz Bash (.venv)",
   "python.analysis.extraPaths": [
     "${workspaceFolder}",
     "${workspaceFolder}/pbbase",
-    "${workspaceFolder}/.venv/lib/python3.14/site-packages",
+    "/home/pce118/Desktop/pickleball-vision-ai-main/.venv/lib/python3.14/site-packages",
     "/home/pce118/snap/antigravity-cli/common/.local/lib/python3.14/site-packages",
     "/home/pce118/snap/antigravity-cli/common/local/lib/python3.14/dist-packages",
-    "/snap/antigravity-cli/24/usr/lib/python3/dist-packages"
+    "/snap/antigravity-cli/current/usr/lib/python3/dist-packages"
   ],
   "python.autoComplete.extraPaths": [
     "${workspaceFolder}",
     "${workspaceFolder}/pbbase",
-    "${workspaceFolder}/.venv/lib/python3.14/site-packages",
+    "/home/pce118/Desktop/pickleball-vision-ai-main/.venv/lib/python3.14/site-packages",
     "/home/pce118/snap/antigravity-cli/common/.local/lib/python3.14/site-packages",
     "/home/pce118/snap/antigravity-cli/common/local/lib/python3.14/dist-packages",
-    "/snap/antigravity-cli/24/usr/lib/python3/dist-packages"
+    "/snap/antigravity-cli/current/usr/lib/python3/dist-packages"
   ],
   "python.analysis.typeCheckingMode": "basic",
   "python.analysis.diagnosticSeverityOverrides": {

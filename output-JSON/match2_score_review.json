@@ -5,46 +5,42 @@
     0,
     0
   ],
-  "starting_serving_team": "A",
+  "starting_serving_team": "B",
   "starting_server_number": 2,
   "events": [
     {
-      "frame_idx": 276,
-      "winner_team": "B",
+      "frame_idx": 0,
+      "winner_team": null,
       "source": "inferred",
-      "reason": "Shot flew out-of-bounds @ (16.0, -0.7)ft on f.276 without bouncing in-bounds -> Team B wins rally",
+      "reason": "REVIEW: starting score or serve is unknown",
       "before": {
         "score": [
           0,
           0
         ],
-        "serving_team": "A",
+        "serving_team": "B",
         "server_number": 2
       },
-      "after": {
-        "score": [
-          0,
-          0
-        ],
-        "serving_team": "B",
-        "server_number": 1
-      },
-      "state": "RALLY_ENDED_SIDE_OUT"
+      "after": null,
+      "state": "RALLY_REVIEW"
     }
   ],
   "score_source": "rally_events",
+  "timeline_frames": 280,
+  "max_frames": null,
+  "truncated": false,
   "suggested_outcome": {
-    "frame_idx": 276,
-    "winner_team": "B",
-    "reason": "Shot flew out-of-bounds @ (16.0, -0.7)ft on f.276 without bouncing in-bounds -> Team B wins rally",
-    "fault_type": "OUT_OF_BOUNDS"
+    "frame_idx": 0,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: starting score or serve is unknown"
   },
   "suggested_outcomes": [
     {
-      "frame_idx": 276,
-      "winner_team": "B",
-      "reason": "Shot flew out-of-bounds @ (16.0, -0.7)ft on f.276 without bouncing in-bounds -> Team B wins rally",
-      "fault_type": "OUT_OF_BOUNDS"
+      "frame_idx": 0,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: starting score or serve is unknown"
     }
   ]
 }

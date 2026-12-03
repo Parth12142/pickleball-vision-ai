@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
+from pbbase.rules.score_timeline import NO_RALLY_LABEL
 
 
 # Broadcast palette (BGR)
@@ -563,6 +564,12 @@ class BroadcastAnimator:
         bx1 = bx2 - box_w
         by2 = fh - 14
         by1 = by2 - box_h
+
+        if rule_frame.get("score_call") == NO_RALLY_LABEL:
+            cv2.rectangle(frame, (bx1, by1), (bx2, by2), (34, 78, 44), -1)
+            cv2.putText(frame, NO_RALLY_LABEL, (bx1 + int(12 * sc), by1 + int(27 * sc)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.64 * sc, (248, 250, 252), 2, cv2.LINE_AA)
+            return frame
 
         r_state = rule_frame.get("rally_state", "RALLY_LIVE")
         review_score = bool(rule_frame.get("score_unverified"))

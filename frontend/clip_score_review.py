@@ -13,9 +13,10 @@ from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264
 from pbbase.rules import MatchScoreTracker
 from pbbase.rules.general_scoring import (
-    GROUPED_REVIEW_PREFIX, inferred_timeline_events, net_end_signals, report_score_decisions, score_decisions,
+    GROUPED_REVIEW_PREFIX, inferred_timeline_events, net_end_signals, no_rally_detected,
+    report_score_decisions, score_decisions,
 )
-from pbbase.rules.score_timeline import apply_score_timeline
+from pbbase.rules.score_timeline import NO_RALLY_LABEL, apply_score_timeline
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON
 
 REASONS = (
@@ -54,6 +55,9 @@ def refresh_legacy_review(telem, saved):
     """Group unedited older reviews in memory while respecting saved corrections and dismissals."""
     original = saved.get("suggested_outcomes") or []
     events = saved.get("events") or []
+    if no_rally_detected(telem) and not any(event.get("source") == "reviewed" for event in events):
+        saved.update(events=[], suggested_outcomes=[], suggested_outcome=None)
+        return
     if any(str(event.get("reason")).startswith(GROUPED_REVIEW_PREFIX) for event in (*original, *events)):
         return
 
@@ -193,6 +197,7 @@ def review_frames(telem, state, events):
     audit = apply_score_timeline(
         frames, score, state["starting_serving_team"], state["starting_server_number"],
         state["score_format"], events, highlight_frames=max(1, round(float(telem.get("fps") or 30) * 2)),
+        no_rally=not events and no_rally_detected(telem),
     )
     return frames, audit
 
@@ -258,6 +263,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
     stream = telem["telemetry_stream"]
     state = starting_state(saved)
     events = editable_events(saved)
+    no_rally = not events and no_rally_detected(telem)
     pending = {event["frame_idx"] for event in events if event["winner_team"] is None}
     review_details = {}
     if pending:
@@ -271,14 +277,18 @@ def result_for(root, clip, telem, saved, revision, frames=None):
             detail = review_details.setdefault(frame, {})
             if "hypotheses" not in detail:
                 detail["hypotheses"] = [{**suggestion, "frame_idx": frame}]
-    if frames is None and state["starting_score"] is not None and state["starting_serving_team"]:
+    if frames is None and not no_rally and state["starting_score"] is not None and state["starting_serving_team"]:
         frames, _ = review_frames(telem, state, normalize_events(events, saved, stream[0]["frame_idx"], stream[-1]["frame_idx"]))
     final = frames[-1] if frames else {}
+    score_call = NO_RALLY_LABEL if no_rally else (
+        final.get("score_call", "SCORE REVIEW") if not final.get("score_unverified") else "SCORE REVIEW"
+    )
     return {
         "clip": clip, "frames_processed": len(stream),
+        "max_frames": telem.get("max_frames"), "truncated": telem.get("truncated", False),
         "ball_detect_pct": telem.get("ball_detection_rate_pct"),
         "bounces_detected": sum(b.get("is_ground_bounce", True) for b in telem.get("bounces", [])),
-        "score_call": final.get("score_call", "SCORE REVIEW") if not final.get("score_unverified") else "SCORE REVIEW",
+        "score_call": score_call,
         "suggested_outcomes": events, "preview_url": f"/outputs/{video.name}" if video.is_file() else f"/clips/{source.name}",
         "telemetry_url": f"/output-JSON/{telemetry.name}", "score_review_url": f"/output-JSON/{report.name}",
         "review": {"events": events, "starting_state": state, "revision": revision,

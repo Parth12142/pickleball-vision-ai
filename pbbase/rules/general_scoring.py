@@ -29,10 +29,21 @@ def court_team(point):
     return "A" if point[1] >= CourtGeometry.NET_Y_FT else "B"
 
 
+def _solo_practice(stream, observations):
+    sides = set()
+    for frame in stream:
+        players = frame.get("players", [])
+        if len(players) != 1 or not players[0].get("court_ft") or players[0].get("is_coasting"):
+            return False
+        sides.add(court_team(players[0]["court_ft"]))
+    return len(sides) == 1 and all(court_team(point) in sides or outside_distance(point) > 0
+                                   for _, point in observations)
+
+
 def general_rally_windows(telemetry):
     """Keep short occlusions inside a rally and discard inactive ball fragments."""
     observations = observed_positions(telemetry)
-    if not observations:
+    if not observations or _solo_practice(telemetry["telemetry_stream"], observations):
         return []
     fps = _resolve_fps(telemetry)
     gap = round(fps)
@@ -69,6 +80,14 @@ def general_rally_windows(telemetry):
             start = min(stream)
         windows.append((start, end))
     return windows
+
+
+def no_rally_detected(telemetry, windows=None):
+    """Distinguish observed activity without a rally from missing ball evidence."""
+    if windows is None:
+        windows = general_rally_windows(telemetry)
+    return not windows and bool(observed_positions(telemetry))
+
 
 def outside_distance(point):
     x, y = point
@@ -288,6 +307,8 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
     """Score only supported terminal events. Weak candidates retain their evidence."""
     if windows is None:
         windows = general_rally_windows(telemetry)
+    if suggestions is None and no_rally_detected(telemetry, windows):
+        return []
     decisions = _terminal_decisions(telemetry, suggestions, starting_state_known, windows)
     if not starting_state_known:
         return decisions

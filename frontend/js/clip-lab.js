@@ -535,15 +535,21 @@ function showResult(result) {
   $('clip-result-bounces').textContent = result.bounces_detected ?? '—';
   $('clip-result-frames').textContent = result.frames_processed ?? '—';
   $('clip-result-ball').textContent = result.ball_detect_pct == null ? '—' : `${result.ball_detect_pct}%`;
+  const warning = $('clip-truncation-warning');
+  warning.hidden = !result.truncated;
+  warning.textContent = result.truncated
+    ? `This result covers only the first ${result.frames_processed} frames. The video and score timeline end at the frame limit.`
+    : '';
   const outcomes = Array.isArray(result.suggested_outcomes) && result.suggested_outcomes.length
     ? result.suggested_outcomes
     : (result.suggested_outcome ? [result.suggested_outcome] : []);
-  $('clip-result-outcome').textContent = outcomes.length
+  const noRally = result.score_call === 'No rally';
+  $('clip-result-outcome').textContent = noRally ? '' : outcomes.length
     ? outcomes.map((o, i) => `${outcomes.length > 1 ? `Rally ${i + 1}: ` : 'Rally outcome: '}${o.winner_team ? formatTeamLabel(o.winner_team) + " · " : ""}${(o.reason || 'reason unavailable').replace(/_/g, ' ')} (frame ${o.frame_idx ?? '—'})`).join(' | ')
     : 'No terminal rally fault/winner was inferred within this clip window. Review the broadcast and score report.';
   showPanel('clip-result');
-  showScoreReview(result.review);
-  if (!result.review) {
+  showScoreReview(noRally ? null : result.review);
+  if (!noRally && !result.review) {
     getSavedReview(result.clip).then(savedResult => {
       if (clip === result.clip) showScoreReview(savedResult.review);
     }).catch(err => { if (clip === result.clip) showError(err.message); });
@@ -555,6 +561,11 @@ async function run(savePins) {
   showError();
   try {
     const score = scoreOptions();
+    const frameLimit = $('clip-frame-limit');
+    const frames = frameLimit.value === '' ? null : frameLimit.valueAsNumber;
+    if (frameLimit.validity.badInput || (frames !== null && (!Number.isSafeInteger(frames) || frames < 1))) {
+      throw new Error('Enter a positive whole-number frame limit or leave it blank.');
+    }
     if (savePins && !validPoints()) {
       throw new Error('Place four distinct corners in order (P1 Far-Left → P2 Far-Right → P3 Near-Right → P4 Near-Left) without crossing lines.');
     }
@@ -569,7 +580,7 @@ async function run(savePins) {
       saved = true;
       updatePins();
     }
-    await postJSON('/api/run-pipeline', { clip, frames: 300, multiscale: false, ...score });
+    await postJSON('/api/run-pipeline', { clip, frames, multiscale: false, ...score });
     showResult(await pollResult());
   } catch (err) {
     showPanel('clip-workbench');
@@ -682,6 +693,7 @@ $('clip-submit').addEventListener('click', async () => {
       );
     }
     clip = data.clip;
+    $('clip-frame-limit').value = '';
     setProgress('Detecting court lines on frame 0…', 50);
     await loadCourt();
   } catch (err) {

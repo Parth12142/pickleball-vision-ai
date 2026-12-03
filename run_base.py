@@ -22,11 +22,11 @@ PROJECT_ROOT = os.path.abspath(os.path.dirname(__file__))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from pbbase.court.broadcast_fx import BroadcastAnimator
+from frontend.clip_score_review import render_telemetry_video
 from pbbase.court.homography import CourtCalibrator
-from pbbase.pipeline import BasePerceptionPipeline, encode_h264
+from pbbase.pipeline import BasePerceptionPipeline
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.general_scoring import inferred_timeline_events, report_score_decisions, score_decisions
+from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions, score_decisions
 from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
 from scripts.render_broadcast_animation import apply_confirmed_score
@@ -629,13 +629,16 @@ def main():
             suggestions = report_score_decisions(decisions)
         audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
                                      eff_server_num, args.score_format, events,
-                                     highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))))
+                                     highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
+                                     no_rally=score_events is None and not events and no_rally_detected(telem))
     score_report_path = os.path.join(os.path.dirname(out_json), f"{stem}_score_review.json")
     with open(score_report_path, "w", encoding="utf-8") as dst:
         json.dump({"video_path": clip_path, "score_format": args.score_format,
                    "starting_score": eff_rally_score, "starting_serving_team": eff_serving,
                    "starting_server_number": eff_server_num, "events": audit,
                    "score_source": "reviewed_broadcast" if score_snapshots is not None else "rally_events",
+                   "timeline_frames": len(frame_rules), "max_frames": summary["max_frames"],
+                   "truncated": summary["truncated"],
                    "suggested_outcome": suggestions[0] if suggestions else None,
                    "suggested_outcomes": suggestions}, dst, indent=2)
     dt_s3 = time.time() - t_s3
@@ -647,53 +650,9 @@ def main():
         ts_s4 = datetime.datetime.now().strftime("%H:%M:%S")
         print(f"[{ts_s4}] Stage 4/4: Rendering single unified video with Scoreboard -> {out_video}...")
         os.makedirs(os.path.dirname(os.path.abspath(out_video)), exist_ok=True)
-        raw_tmp = out_video + ".tmp.mp4"
-
-        cap = cv2.VideoCapture(clip_path)
-        fps_v = cap.get(cv2.CAP_PROP_FPS) or summary["fps"]
-        vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        writer = cv2.VideoWriter(raw_tmp, cv2.VideoWriter_fourcc(*"mp4v"), fps_v, (vw, vh))
-
-        court_corners_px = [tuple(pt) for pt in telem.get("court", {}).get("corners_px", [])]
-        calibrator = CourtCalibrator(corners_px=court_corners_px if len(court_corners_px) == 4 else None)
-        if not calibrator.result.calibrated and len(court_corners_px) == 4:
-            calibrator.calibrate(court_corners_px, image_size=(vw, vh))
-
-        stream = telem.get("telemetry_stream", [])
-        bounces_by_f = {
-            int(b["frame_idx"]): b
-            for b in telem.get("bounces", [])
-            if b.get("is_ground_bounce", True)
-        }
-        animator = BroadcastAnimator(
-            calibrator=calibrator,
-            trail_len=20,
-            total_frames=len(stream),
-            fps=fps_v,
-            clip_name=stem,
-        )
-
-        for idx, rec in enumerate(stream):
-            ret, frame = cap.read()
-            if not ret:
-                break
-            fi = int(rec["frame_idx"])
-            vis = animator.render_frame(
-                frame=frame,
-                frame_idx=fi,
-                players=rec.get("players", []),
-                ball=rec.get("ball"),
-                bounce_event=bounces_by_f.get(fi),
-                rule_frame=frame_rules[idx] if idx < len(frame_rules) else None,
-            )
-            writer.write(vis)
-
-        cap.release()
-        writer.release()
-        encode_h264(raw_tmp, out_video)
+        render_telemetry_video(clip_path, out_video, telem, frame_rules)
         dt_s4 = time.time() - t_s4
-        summary["render_ms"] = round((dt_s4 / max(1, len(stream))) * 1000.0, 2)
+        summary["render_ms"] = round((dt_s4 / max(1, len(frame_rules))) * 1000.0, 2)
 
     dt_total = time.time() - t_total_start
     ts_end = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")

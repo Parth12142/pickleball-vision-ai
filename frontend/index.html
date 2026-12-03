@@ -521,7 +521,7 @@
               <div class="clip-score-grid"><label>Saved clip<select id="clip-review-library"></select></label>
               <button type="button" class="clip-secondary" id="clip-load-review" disabled>Open review</button></div>
             </details>
-            <button class="clip-submit" id="clip-submit" type="button" disabled>Upload &amp; set up court <span>↗</span></button><p class="clip-footnote">The first 300 frames are analyzed. Processing time depends on your video and server.</p>
+            <button class="clip-submit" id="clip-submit" type="button" disabled>Upload &amp; set up court <span>↗</span></button><p class="clip-footnote">Clip Lab analyzes the full clip by default. Processing time depends on your video and server.</p>
           </div>
           <div class="clip-card clip-workbench" id="clip-workbench" hidden>
             <div class="clip-card-top"><div><span class="clip-label">02 / COURT SETUP</span><h2>Put the court in focus.</h2></div><span class="clip-number">02</span></div>
@@ -535,11 +535,17 @@
               <fieldset><legend><i class="clip-pin-dot p4"></i>P4 · Near left</legend><label>X <input type="number" step="1" data-pin="3" data-axis="0"></label><label>Y <input type="number" step="1" data-pin="3" data-axis="1"></label></fieldset>
             </div>
             <details class="clip-score-options"><summary>Starting score <span>Optional</span></summary><p>Enter a known starting score to render live USAP scoreboard progression (0-0-2 Doubles, Singles, or Rally). Leave both scores blank if unknown to display SCORE REVIEW.</p><div class="clip-score-grid"><label>Near team (A) score<input id="clip-score-near" type="number" min="0" step="1" inputmode="numeric" value="0" placeholder="0"></label><label>Far team (B) score<input id="clip-score-far" type="number" min="0" step="1" inputmode="numeric" value="0" placeholder="0"></label><label>Serving team<select id="clip-serving-team"><option value="near">Near (Team A)</option><option value="far">Far (Team B)</option></select></label><label>Server number<select id="clip-server-number"><option value="2">Server #2</option><option value="1">Server #1</option></select></label><label>Scoring format<select id="clip-score-format"><option value="doubles">Doubles (0-0-2)</option><option value="singles">Singles (Side-out)</option><option value="rally">Rally Scoring</option></select></label></div></details>
+            <details class="clip-score-options">
+              <summary>Frame limit <span>Optional</span></summary>
+              <div class="clip-score-grid"><label>Maximum frames<input id="clip-frame-limit" type="number" min="1" step="1" placeholder="Full clip"></label></div>
+              <p>A frame limit can shorten the video and score timeline. Leave it blank to analyze the full clip.</p>
+            </details>
             <div class="clip-workbench-actions"><button class="clip-submit" id="clip-pin-run" type="button">Pin &amp; retrack court <span>↗</span></button><button class="clip-secondary" id="clip-reset-pins" type="button">Reset suggested pins</button><button class="clip-secondary" id="clip-run" type="button">Run without saving pins</button><button class="clip-secondary" id="clip-new" type="button">Choose another clip</button></div>
             <p class="clip-footnote">Pin &amp; retrack saves your four corners before processing. Running without saving uses the server’s existing or suggested court geometry.</p>
           </div>
           <div class="clip-card clip-progress" id="clip-progress" hidden aria-live="polite"><div class="clip-orbit" aria-hidden="true"><div class="clip-orbit-ball">✳</div></div><span class="clip-label">ANALYSIS IN PROGRESS</span><h2 id="clip-status">Getting your clip ready</h2><p>We’re preparing your broadcast view. Processing time varies by clip and server.</p><div class="clip-progress-track" role="progressbar" id="clip-progress-bar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="clip-progress-fill"></div></div><small id="clip-progress-text">Starting…</small></div>
           <div class="clip-card clip-result" id="clip-result" hidden><span class="clip-label">03 / BROADCAST REVIEW</span><h2>Your rally, ready to review.</h2><p>Watch the broadcast view and explore the tracking and score review.</p><video id="clip-output" controls playsinline></video><div class="clip-broadcast-stats"><div><span>SCORE CALL</span><strong id="clip-result-score">SCORE REVIEW</strong></div><div><span>GROUND BOUNCES</span><strong id="clip-result-bounces">—</strong></div><div><span>FRAMES ANALYZED</span><strong id="clip-result-frames">—</strong></div><div><span>BALL DETECTED</span><strong id="clip-result-ball">—</strong></div></div><p class="clip-result-note" id="clip-result-outcome"></p>
+            <p class="clip-result-note" id="clip-truncation-warning" role="status" hidden></p>
             <details class="clip-score-options" id="clip-review-editor" hidden>
               <summary>Correct rally outcomes</summary>
               <p>Correct the decision frame, winner, and reason. Leave a winner on REVIEW to keep the score under review.</p>

@@ -305,7 +305,7 @@ def _normalize_score_format(raw_fmt) -> str:
 
 def run_pipeline_worker(
     clip_name: str,
-    max_frames: int = 300,
+    max_frames: int | None = None,
     multiscale: bool = False,
     rally_score: list = None,
     serving_team: str = "near",
@@ -314,7 +314,7 @@ def run_pipeline_worker(
 ):
     global PIPELINE_STATUS
     from pbbase.rules.match_tracker import MatchScoreTracker
-    from pbbase.rules.general_scoring import inferred_timeline_events, report_score_decisions, score_decisions
+    from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions, score_decisions
     from pbbase.rules.score_timeline import apply_score_timeline
     from run_base import verify_and_refine_telemetry
 
@@ -423,6 +423,7 @@ def run_pipeline_worker(
             score_fmt,
             events,
             highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
+            no_rally=not events and no_rally_detected(telem),
         )
 
         with open(score_report_path, "w", encoding="utf-8") as dst:
@@ -434,6 +435,9 @@ def run_pipeline_worker(
                 "starting_server_number": srv_num,
                 "events": audit,
                 "score_source": "rally_events",
+                "timeline_frames": len(frame_rules),
+                "max_frames": summary["max_frames"],
+                "truncated": summary["truncated"],
                 "suggested_outcome": suggestions[0] if suggestions else None,
                 "suggested_outcomes": suggestions,
             }, dst, indent=2)
@@ -461,6 +465,8 @@ def run_pipeline_worker(
                 "result": {
                     "clip": base,
                     "frames_processed": summary["total_frames_processed"],
+                    "max_frames": summary["max_frames"],
+                    "truncated": summary["truncated"],
                     "processing_fps": summary["processing_fps"],
                     "ball_detect_pct": summary["ball_detection_rate_pct"],
                     "mean_players": summary["mean_players_per_frame"],
@@ -943,7 +949,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 extract_frame0_path(base)
                 if not auto_run:
                     return self.send_json(201, {"ok": True, "clip": base, "staged_only": True, "metadata": meta})
-                threading.Thread(target=run_pipeline_worker, args=(base, 300, False), daemon=True).start()
+                threading.Thread(target=run_pipeline_worker, args=(base,), daemon=True).start()
                 return self.send_json(202, {"ok": True, "clip": base, "metadata": meta})
             except Exception as exc:
                 if os.path.exists(path):
@@ -1232,7 +1238,9 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not os.path.exists(clip_path):
                 return self.send_json(404, {"ok": False, "error": f"Clip '{base}' not found in clips/"})
 
-            max_frames = int(data.get("frames", 300) or 300)
+            max_frames = data.get("frames")
+            if max_frames is not None and (type(max_frames) is not int or max_frames < 1):
+                return self.send_json(400, {"ok": False, "error": "frames must be a positive integer or null for the full clip."})
             multiscale = bool(data.get("multiscale", False))
             raw_score = data.get("rally_score")
             rally_score = None
