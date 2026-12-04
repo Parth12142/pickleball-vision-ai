@@ -337,7 +337,13 @@ class Ball3DReconstructor:
         f_end = valid_frames[-1]
         if not any(abs(f_end - af) < 4 for af in anchors):
             px = clean_pts[f_end]
-            h_end = 1.5
+            players_end = telemetry_stream[f_end].get("players", [])
+            best_p_end = self._find_closest_player_box(px[0], px[1], players_end)
+            h_end = (
+                self._estimate_paddle_height_ft(px[1], best_p_end["box"])
+                if best_p_end and self._dist_point_to_box(px[0], px[1], best_p_end["box"]) < 140.0 * norm_px
+                else 2.2
+            )
             cft = calibrator.pixel_to_court_at_height_ft(px[0], px[1], h_end) or calibrator.pixel_to_court_ft(px[0], px[1])
             if cft:
                 anchors[f_end] = ShotAnchor(
@@ -622,6 +628,19 @@ class Ball3DReconstructor:
                 prev_state = None
 
         box_half = max(3.5, round(6.0 * scale_px, 1))
+        # Ensure observed frames outside/between broken segments still use height-aware projection
+        # instead of raw z=0 ground-plane homography (which reverses direction on rising far shots).
+        if calibrator.result.pose_calibrated:
+            for k in obs_indices:
+                if k in reconstructed:
+                    continue
+                px_k = clean_pts[k]
+                if px_k is None:
+                    continue
+                cft_h = calibrator.pixel_to_court_at_height_ft(px_k[0], px_k[1], 2.5)
+                if cft_h is not None:
+                    reconstructed[k] = (float(cft_h[0]), float(cft_h[1]), 2.5, True)
+
         keys = sorted(reconstructed.keys())
         for k in keys:
             mx, my, mz, is_obs = reconstructed[k]

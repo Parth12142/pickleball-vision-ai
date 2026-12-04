@@ -10,7 +10,7 @@ import cv2
 
 from pbbase.court.broadcast_fx import BroadcastAnimator
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
-from pbbase.pipeline import encode_h264
+from pbbase.pipeline import encode_h264, has_variable_timing, presentation_time
 from pbbase.rules import MatchScoreTracker
 from pbbase.rules.general_scoring import (
     GROUPED_REVIEW_PREFIX, PENDING_SERVE_REASON, inferred_timeline_events, net_end_signals, no_rally_detected,
@@ -111,7 +111,7 @@ def refresh_legacy_review(telem, saved):
 def editable_events(saved):
     return [
         {**{key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")},
-         **{key: entry[key] for key in ("same_rally_review_frame",) if key in entry},
+         **{key: entry[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team") if key in entry},
          **({"state": entry["state"]} if entry.get("state") == "RALLY_SUPERSEDED_BY_REVIEW" else {})}
         for entry in saved.get("events", []) if "winner_team" in entry
         and not str(entry.get("reason", "")).startswith(UNKNOWN_START_REASON)
@@ -192,6 +192,9 @@ def normalize_events(entries, saved, first, last):
                          "reason": reason if reason in (*REASONS, SERVE_REVIEW_REASON) else "REVIEW",
                          "source": "reviewed"}
     for frame, previous in originals_by_frame.items():
+        for key in ("serve_frame", "serve_team"):
+            if key in previous:
+                events[frame][key] = previous[key]
         linked = moved.get(previous.get("same_rally_review_frame"))
         if linked is not None:
             if linked >= frame:
@@ -256,8 +259,11 @@ def render_telemetry_video(source, output, telem, frame_rules):
             stream = telem["telemetry_stream"]
             bounces = {int(b["frame_idx"]): b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)}
             animator = BroadcastAnimator(calibrator=calibrator, trail_len=20, total_frames=len(stream),
-                                         fps=fps, clip_name=Path(source).stem)
+                                         fps=float(telem.get("effective_fps") or telem.get("fps") or fps),
+                                         clip_name=Path(source).stem)
             source_frame = -1
+            source_time = None
+            frame_times = []
             for rec, rule in zip(stream, frame_rules, strict=True):
                 target = int(rec["frame_idx"])
                 while source_frame < target:
@@ -265,12 +271,17 @@ def render_telemetry_video(source, output, telem, frame_rules):
                     if not ok:
                         raise RuntimeError(f"Could not read source frame {target}.")
                     source_frame += 1
+                    source_time = presentation_time(capture, source_time, fps)
+                frame_times.append(source_time)
                 writer.write(animator.render_frame(
                     frame=frame, frame_idx=target, players=rec.get("players", []),
                     ball=rec.get("ball"), bounce_event=bounces.get(target), rule_frame=rule,
                 ))
             writer.release()
-            encode_h264(str(raw), str(output))
+            if has_variable_timing(frame_times, fps):
+                encode_h264(str(raw), str(output), timestamps=frame_times)
+            else:
+                encode_h264(str(raw), str(output))
     finally:
         if writer is not None:
             writer.release()
@@ -321,6 +332,8 @@ def result_for(root, clip, telem, saved, revision, frames=None):
         "review": {"events": events, "starting_state": state, "revision": revision,
                    "first_frame": stream[0]["frame_idx"], "last_frame": stream[-1]["frame_idx"],
                    "fps": float(telem.get("fps") or 30),
+                   "frame_timestamps": {r["frame_idx"]: r["timestamp_s"] for r in stream}
+                   if telem.get("variable_frame_rate") else {},
                    "details": review_details,
                    "reasons": REASONS},
     }

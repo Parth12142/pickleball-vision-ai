@@ -2,6 +2,32 @@ import pytest
 
 from pbbase.court.homography import CourtCalibrator
 from pbbase.tracking import bounce_replay
+from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
+
+
+@pytest.mark.parametrize("reachable", [False, True])
+def test_perspective_rebound_outside_paddle_reach(reachable):
+    corners = [(480, 139), (826, 140), (1180, 613), (144, 617)]
+    calibrator = CourtCalibrator(corners, image_size=(1336, 756))
+    observations = [(518.5, 352.6), (521.7, 387.6), (529.6, 468.9), (532.1, 483.9),
+                    (532.8, 484.0), (533.4, 485.8), (535.8, 494.9), (537.0, 502.4), (538.7, 512.2)]
+    player = {"box": [276, 458, 505, 753], "court_ft": [6, 41] if reachable else [5.5, 47.5]}
+    stream = [{"frame_idx": f, "timestamp_s": f / 24, "ball": {"pixel": pixel, "track_id": 1}, "players": [player]}
+              for f, pixel in enumerate(observations)]
+    result = SavitzkyGolayBounceAnalyzer().analyze_stream(stream, calibrator, fps=24)
+    assert (3 in [bounce["frame_idx"] for bounce in result["bounces"]]) is not reachable
+
+
+def test_perspective_bounce_with_uneven_frame_intervals():
+    calibrator = CourtCalibrator([(481, 138), (824, 138), (1183, 615), (146, 615)], image_size=(1336, 756))
+    observations = [(366.1, 384.1), (356.1, 423.2), (346.1, 466), (335.3, 485),
+                    (323.9, 486), (312.2, 489.1), (287.1, 500.3), (260, 519.5)]
+    timestamps = [0, 0.033, 0.067, 0.117, 0.151, 0.200, 0.251, 0.300]
+    player = {"box": [45, 450, 315, 755], "court_ft": [2.3, 47.5]}
+    stream = [{"frame_idx": f, "timestamp_s": ts, "ball": {"pixel": px, "track_id": 1}, "players": [player]}
+              for f, (px, ts) in enumerate(zip(observations, timestamps))]
+    result = SavitzkyGolayBounceAnalyzer().analyze_stream(stream, calibrator, fps=23.1)
+    assert any(bounce["frame_idx"] == 3 and bounce["timestamp_s"] == 0.117 for bounce in result["bounces"])
 
 
 @pytest.mark.parametrize("mode", ["recovered", "no_rebound", "already_recorded", "player_contact"])

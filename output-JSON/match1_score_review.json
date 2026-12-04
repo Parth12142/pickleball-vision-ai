@@ -5,42 +5,51 @@
     0,
     0
   ],
-  "starting_serving_team": "B",
+  "starting_serving_team": "A",
   "starting_server_number": 2,
   "events": [
     {
-      "frame_idx": 0,
-      "winner_team": null,
+      "frame_idx": 263,
+      "winner_team": "B",
       "source": "inferred",
-      "reason": "REVIEW: starting score or serve is unknown",
+      "reason": "OUT_OF_BOUNDS",
       "before": {
         "score": [
           0,
           0
         ],
-        "serving_team": "B",
+        "serving_team": "A",
         "server_number": 2
       },
-      "after": null,
-      "state": "RALLY_REVIEW"
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": false
     }
   ],
-  "score_source": "rally_events",
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
   "timeline_frames": 289,
   "max_frames": null,
   "truncated": false,
   "suggested_outcome": {
-    "frame_idx": 0,
-    "winner_team": null,
-    "fault_type": "REVIEW",
-    "reason": "REVIEW: starting score or serve is unknown"
+    "frame_idx": 263,
+    "winner_team": "B",
+    "fault_type": "OUT_OF_BOUNDS",
+    "reason": "OUT_OF_BOUNDS"
   },
   "suggested_outcomes": [
     {
-      "frame_idx": 0,
-      "winner_team": null,
-      "fault_type": "REVIEW",
-      "reason": "REVIEW: starting score or serve is unknown"
+      "frame_idx": 263,
+      "winner_team": "B",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS"
     }
   ]
 }

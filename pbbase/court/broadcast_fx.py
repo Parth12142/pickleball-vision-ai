@@ -129,14 +129,21 @@ class BroadcastAnimator:
         self.smoothed_feet: Dict[str, Tuple[float, float]] = {}
         self.active_bounces: List[Dict[str, Any]] = []
         self._minimap_trail: List[Optional[Tuple[float, float]]] = []
+        self._minimap_last_obs: Optional[Tuple[float, float]] = None
+        self._minimap_display_ball: Optional[Tuple[float, float]] = None
+        self._minimap_missing: int = 0
+        self._minimap_last_tid: Any = None
 
     def reset(self) -> None:
         self.cumulative_bounces = 0
         self.ball_trail_px.clear()
         self.smoothed_feet.clear()
         self.active_bounces.clear()
-        self.active_bounces.clear()
         self._minimap_trail.clear()
+        self._minimap_last_obs = None
+        self._minimap_display_ball = None
+        self._minimap_missing = 0
+        self._minimap_last_tid = None
 
     def _draw_court_wireframe(self, frame: np.ndarray, line_w: int = 2) -> np.ndarray:
         if not self.calibrator.result.calibrated:
@@ -434,14 +441,70 @@ class BroadcastAnimator:
             cv2.circle(frame, c2m(cx, cy), 2, (230, 150, 40), -1, cv2.LINE_AA)
 
         m_ball_ft = None
+        is_3d_ball = False
+        ball_tid = None
         if ball is not None:
-            m_ball_ft = ball.get("minimap_court_ft") or ball.get("court_ft")
-        if m_ball_ft is not None:
-            bx_ft = float(np.clip(m_ball_ft[0], -4.0, 24.0))
-            by_ft = float(np.clip(m_ball_ft[1], -4.0, 48.0))
-            self._minimap_trail.append((bx_ft, by_ft))
+            ball_tid = ball.get("track_id")
+            if ball.get("minimap_court_ft") is not None:
+                m_ball_ft = ball.get("minimap_court_ft")
+                is_3d_ball = True
+            elif ball.get("ground_shadow_ft") is not None:
+                m_ball_ft = ball.get("ground_shadow_ft")
+                is_3d_ball = True
+            elif ball.get("court_ft") is not None:
+                m_ball_ft = ball.get("court_ft")
+
+        track_changed = (
+            self._minimap_last_tid is not None
+            and ball_tid is not None
+            and ball_tid != self._minimap_last_tid
+        )
+        if track_changed:
+            self._minimap_trail.clear()
+            self._minimap_last_obs = None
+            self._minimap_display_ball = None
+            self._minimap_missing = 0
+
+        accepted_pt: Optional[Tuple[float, float]] = None
+        if m_ball_ft is not None and len(m_ball_ft) >= 2:
+            bx_raw, by_raw = float(m_ball_ft[0]), float(m_ball_ft[1])
+            if np.isfinite(bx_raw) and np.isfinite(by_raw):
+                bx_ft = float(np.clip(bx_raw, -4.0, 24.0))
+                by_ft = float(np.clip(by_raw, -4.0, 48.0))
+                if self._minimap_last_obs is not None:
+                    jump = float(np.hypot(bx_ft - self._minimap_last_obs[0], by_ft - self._minimap_last_obs[1]))
+                    step_limit = (5.2 if is_3d_ball else 3.6) * (self._minimap_missing + 1)
+                    if jump <= step_limit:
+                        accepted_pt = (bx_ft, by_ft)
+                else:
+                    accepted_pt = (bx_ft, by_ft)
+
+        if accepted_pt is not None:
+            self._minimap_last_obs = accepted_pt
+            self._minimap_missing = 0
+            if ball_tid is not None:
+                self._minimap_last_tid = ball_tid
+            if self._minimap_display_ball is None:
+                self._minimap_display_ball = accepted_pt
+            else:
+                ema = 0.58 if is_3d_ball else 0.34
+                self._minimap_display_ball = (
+                    self._minimap_display_ball[0] + ema * (accepted_pt[0] - self._minimap_display_ball[0]),
+                    self._minimap_display_ball[1] + ema * (accepted_pt[1] - self._minimap_display_ball[1]),
+                )
+            self._minimap_trail.append(self._minimap_display_ball)
         else:
-            self._minimap_trail.append(None)
+            self._minimap_missing += 1
+            if self._minimap_missing > 8:
+                self._minimap_display_ball = None
+                self._minimap_last_obs = None
+                self._minimap_trail.append(None)
+            elif self._minimap_display_ball is not None:
+                self._minimap_trail.append(self._minimap_display_ball)
+            else:
+                self._minimap_trail.append(None)
+
+        draw_ball_ft = self._minimap_display_ball
 
         if len(self._minimap_trail) > self.trail_len:
             self._minimap_trail = self._minimap_trail[-self.trail_len :]
@@ -477,8 +540,8 @@ class BroadcastAnimator:
             cv2.putText(frame, slot, (px - dot_r, py - dot_r - 3), cv2.FONT_HERSHEY_SIMPLEX, lbl_sc, (15, 20, 28), 2, cv2.LINE_AA)
             cv2.putText(frame, slot, (px - dot_r, py - dot_r - 3), cv2.FONT_HERSHEY_SIMPLEX, lbl_sc, (255, 255, 255), 1, cv2.LINE_AA)
 
-        if m_ball_ft is not None:
-            bpx, bpy = c2m(float(np.clip(m_ball_ft[0], -4.0, 24.0)), float(np.clip(m_ball_ft[1], -4.0, 48.0)))
+        if draw_ball_ft is not None:
+            bpx, bpy = c2m(float(np.clip(draw_ball_ft[0], -4.0, 24.0)), float(np.clip(draw_ball_ft[1], -4.0, 48.0)))
             cv2.circle(frame, (bpx, bpy), ball_r + 1, (15, 20, 28), -1, cv2.LINE_AA)
             cv2.circle(frame, (bpx, bpy), ball_r, BALL_MAGENTA, -1, cv2.LINE_AA)
             cv2.circle(frame, (bpx, bpy), max(2, ball_r // 3), (255, 255, 255), -1, cv2.LINE_AA)

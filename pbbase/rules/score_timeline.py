@@ -64,6 +64,12 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
             last_event_frame = ev['frame_idx']
             winner = ev.get('winner_team')
             estimated = estimated or ev.get('source') == 'inferred'
+            observed_server = ev.get('serve_team')
+            if (winner is not None and scoring != 'rally' and ev.get('source') == 'inferred'
+                    and observed_server in ('A', 'B') and observed_server != serving):
+                winner = None
+                ev = {**ev, 'winner_team': None,
+                      'reason': f'REVIEW: Team {observed_server} served but Team {serving} was due to serve'}
             before = {'score': score.copy(), 'serving_team': serving, 'server_number': number}
             if winner is None or not known_start:
                 uncertain = True

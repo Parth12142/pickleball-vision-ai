@@ -4,6 +4,28 @@ import pytest
 from pbbase.rules import net_recovery
 
 
+@pytest.mark.parametrize(("ending", "expected"), [
+    ("mesh_stop", (5, "B")),
+    ("clears_mesh", None),
+    ("missing_drop_frames", None),
+    ("tape_only", None),
+])
+def test_image_mesh_stop_separates_net_faults_from_tape_crossings(ending, expected):
+    pixels = [(190, 50), (177, 60), (165, 72), (152, 87), (140, 99), (128, 115),
+              (127, 120), (126, 127), (125, 133), (124, 142), (124, 145), (123, 143)]
+    if ending == "clears_mesh":
+        pixels[-1] = (110, 190)
+    if ending == "tape_only":
+        pixels[5] = (128, 106)
+    depths = [7, 9, 11, 15, 21.9, 23, 24, 25, 26, 28, 30, 32]
+    track = [(frame, [8, depth]) for frame, depth in enumerate(depths)
+             if ending != "missing_drop_frames" or frame not in (7, 8)]
+    frames = {frame: {"ball": {"pixel": pixel, "track_id": 2}} for frame, pixel in enumerate(pixels)}
+    projection = ([(10, 172), (280, 172)], [(10, 100), (280, 100)])
+
+    assert net_recovery.observed_net_mesh_stop(track, frames, projection, 23) == expected
+
+
 @pytest.mark.parametrize(("hitter", "recoveries", "resumed_play", "expected"), [
     ("B", {5: (52, 49), 8: (73, 75), 10: (79, 82)}, False, (5, "B")),
     ("A", {5: (52, 49), 8: (73, 75), 10: (79, 82)}, False, (5, "A")),

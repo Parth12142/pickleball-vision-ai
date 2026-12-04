@@ -10,9 +10,12 @@ Streams video frames through:
 Emits clean, structured perception telemetry JSON and diagnostic preview video.
 """
 import json
+from math import isfinite
 import os
+from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 from typing import Dict, List, Optional, Tuple, Any
 
@@ -37,6 +40,22 @@ PLAYER_THEMES = [
     {"primary": (80, 220, 0), "name": "P3"},    # Emerald Green
     {"primary": (0, 215, 255), "name": "P4"},   # Bright Gold
 ]
+
+
+def presentation_time(capture, previous, fps):
+    """Read the decoded frame time, falling back when the decoder has no timestamps."""
+    timestamp = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000
+    if isfinite(timestamp) and timestamp >= 0 and (previous is None or timestamp > previous):
+        return timestamp
+    return 0.0 if previous is None else previous + 1 / fps
+
+
+def has_variable_timing(timestamps, fps):
+    """Allow for timestamp rounding while detecting a mismatch with the nominal cadence."""
+    return bool(timestamps) and any(
+        abs(timestamp - timestamps[0] - index / fps) > max(0.002, 0.15 / fps)
+        for index, timestamp in enumerate(timestamps)
+    )
 
 
 def _default_ball_weights() -> str:
@@ -228,6 +247,9 @@ class BasePerceptionPipeline:
             raise RuntimeError(f"Could not open video file: {video_path}")
 
         fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        # Scoring windows still use the declared frame rate. Perception uses
+        # the actual presentation times and their average cadence.
+        nominal_fps = fps
         if fps <= 0 or np.isnan(fps):
             fps = 30.0
 
@@ -247,6 +269,8 @@ class BasePerceptionPipeline:
         frame_idx = 0
         player_counts = []
         paint_alignment = None
+        first_time = None
+        previous_time = None
 
         # Feature timing accumulators (seconds)
         t_player_total = 0.0
@@ -263,7 +287,10 @@ class BasePerceptionPipeline:
             if not ok:
                 break
 
-            timestamp_s = frame_idx / fps
+            previous_time = presentation_time(cap, previous_time, fps)
+            if first_time is None:
+                first_time = previous_time
+            timestamp_s = previous_time - first_time
 
             # 1. Calibrate Court + 3D Pose on first frame
             t_c_start = time.time()
@@ -310,7 +337,7 @@ class BasePerceptionPipeline:
 
             frame_record = {
                 "frame_idx": frame_idx,
-                "timestamp_s": round(timestamp_s, 3),
+                "timestamp_s": round(timestamp_s, 6),
                 "court_calibrated": self.court_calibrator.result.calibrated,
                 "players": active_players,
                 "ball": ball_result,
@@ -333,6 +360,11 @@ class BasePerceptionPipeline:
             raise RuntimeError(f"Decoded only {frame_idx} of {frames_to_read} expected frames from {video_path}")
         if truncated:
             print(f"[Warning] Frame limit reached. Only the first {frame_idx} frames were analyzed.")
+
+        frame_times = [record["timestamp_s"] for record in telemetry_stream]
+        variable_frame_rate = has_variable_timing(frame_times, fps)
+        if variable_frame_rate:
+            fps = (frame_idx - 1) / frame_times[-1]
 
         # Scrub speculative dead-end coasting & short orphan ghost tracks BEFORE SG / 3D fitting
         _scrub_unconfirmed_coast_tails(telemetry_stream)
@@ -416,7 +448,7 @@ class BasePerceptionPipeline:
             os.makedirs(os.path.dirname(os.path.abspath(out_preview)), exist_ok=True)
             raw_preview_tmp = f"{out_preview}.tmp.mp4"
             fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-            writer = cv2.VideoWriter(raw_preview_tmp, fourcc, fps, (w, h))
+            writer = cv2.VideoWriter(raw_preview_tmp, fourcc, nominal_fps, (w, h))
 
             self.court_minimap.configure_for_frame(w, h)
             self.court_minimap.reset()
@@ -468,7 +500,8 @@ class BasePerceptionPipeline:
 
             cap_vis.release()
             writer.release()
-            self._encode_h264(raw_preview_tmp, out_preview)
+            self._encode_h264(raw_preview_tmp, out_preview,
+                              timestamps=frame_times if variable_frame_rate else None)
             print(f"[BasePerceptionPipeline] Saved H.264 preview to: {out_preview}")
 
         elapsed_total = time.time() - t0
@@ -516,7 +549,9 @@ class BasePerceptionPipeline:
             "total_frames_processed": frame_idx,
             "max_frames": max_frames,
             "truncated": truncated,
-            "fps": round(fps, 2),
+            "fps": round(nominal_fps, 2),
+            "effective_fps": round(fps, 2),
+            "variable_frame_rate": variable_frame_rate,
             "resolution": f"{w}x{h}",
             "elapsed_s": round(elapsed_total, 2),
             "processing_fps": round(frame_idx / max(0.001, elapsed_total), 2),
@@ -753,11 +788,24 @@ class BasePerceptionPipeline:
 
         return vis
 
-    def _encode_h264(self, raw_path: str, target_path: str):
-        encode_h264(raw_path, target_path)
+    def _encode_h264(self, raw_path: str, target_path: str, *, timestamps=None):
+        encode_h264(raw_path, target_path, timestamps=timestamps)
 
 
-def encode_h264(raw_path: str, target_path: str):
+def _timestamp_expression(timestamps):
+    """Build a balanced lookup of output presentation times in microseconds."""
+    times = [round((timestamp - timestamps[0]) * 1_000_000) for timestamp in timestamps]
+
+    def expression(first, stop):
+        if stop - first == 1:
+            return str(times[first])
+        mid = (first + stop) // 2
+        return f"if(lt(N,{mid}),{expression(first, mid)},{expression(mid, stop)})"
+
+    return expression(0, len(times))
+
+
+def encode_h264(raw_path: str, target_path: str, *, timestamps=None):
     """Transcode a raw OpenCV MP4 file into H.264/yuv420p web-playable MP4."""
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
@@ -769,19 +817,31 @@ def encode_h264(raw_path: str, target_path: str):
 
     if ffmpeg_bin:
         cmd = [
-            ffmpeg_bin, "-y", "-v", "error", "-i", raw_path,
             "-c:v", "libx264", "-crf", "18", "-preset", "fast",
             "-pix_fmt", "yuv420p", "-movflags", "+faststart",
             target_path,
         ]
         try:
-            subprocess.run(cmd, check=True)
+            inputs = [ffmpeg_bin, "-y", "-v", "error", "-i", raw_path]
+            if timestamps:
+                with TemporaryDirectory() as temp:
+                    filters = Path(temp) / "timestamps.filter"
+                    filters.write_text(f"settb=1/1000000,setpts='{_timestamp_expression(timestamps)}'")
+                    timing = ["-filter_script:v", str(filters), "-fps_mode", "passthrough",
+                              "-enc_time_base", "1:1000000"]
+                    subprocess.run([*inputs, *timing, *cmd], check=True)
+            else:
+                subprocess.run([*inputs, *cmd], check=True)
             if os.path.exists(raw_path):
                 os.remove(raw_path)
             return
         except Exception as e:
+            if timestamps:
+                raise RuntimeError("Could not preserve the source video timing.") from e
             print(f"[warning] FFmpeg encode failed ({e}). Retaining raw video.")
 
+    if timestamps:
+        raise RuntimeError("FFmpeg is required to preserve variable frame timing.")
     if os.path.exists(raw_path):
         if os.path.exists(target_path):
             os.remove(target_path)

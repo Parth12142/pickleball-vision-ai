@@ -7,6 +7,60 @@ import cv2
 from pbbase.court.homography import CourtGeometry
 
 
+def observed_net_mesh_stop(track, frames, projection, fps):
+    """Find an observed shot that abruptly slows and remains against the mesh."""
+    if projection is None:
+        return None
+    ((left, bottom_left), (right, bottom_right)), ((_, top_left), (_, top_right)) = projection
+    if right <= left:
+        return None
+    pixels = [(f, point, ball["pixel"], ball.get("track_id")) for f, point in track
+              if (ball := frames[f]["ball"]).get("pixel") and not ball.get("gap_redetected")]
+    end = track[-1][0]
+    for i in range(2, len(pixels) - 3):
+        first, before, impact = pixels[i - 2:i + 1]
+        frame, _, (x, y), track_id = impact
+        if end - frame > round(0.65 * fps) or not left < x < right:
+            continue
+        ratio = (x - left) / (right - left)
+        top = top_left + ratio * (top_right - top_left)
+        base = bottom_left + ratio * (bottom_right - bottom_left)
+        height = base - top
+        if height <= 0 or not top + 0.12 * height <= y <= top + 0.45 * height:
+            continue
+        if (first[2][1] > top - 0.10 * height or abs(before[2][1] - top) > 0.10 * height
+                or frame - first[0] > max(2, round(0.10 * fps))):
+            continue
+
+        tail = pixels[i + 1:]
+        dropping = [sample for sample in tail if sample[0] - frame <= round(0.18 * fps)]
+        if len(dropping) < 3 or dropping[-1][0] - frame < round(0.13 * fps):
+            continue
+        if any(b[0] - a[0] > max(1, round(0.08 * fps)) for a, b in zip([impact, *dropping], dropping)):
+            continue
+        if track_id is None or any(sample[3] != track_id for sample in (first, before, *tail)):
+            continue
+        if any(abs(px - x) > 0.14 * height or not top + 0.10 * height <= py <= base + 0.10 * height
+               for _, _, (px, py), _ in tail):
+            continue
+        if any(b[2][1] < a[2][1] - 0.02 * height for a, b in zip([impact, *dropping], dropping)):
+            continue
+        last_frame, _, (last_x, last_y), _ = dropping[-1]
+        incoming = hypot(x - first[2][0], y - first[2][1]) / (frame - first[0])
+        outgoing = hypot(last_x - x, last_y - y) / (last_frame - frame)
+        if incoming * fps < 3 * height or outgoing > 0.5 * incoming or last_y - y < 0.24 * height:
+            continue
+        if tail[-1][2][1] < top + 0.38 * height:
+            continue
+
+        net_y = CourtGeometry.NET_Y_FT
+        lead = [point for f, point, _, tid in pixels[:i]
+                if frame - f <= round(0.32 * fps) and tid == track_id and abs(point[1] - net_y) >= 1]
+        if len(lead) >= 2 and all((point[1] < net_y) == (lead[0][1] < net_y) for point in lead):
+            return frame, "B" if lead[0][1] < net_y else "A"
+    return None
+
+
 def recover_net_fault(track, frames, projection, fps, video_path, detector):
     """Look for a shot that slows and drops into the projected mesh."""
     if projection is None or detector is None or video_path is None:

@@ -1,26 +1,26 @@
 # 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
-> **Last Updated**: `2026-12-03 11:32:00`  
-> **Total Pipeline Runs Recorded**: `115`  
+> **Last Updated**: `2026-12-04 12:41:07`  
+> **Total Pipeline Runs Recorded**: `116`  
 > **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
 
 ---
 
-## 🎯 Latest Execution Summary (`clip1.mp4`)
+## 🎯 Latest Execution Summary (`match1.mp4`)
 
 | Metric | Result | Benchmark Target | Status |
 | :--- | :--- | :--- | :--- |
-| **Clip Name** | `clip1.mp4` | — | — |
-| **Resolution & Video FPS** | `1338x756` @ `22.86 FPS` | — | — |
-| **Frames Processed** | `264` frames | Full Rally | ✅ Analyzed |
-| **Inference Throughput** | **`4.17 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
-| **Ball Detection Rate** | **`81.8%`** (216 frames) | >= 85% Sustained | ⚠️ Tuning Required |
+| **Clip Name** | `match1.mp4` | — | — |
+| **Resolution & Video FPS** | `1302x740` @ `30.0 FPS` | — | — |
+| **Frames Processed** | `289` frames | Full Rally | ✅ Analyzed |
+| **Inference Throughput** | **`3.25 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
+| **Ball Detection Rate** | **`93.8%`** (271 frames) | >= 85% Sustained | ✅ Target Met |
 | **Active Players Tracked** | **`4.0 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
 | **4-Corner Homography Fit Residual** | **`0.0000 ft`** | < 0.05 ft Corner Fit | ✅ 4-Corner Fit Converged |
 
 ### Generated Outputs for Latest Run:
-- 📊 **Structured JSON Telemetry**: [`output-JSON/clip1_base_telemetry.json`](output-JSON/clip1_base_telemetry.json)
-- 🎥 **Visual Overlay MP4**: [`outputs/clip1.mp4`](outputs/clip1.mp4)
+- 📊 **Structured JSON Telemetry**: [`output-JSON/match1_base_telemetry.json`](output-JSON/match1_base_telemetry.json)
+- 🎥 **Visual Overlay MP4**: [`outputs/match1.mp4`](outputs/match1.mp4)
 
 ---
 
@@ -28,6 +28,7 @@
 
 | Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | 4-Corner Fit Residual (ft) | FPS | Outputs |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| #116 | `2026-12-04 12:41:07` | **match1.mp4** | 1302x740 | 289 | **93.8%** (271f) | 4.0 / 4.0 | ✅ 0.0000 | 3.2 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |
 | #115 | `2026-12-03 11:32:00` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 4.2 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
 | #114 | `2026-12-03 11:30:38` | **match1.mp4** | 1302x740 | 289 | **93.8%** (271f) | 4.0 / 4.0 | ✅ 0.0000 | 4.2 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |
 | #113 | `2026-12-03 10:49:30` | **upload_21041af2f4365c2e4d2a2062.mp4** | 1342x758 | 112 | **67.9%** (76f) | 3.48 / 4.0 | ✅ 0.0000 | 4.0 | [JSON](output-JSON/upload_21041af2f4365c2e4d2a2062_base_telemetry.json) | [MP4](outputs/upload_21041af2f4365c2e4d2a2062.mp4) |

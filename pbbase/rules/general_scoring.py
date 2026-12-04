@@ -482,7 +482,7 @@ def _terminal_decisions(telemetry, suggestions, starting_state_known, windows):
     return sorted(decisions, key=lambda event: event["frame_idx"])
 
 
-def continue_past_serve_review(telemetry, decisions, *, supported_endings=()):
+def continue_past_serve_review(telemetry, decisions, *, supported_endings=(), windows=None):
     """Keep an opening serve review and the supported ending of its rally."""
     result = {event["frame_idx"]: event for event in decisions}
     def later_ending(events, after, end):
@@ -490,7 +490,7 @@ def continue_past_serve_review(telemetry, decisions, *, supported_endings=()):
                     and event["fault_type"] != "SERVE_FAULT" and after < event["frame_idx"] <= end),
                    key=lambda event: event["frame_idx"], default=None)
 
-    for landing in serve_landing_reviews(telemetry):
+    for landing in serve_landing_reviews(telemetry, windows):
         suggestion = landing["serve_landing"]
         if landing["debug_only"] or not _possible_serve_fault(suggestion):
             continue
@@ -504,26 +504,22 @@ def continue_past_serve_review(telemetry, decisions, *, supported_endings=()):
             continue
         pending = {**landing, "reason": PENDING_SERVE_REASON}
         result[frame] = pending
-        restarts = (restart["frame_idx"] for event in (*decisions, *supported_endings)
-                    for restart in event.get("unresolved_serve_restarts", []))
-        if any(frame < restart <= later["frame_idx"] for restart in restarts):
-            result[later["frame_idx"]] = {key: value for key, value in later.items()
-                                          if key != "same_rally_review_frame"}
-        else:
-            result[later["frame_idx"]] = {**later, "same_rally_review_frame": frame}
+        result[later["frame_idx"]] = {**later, "same_rally_review_frame": frame}
     return sorted(result.values(), key=lambda event: event["frame_idx"])
 
 
 def inferred_timeline_events(decisions):
     """Serialize through the established nullable-winner event fields."""
     return [{"frame_idx": e["frame_idx"], "winner_team": e["winner_team"], "source": "inferred",
-             "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame",) if key in e}}
+             "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team")
+                                       if key in e}}
             for e in decisions]
 
 
 def report_score_decisions(decisions):
     return [{key: event[key] for key in ("frame_idx", "winner_team", "fault_type", "reason",
-                                        "redetected_ball_frames", "next_serve_frame", "unresolved_serve_restarts",
+                                        "redetected_ball_frames", "serve_frame", "serve_team", "next_serve_frame",
+                                        "rally_window", "net_mesh_contact",
                                         "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
                                         "replayed_departure_frame")
              if key in event}

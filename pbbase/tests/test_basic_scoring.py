@@ -1,7 +1,7 @@
 import pytest
 
 from pbbase.court.homography import CourtCalibrator
-from pbbase.rules.basic_scoring import basic_doubles_decisions
+from pbbase.rules.basic_scoring import basic_doubles_decisions, score_clip_rallies
 from pbbase.rules.general_scoring import inferred_timeline_events
 from pbbase.rules.score_timeline import apply_score_timeline
 
@@ -59,6 +59,40 @@ def test_receivers_out_return_awards_point_to_serving_team():
     assert audit[0]["state"] == "RALLY_ENDED_POINT"
     assert frames[61]["score_call"] == "0-0-2"
     assert frames[62]["score_call"] == "1-0-2"
+
+
+def test_projected_out_bounce_stays_under_review_when_play_continues():
+    telemetry = _clip(
+        [[(0, 15, 44), (32, 5, -6), (38, 5, -2), (55, 10, 27), (62, 13, 34)]],
+        [(32, 5, -6)],
+    )
+    _, decisions, frames, audit = _score(telemetry)
+    assert decisions[0]["winner_team"] is None
+    assert audit[0]["state"] == "RALLY_REVIEW"
+    assert frames[-1]["score_call"] == "0-0-2"
+    assert frames[-1]["score_pending_review"]
+
+
+@pytest.mark.parametrize("ending", ["escaped", "reachable", "track_lost"])
+def test_in_bounds_bounce_past_receivers_requires_a_tracked_exit(ending):
+    end_frame, end_depth = (53, 46.2) if ending == "track_lost" else (56, 49.5)
+    telemetry = _clip(
+        [[(0, 15, 44), (25, 5, 8), (28, 5, 7), (49, 8, 40.8), (end_frame, 8, end_depth)]],
+        [(25, 5, 8), (49, 8, 40.8)],
+    )
+    for row in telemetry["telemetry_stream"]:
+        if ball := row["ball"]:
+            ball["track_id"] = 1
+        if ending == "reachable" and row["frame_idx"] >= 49:
+            row["players"] = [{"court_ft": [8, 44]}, {"court_ft": [5, 0]}]
+    _, _, frames, audit = _score(telemetry)
+    if ending == "escaped":
+        assert audit[-1]["reason"] == "UNRETURNED_WINNER"
+        assert audit[-1]["winner_team"] == "B"
+        assert frames[-1]["score_call"] == "0-0-1"
+    else:
+        assert audit[-1]["winner_team"] is None
+        assert frames[-1]["score_pending_review"]
 
 
 def test_wrong_diagonal_serve_sides_out():
@@ -134,16 +168,19 @@ def test_recognizes_the_next_serve_without_a_long_tracking_gap():
     assert frames[-1]["serving_team"] == "B"
 
 
-@pytest.mark.parametrize(("restart", "out"), [
-    ([(50, 15, 44), (65, 15, 44), (98, 5, -3), (103, 5, -5)], (98, 5, -3)),
-    ([(50, 5, 0), (65, 5, 0), (98, 15, 40), (103, 15, 41)], (98, 15, 40)),
-    ([(50, 5, 0), (78, 13, 31), (91, 15, 47), (100, 15, 49)], (91, 15, 47)),
+@pytest.mark.parametrize(("restart", "out", "pending_frame"), [
+    ([(50, 15, 44), (65, 15, 44), (98, 5, -3), (103, 5, -5)], (98, 5, -3), 98),
+    ([(50, 5, 0), (65, 5, 0), (98, 15, 40), (103, 15, 41)], (98, 15, 40), 103),
+    ([(50, 5, 0), (78, 13, 31), (91, 15, 47), (100, 15, 49)], (91, 15, 47), None),
 ])
-def test_keeps_existing_call_when_restart_or_followup_fault_is_unclear(restart, out):
+def test_keeps_existing_call_when_restart_or_followup_fault_is_unclear(restart, out, pending_frame):
     telemetry = _clip([[(0, 15, 44), (35, 5, -3), (38, 5, -5)], restart],
                       [(35, 5, -3), out])
-    _, decisions, frames, _ = _score(telemetry)
-    assert [event["frame_idx"] for event in decisions] == [35]
+    _, _, frames, audit = _score(telemetry)
+    assert [event["frame_idx"] for event in audit] == ([35] if pending_frame is None else [35, pending_frame])
+    if pending_frame is not None:
+        assert audit[1]["winner_team"] is None
+        assert audit[1]["serve_frame"] == 65
     assert frames[-1]["score_call"] == "0-0-1"
 
 
@@ -153,6 +190,29 @@ def test_clear_restart_does_not_decide_an_unobserved_fault():
         [(50, 5, 0), (65, 5, 0), (98, 15, 40), (103, 15, 41)],
     ], [(35, 5, 8), (98, 15, 40)])
     _, decisions, frames, _ = _score(telemetry)
-    assert decisions[0]["winner_team"] is None
-    assert decisions[0]["unresolved_serve_restarts"] == [{"frame_idx": 65, "serving_team": "B"}]
+    assert [event["winner_team"] for event in decisions] == [None, None]
+    assert decisions[0]["next_serve_frame"] == 65
+    assert decisions[1]["serve_frame"] == 65
     assert frames[-1]["score_call"] == "0-0-2"
+
+
+def test_baseline_return_after_a_recent_crossing_is_not_a_new_serve():
+    telemetry = _clip([[(0, 15, 44), (29, 5, 6), (64, 7, 5), (74, 12, 25),
+                        (80, 15, 43), (89, 15, 43), (119, 5, 8)]],
+                      [(29, 5, 6), (80, 15, 43), (119, 5, 8)])
+    _, decisions, _, _ = _score(telemetry)
+    assert [event["rally_window"] for event in decisions] == [(0, 119)]
+    assert "serve_frame" not in decisions[0]
+
+
+@pytest.mark.parametrize("automatic", [True, False])
+def test_serve_with_missing_contact_and_return_keeps_one_rally_window(automatic):
+    telemetry = _clip([
+        [(0, 15, 44), (35, 5, 8), (38, 5, 7)],
+        [(50, 5, 0), (65, 5, 0)],
+        [(78, 12, 27), (90, 15, 42)],
+        [(128, 7, 18), (144, 5, 4), (150, 5, 2)],
+    ], [(35, 5, 8), (144, 5, 4)])
+    _, decisions = score_clip_rallies(telemetry, automatic_doubles=automatic, starting_state_known=not automatic)
+    assert {tuple(event["rally_window"]) for event in decisions} == {(0, 38), (65, 150)}
+    assert all(event.get("serve_frame") == 65 for event in decisions if event["rally_window"][0] == 65)

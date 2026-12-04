@@ -504,6 +504,40 @@ class SavitzkyGolayBounceAnalyzer:
         return (incoming >= 10 * scale_px and all(d < -1.0 * scale_px for d in dy)
                 and (all(d > 2 * scale_px for d in dx) or all(d < -2 * scale_px for d in dx)))
 
+    @staticmethod
+    def _clear_perspective_rebound(stream, fi, landing, scale_px, fps):
+        """Verify a velocity arrest when a near-court rebound still moves down in the image."""
+        if fi < 2 or fi + 4 >= len(stream):
+            return False
+        x, y = landing
+        if not (0.5 < x < CourtGeometry.WIDTH_FT - 0.5 and CourtGeometry.NET_Y_FT < y < CourtGeometry.LENGTH_FT - 0.5):
+            return False
+        players = [p["court_ft"] for p in stream[fi].get("players", [])
+                   if p.get("court_ft") and p["court_ft"][1] >= CourtGeometry.NET_Y_FT
+                   and not p.get("is_coasting")]
+        if not players or any(math.dist(landing, player) < 6 for player in players):
+            return False
+        records = stream[fi - 2:fi + 5]
+        balls = [record.get("ball") or {} for record in records]
+        if any(not b.get("pixel") or b.get("interpolated") for b in balls):
+            return False
+        track_id = balls[0].get("track_id")
+        if track_id is None or any(b.get("track_id") != track_id for b in balls):
+            return False
+        pixels = [b["pixel"] for b in balls]
+        times = [record.get("timestamp_s", i / fps) for i, record in enumerate(records)]
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        if any(gap <= 0 for gap in gaps):
+            return False
+        vertical = [(b[1] - a[1]) / gap for a, b, gap in zip(pixels, pixels[1:], gaps)]
+        approach, incoming, *outgoing = vertical
+        if min(approach, incoming) < 10 * scale_px * fps:
+            return False
+        sideways = [b[0] - a[0] for a, b in zip(pixels[1:], pixels[2:])]
+        return (0 <= outgoing[0] <= 0.15 * incoming and 0 <= outgoing[1] <= 0.25 * incoming
+                and all(0 <= speed <= 0.7 * max(approach, incoming) for speed in outgoing)
+                and (all(move >= 0.5 for move in sideways) or all(move <= -0.5 for move in sideways)))
+
     def analyze_stream(
         self,
         stream: List[Dict[str, Any]],
@@ -599,7 +633,8 @@ class SavitzkyGolayBounceAnalyzer:
                 if (bx1 - reach) <= px[0] <= (bx2 + reach) and by1 <= px[1] <= (by2 - 0.20 * bh):
                     in_paddle_reach = True
                     break
-            if in_paddle_reach and not clear_rebound:
+            if (in_paddle_reach and not clear_rebound
+                    and not self._clear_perspective_rebound(stream, fi, cft, norm_px_scale, fps)):
                 continue
             if vertex_frames and fi - vertex_frames[-1] < max(4, int(round(fps * self.min_bounce_interval_s))):
                 continue

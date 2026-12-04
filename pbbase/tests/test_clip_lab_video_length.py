@@ -1,12 +1,26 @@
 import json
+import shutil
+import subprocess
 
 import cv2
 import numpy as np
 import pytest
 
 from frontend import serve
+from frontend.clip_score_review import render_telemetry_video
+from pbbase.pipeline import BasePerceptionPipeline
 from pbbase.rules.general_scoring import general_rally_windows, inferred_timeline_events, score_decisions
 from pbbase.rules.score_timeline import apply_score_timeline
+
+
+class EmptyDetector:
+    multiscale = False
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def detect(self, *args, **kwargs):
+        return []
 
 
 def video_stats(path):
@@ -29,15 +43,6 @@ def video_stats(path):
     ({"max_frames": 306}, 306, False),
 ])
 def test_clip_lab_video_length(tmp_path, monkeypatch, options, expected_frames, truncated):
-    class EmptyDetector:
-        multiscale = False
-
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def detect(self, *args, **kwargs):
-            return []
-
     monkeypatch.setattr(serve, "ROOT_DIR", str(tmp_path))
     monkeypatch.setattr(serve, "PIPELINE_STATUS", {})
     monkeypatch.setattr(serve, "PIPELINE_RESULTS", {})
@@ -88,3 +93,39 @@ def test_clip_ending_with_ball_in_play_has_no_outcome():
     audit = apply_score_timeline(frames, [1, 2], "A", 2, "doubles", inferred_timeline_events(decisions))
     assert all(event["after"] is None for event in audit)
     assert (frames[-1]["score_a"], frames[-1]["score_b"]) == (1, 2)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg encodes variable frame timing")
+def test_broadcast_preserves_variable_webm_timestamps(tmp_path, monkeypatch):
+    source = tmp_path / "variable.webm"
+    output = tmp_path / "broadcast.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=25",
+        "-vf", "settb=1/1000,setpts='if(lt(N,6),N*40,240+(N-6)*80)'",
+        "-frames:v", "12", "-fps_mode", "passthrough", "-enc_time_base", "1:1000", str(source),
+    ], check=True)
+
+    def timestamps(path):
+        capture = cv2.VideoCapture(str(path))
+        try:
+            values = []
+            while capture.grab():
+                values.append(capture.get(cv2.CAP_PROP_POS_MSEC) / 1000)
+            return values
+        finally:
+            capture.release()
+
+    monkeypatch.setattr("pbbase.pipeline.PlayerDetector", EmptyDetector)
+    monkeypatch.setattr("pbbase.pipeline.BallDetector", EmptyDetector)
+    telemetry_path = tmp_path / "telemetry.json"
+    corners = [(71, 42), (249, 42), (295, 157), (25, 157)]
+    BasePerceptionPipeline().process_video(str(source), out_json=str(telemetry_path), court_corners=corners)
+    telemetry = json.loads(telemetry_path.read_text())
+    render_telemetry_video(source, output, telemetry, [{} for _ in range(12)])
+    expected = [f * 0.04 for f in range(6)] + [0.24 + f * 0.08 for f in range(6)]
+    assert telemetry["variable_frame_rate"]
+    assert telemetry["fps"] == pytest.approx(video_stats(source)[2], abs=0.005)
+    assert telemetry["effective_fps"] == pytest.approx(11 / expected[-1], abs=0.005)
+    assert [frame["timestamp_s"] for frame in telemetry["telemetry_stream"]] == pytest.approx(expected, abs=0.002)
+    assert timestamps(source) == pytest.approx(expected, abs=0.002)
+    assert timestamps(output) == pytest.approx(expected, abs=0.002)

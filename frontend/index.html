@@ -11,6 +11,25 @@
 <body>
 
   <!-- ======================================================================
+       OPENING INTRO CURTAIN LOADER (COURT GREEN WORDMARK + PROGRESS BAR)
+       ====================================================================== -->
+  <div id="baseline-intro-loader" class="intro-curtain-loader" aria-label="Loading Pickviz">
+    <div class="intro-curtain-inner">
+      <div id="intro-wordmark" class="intro-wordmark">
+        <svg class="intro-ball-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M4.8 5.6A9 9 0 0 0 4.8 18.4"/>
+          <path d="M19.2 5.6a9 9 0 0 1 0 12.8"/>
+        </svg>
+        <span>Pickviz</span>
+      </div>
+      <div class="intro-progress-track">
+        <div id="intro-progress-fill" class="intro-progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
        LIVE 60 FPS PICKLEBALL RALLY & BOUNCE ANIMATION BACKGROUND
        ====================================================================== -->
   <canvas id="pickleball-bg-canvas" aria-hidden="true"></canvas>
@@ -178,7 +197,7 @@
         </section>
 
         <!-- Dark Rounded Showcase Banner (ONLY 2 VIDEOS + 2D COURT) -->
-        <section id="match-demo" class="dark-banner-sec">
+        <section id="match-demo" class="dark-banner-sec scroll-reveal">
 
           <div class="dark-banner-top">
             <div>
@@ -397,7 +416,7 @@
 
           <div class="match-demo-grid">
 
-            <!-- Left: Processed Match Video -->
+            <!-- Processed Match Video -->
             <div class="dark-panel main-match-panel">
               <div class="dark-panel-head">
                 <div class="dark-panel-title">
@@ -424,57 +443,60 @@
               </div>
             </div>
 
-            <!-- Right: Interactive 2D USAP Pickleball Court -->
-            <div class="dark-panel">
+            <!-- Right: Match Telemetry & Processing Breakdown -->
+            <div class="dark-panel match-telemetry-panel">
               <div class="dark-panel-head">
                 <div class="dark-panel-title">
-                  <span>2D Pickleball Court (20×44 ft)</span>
-                </div>
-
-                <div class="lens-pill-row">
-                  <button class="lens-pill active" data-lens="rally">2D Court</button>
-                  <button class="lens-pill" data-lens="heatmap">Heatmap</button>
-                  <button class="lens-pill" data-lens="kitchen">Kitchen NVZ</button>
-                  <button class="lens-pill" data-lens="var">In/Out</button>
+                  <span>Match Telemetry &amp; Processing</span>
                 </div>
               </div>
 
-              <div class="court-box">
-                <canvas id="demo-court-canvas"></canvas>
+              <div class="timing-strip timing-side-grid">
+                <div class="timing-pill-card">
+                  <small>Clip Duration</small>
+                  <strong id="t-clip-len">7.84s</strong>
+                </div>
+                <div class="timing-pill-card highlight">
+                  <small>Total Output Ready In</small>
+                  <strong id="t-total-sec">78.79s</strong>
+                </div>
+                <div class="timing-pill-card">
+                  <small>Player Detection</small>
+                  <strong id="t-players-sec">14.06s</strong>
+                </div>
+                <div class="timing-pill-card">
+                  <small>Ball Detection</small>
+                  <strong id="t-ball-sec">55.33s</strong>
+                </div>
+              </div>
+
+              <div class="match-telemetry-meta">
+                <div class="telemetry-meta-row">
+                  <span>Court Geometry</span>
+                  <strong>20×44 ft Homography</strong>
+                </div>
+                <div class="telemetry-meta-row">
+                  <span>Kitchen (NVZ)</span>
+                  <strong>7-ft Zone Monitored</strong>
+                </div>
+                <div class="telemetry-meta-row">
+                  <span>Minimap Sync</span>
+                  <strong>3D Ballistic + Trail</strong>
+                </div>
               </div>
 
               <div class="dark-panel-foot">
-                <span>20×44 ft Homography</span>
-                <span>7-ft Kitchen Zone Monitored</span>
+                <span>USAP 2026 Rules Engine</span>
+                <span>H.264 Broadcast Render</span>
               </div>
             </div>
 
-          </div>
-
-          <!-- 4-Card Processing Time Summary -->
-          <div class="timing-strip">
-            <div class="timing-pill-card">
-              <small>Clip Duration</small>
-              <strong id="t-clip-len">7.84s</strong>
-            </div>
-            <div class="timing-pill-card highlight">
-              <small>Total Output Ready In</small>
-              <strong id="t-total-sec">78.79s</strong>
-            </div>
-            <div class="timing-pill-card">
-              <small>Player Detection (YOLOv8s)</small>
-              <strong id="t-players-sec">14.06s</strong>
-            </div>
-            <div class="timing-pill-card">
-              <small>Ball Detection (TrackNetV2)</small>
-              <strong id="t-ball-sec">55.33s</strong>
-            </div>
           </div>
 
         </section>
 
         <!-- Player Telemetry Table (P1–P4) -->
-        <section id="player-stats" class="clean-sec">
+        <section id="player-stats" class="clean-sec scroll-reveal">
           <div class="sec-header">
             <div>
               <span class="sec-kicker">Match Telemetry</span>
@@ -509,9 +531,9 @@
          PAGE 2: 3-TIER BUSINESS SUBSCRIPTION PAGE
          (1. PADDLE FREE • 2. PADDLE PRO • 3. PADDLE PREMIUM)
          ==================================================================== -->
-    <section id="page-clip-lab" class="page-view hidden">
+    <section id="page-clip-lab" class="page-view scroll-reveal">
       <div class="page-container clip-lab">
-        <div class="clip-heading"><div><p class="clip-kicker">PICKVIZ / CLIP LAB</p><h1>YOUR GAME.<br><span>IN FOCUS.</span></h1><p>Upload a rally, line up the court and see your game in broadcast view.</p></div><div class="clip-heading-mark" aria-hidden="true">01 <span>/ THE LAB</span></div></div>
+        <div class="clip-heading"><div><p class="clip-kicker">PICKVIZ / CLIP LAB</p><h1>YOUR GAME.<br><span>IN FOCUS.</span></h1><p>Upload a rally, line up the court and see your game in broadcast view.</p></div><div class="section-dot-cluster" aria-hidden="true"><span style="width:14px;height:14px;right:12px;top:16px;transition-delay:120ms"></span><span class="accent" style="width:9px;height:9px;right:42px;top:6px;transition-delay:180ms"></span><span style="width:6px;height:6px;right:68px;top:24px;transition-delay:240ms"></span><span style="width:11px;height:11px;right:34px;top:34px;transition-delay:200ms"></span><span style="width:5px;height:5px;right:88px;top:12px;transition-delay:280ms"></span><span class="accent" style="width:7px;height:7px;right:62px;top:42px;transition-delay:320ms"></span><span style="width:4px;height:4px;right:104px;top:32px;transition-delay:360ms"></span></div></div>
         <div class="clip-layout"><div class="clip-main">
           <div class="clip-card" id="clip-upload-card"><div class="clip-card-top"><div><span class="clip-label">01 / YOUR VIDEO</span><h2>Start with a rally.</h2></div><span class="clip-number">01</span></div>
             <label class="clip-drop" id="clip-drop" for="clip-file" tabindex="0" role="button"><span class="clip-upload-icon" aria-hidden="true">↑</span><strong>Drop your clip here</strong><span>or <u>browse files</u> on your device</span><small>MP4, MOV or WebM · Up to 100 MB</small></label><input id="clip-file" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" hidden>
@@ -584,19 +606,18 @@
       </div>
     </section>
 
-    <section id="page-ai-coach" class="page-view hidden">
+    <section id="page-ai-coach" class="page-view scroll-reveal">
       <div class="page-container aicoach-shell">
 
         <!-- Top Hero & Sub-Mode Switcher -->
         <header class="aicoach-header">
           <div class="aicoach-header-copy">
             <div class="aicoach-kicker-pill">
-              <span class="aicoach-kicker-dot"></span>
-              <span>AI BIOMECHANICAL STROKE LAB • SCHEMA v1.2.0</span>
+              <span>PICKVIZ / AI COACH</span>
             </div>
             <h1 class="aicoach-title">ANALYSE EVERY <span>SWING.</span></h1>
             <p class="aicoach-subtitle">
-              17-keypoint RTMPose extraction with One-Euro (1€) adaptive smoothing, self-referential body scaling (<em>L</em><sub>ref</sub>), normalized wrist-speed impact detection, and camera-view honesty.
+              Full-body pose tracking with swing-speed impact detection, body-scaled mechanics, and camera-angle feedback.
             </p>
           </div>
 
@@ -920,7 +941,7 @@
       </div>
     </section>
 
-    <section id="page-subscriptions" class="page-view hidden">
+    <section id="page-subscriptions" class="page-view scroll-reveal">
       <div class="page-container">
         <div class="sub-hero-wrap">
 

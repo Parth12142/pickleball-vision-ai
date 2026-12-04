@@ -233,7 +233,7 @@ def verify_and_refine_telemetry(
     court_info = telem.get("court", {})
     corners_px = [tuple(pt) for pt in court_info.get("corners_px", [])]
     calibrator = CourtCalibrator(corners_px=corners_px if len(corners_px) == 4 else None)
-    fps = float(telem.get("fps") or 30.0)
+    fps = float(telem.get("effective_fps") or telem.get("fps") or 30.0)
     scale_px = calibrator.get_court_pixel_scale() if calibrator.result.calibrated else 1.0
     norm_s = max(0.42, scale_px)
 
@@ -312,7 +312,8 @@ def verify_and_refine_telemetry(
                     break
 
         clear_rebound = SavitzkyGolayBounceAnalyzer._clear_ground_rebound(stream, fi, norm_s)
-        if in_paddle_zone and not clear_rebound and b.get("source") != "bounce_replay":
+        if (in_paddle_zone and not clear_rebound and b.get("source") != "bounce_replay"
+                and not SavitzkyGolayBounceAnalyzer._clear_perspective_rebound(stream, fi, cft, norm_s, fps)):
             demoted_bounces += 1
             if 0 <= fi < len(stream):
                 stream[fi]["bounce"] = None

@@ -407,11 +407,20 @@ function addReviewRow(event) {
     if (Number.isFinite(frameInput.valueAsNumber)) {
       const video = $('clip-output');
       video.pause();
-      video.currentTime = frameInput.valueAsNumber / scoreReview.fps;
+      const frame = frameInput.valueAsNumber;
+      video.currentTime = scoreReview.frame_timestamps?.[frame] ?? frame / scoreReview.fps;
     }
   });
   row.append(legend, labeledReviewInput('Decision frame', frameInput),
     labeledReviewInput('Winner', winner), labeledReviewInput('Reason', reason), jump, remove, help);
+  if (Number.isInteger(event.serve_frame)) {
+    const serveTime = scoreReview.frame_timestamps?.[event.serve_frame] ?? event.serve_frame / scoreReview.fps;
+    row.append(reviewAction(`Jump to serve (${serveTime.toFixed(1)}s)`, () => {
+      const video = $('clip-output');
+      video.pause();
+      video.currentTime = serveTime;
+    }));
+  }
   const details = scoreReview.details?.[event.frame_idx] || {};
   row.dataset.lowSignal = details.low_signal ? 'true' : 'false';
   const notes = document.createElement('div');

@@ -172,9 +172,84 @@ class PickleballWebsiteApp {
     initCoach();
     this.stopLiveCoach = initLiveCoach();
     this.bindEvents();
+    this.initIntroLoader();
+    this.initScrollRevealAndSpy();
     this.loadClip(this.activeClipKey);
     this.checkDbAndSession();
     this.startLoop();
+  }
+
+  initIntroLoader() {
+    const curtain = document.getElementById("baseline-intro-loader");
+    if (!curtain) return;
+    const wordmark = document.getElementById("intro-wordmark");
+    const fillBar = document.getElementById("intro-progress-fill");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const minVisibleMs = reducedMotion ? 200 : 1250;
+    const exitMs = reducedMotion ? 100 : 820;
+
+    if (wordmark) {
+      requestAnimationFrame(() => wordmark.classList.add("visible"));
+    }
+    if (fillBar) {
+      setTimeout(() => fillBar.classList.add("filling"), 80);
+    }
+
+    setTimeout(() => {
+      curtain.classList.add("curtain-exit");
+      setTimeout(() => {
+        curtain.remove();
+      }, exitMs + 60);
+    }, minVisibleMs);
+  }
+
+  initScrollRevealAndSpy() {
+    const revealEls = document.querySelectorAll(".scroll-reveal");
+    if ("IntersectionObserver" in window && revealEls.length) {
+      const revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("is-visible");
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.08, rootMargin: "0px 0px -40px 0px" }
+      );
+      revealEls.forEach((el) => revealObserver.observe(el));
+    } else {
+      revealEls.forEach((el) => el.classList.add("is-visible"));
+    }
+
+    const spySections = [
+      { id: "page-home", key: "home" },
+      { id: "page-clip-lab", key: "clip-lab" },
+      { id: "page-ai-coach", key: "ai-coach" },
+      { id: "page-subscriptions", key: "subscriptions" }
+    ];
+    if ("IntersectionObserver" in window) {
+      const spyObserver = new IntersectionObserver(
+        (entries) => {
+          if (this.activePage === "auth" || this.activePage === "coming-soon") return;
+          const visible = entries
+            .filter((e) => e.isIntersecting)
+            .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+          if (!visible) return;
+          const match = spySections.find((s) => s.id === visible.target.id);
+          if (!match) return;
+          this.activePage = match.key;
+          document.querySelectorAll(".nav-menu-btn").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.page === match.key);
+          });
+        },
+        { threshold: [0.15, 0.35], rootMargin: "-90px 0px -45% 0px" }
+      );
+      spySections.forEach((s) => {
+        const el = document.getElementById(s.id);
+        if (el) spyObserver.observe(el);
+      });
+    }
   }
 
   initTheme() {
@@ -326,6 +401,13 @@ class PickleballWebsiteApp {
   transitionToPage(pageKey, callback) {
     if (this.isTransitioning) return;
 
+    const scrollPages = ["home", "clip-lab", "ai-coach", "subscriptions"];
+    if (scrollPages.includes(pageKey)) {
+      this.switchPage(pageKey);
+      if (callback) callback();
+      return;
+    }
+
     // Normalize auth targets
     const resolvedTarget = (pageKey === "signup" || pageKey === "login") ? "auth" : pageKey;
     if (resolvedTarget === this.activePage && pageKey !== "signup" && pageKey !== "login") {
@@ -393,42 +475,36 @@ class PickleballWebsiteApp {
     });
 
     if (pageKey !== "ai-coach") this.stopLiveCoach?.();
-    const pages = ["page-home", "page-subscriptions", "page-auth", "page-coming-soon", "page-ai-coach", "page-clip-lab"];
-    pages.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.classList.add("hidden");
-    });
+    const scrollFlowIds = ["page-home", "page-clip-lab", "page-ai-coach", "page-subscriptions"];
+    const overlayViewIds = ["page-auth", "page-coming-soon"];
+    const isScrollTarget = ["home", "clip-lab", "ai-coach", "subscriptions"].includes(this.activePage);
 
-    if (this.activePage === "home") {
-      document.getElementById("page-home")?.classList.remove("hidden");
+    if (isScrollTarget) {
+      overlayViewIds.forEach((id) => document.getElementById(id)?.classList.add("hidden"));
+      scrollFlowIds.forEach((id) => document.getElementById(id)?.classList.remove("hidden"));
       this.heroVideoEl?.play().catch(() => {});
       this.demoVideoEl?.play().catch(() => {});
       if (this.courtRenderer) this.courtRenderer.resize();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      if (this.activePage === "home") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        const targetEl = document.getElementById(`page-${this.activePage}`);
+        if (targetEl) {
+          targetEl.classList.add("is-visible");
+          targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
       return;
     }
 
-    if (this.activePage === "subscriptions") {
-      document.getElementById("page-subscriptions")?.classList.remove("hidden");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
+    [...scrollFlowIds, ...overlayViewIds].forEach((id) => {
+      document.getElementById(id)?.classList.add("hidden");
+    });
 
     if (this.activePage === "auth") {
       document.getElementById("page-auth")?.classList.remove("hidden");
       if (this.authAnimator) this.authAnimator.resize();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-
-    if (this.activePage === "clip-lab") {
-      document.getElementById("page-clip-lab")?.classList.remove("hidden");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-
-    if (this.activePage === "ai-coach") {
-      document.getElementById("page-ai-coach")?.classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
