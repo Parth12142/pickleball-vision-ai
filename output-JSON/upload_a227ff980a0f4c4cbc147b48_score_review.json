@@ -1,0 +1,72 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_a227ff980a0f4c4cbc147b48.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 110,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: Rally ending f110 (window f0\u2013128)",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "rally_events",
+  "score_review_version": 2,
+  "timeline_frames": 161,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 110,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: Rally ending f110 (window f0\u2013128)",
+    "serve_landing": {
+      "verified": false,
+      "status": "legal",
+      "calibration_confidence": "low",
+      "line_margin_ft": 0.51,
+      "nearest_line": "centerline",
+      "line_distance_ft": 2.65,
+      "opening_supported": true,
+      "receiving_team": "A",
+      "basis": "Landing is 2.65 ft from the projected centerline.",
+      "frame_idx": 49
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 110,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: Rally ending f110 (window f0\u2013128)",
+      "serve_landing": {
+        "verified": false,
+        "status": "legal",
+        "calibration_confidence": "low",
+        "line_margin_ft": 0.51,
+        "nearest_line": "centerline",
+        "line_distance_ft": 2.65,
+        "opening_supported": true,
+        "receiving_team": "A",
+        "basis": "Landing is 2.65 ft from the projected centerline.",
+        "frame_idx": 49
+      }
+    }
+  ]
+}

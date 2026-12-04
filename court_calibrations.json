@@ -678,5 +678,167 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "upload_3cbe0d732b64ecfa1e72a19c.mp4": {
+    "resolution": [
+      1338,
+      756
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        420.0,
+        198.0
+      ],
+      [
+        902.0,
+        198.0
+      ],
+      [
+        1138.0,
+        577.0
+      ],
+      [
+        191.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_113a24b87ca766852845df02.mp4": {
+    "resolution": [
+      1280,
+      720
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        485.0,
+        122.0
+      ],
+      [
+        785.0,
+        122.0
+      ],
+      [
+        1146.0,
+        582.0
+      ],
+      [
+        112.0,
+        582.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_369717bd2ca7ac23fc0dc12a.mp4": {
+    "resolution": [
+      1280,
+      720
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        485.0,
+        122.0
+      ],
+      [
+        785.0,
+        122.0
+      ],
+      [
+        1146.0,
+        582.0
+      ],
+      [
+        112.0,
+        582.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_3845c107f3be7c53f1d71b6a.mp4": {
+    "resolution": [
+      1280,
+      720
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        485.0,
+        122.0
+      ],
+      [
+        785.0,
+        122.0
+      ],
+      [
+        1146.0,
+        582.0
+      ],
+      [
+        112.0,
+        582.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_a227ff980a0f4c4cbc147b48.mp4": {
+    "resolution": [
+      1332,
+      750
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        420.0,
+        196.0
+      ],
+      [
+        908.0,
+        196.0
+      ],
+      [
+        1144.0,
+        574.0
+      ],
+      [
+        193.0,
+        574.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_61e02dfc38ee55a927f21841.mp4": {
+    "resolution": [
+      1332,
+      750
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        420.0,
+        196.0
+      ],
+      [
+        908.0,
+        196.0
+      ],
+      [
+        1144.0,
+        574.0
+      ],
+      [
+        193.0,
+        574.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }

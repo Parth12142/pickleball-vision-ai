@@ -20,11 +20,13 @@ import cv2
 import numpy as np
 
 from pbbase.court.homography import CourtCalibrator
+from pbbase.court.painted_lines import refine_painted_lines
 from pbbase.court.minimap import CourtMinimap
 from pbbase.models.detector import PlayerDetector, BallDetector
 from pbbase.tracking.player_tracker import CanonicalPlayerTracker
 from pbbase.tracking.ball_trajectory import BallTrajectoryTracker, get_speed_color
 from pbbase.tracking.bounce_detector import BallBounceDetector, SavitzkyGolayBounceAnalyzer
+from pbbase.tracking.bounce_replay import recover_bounces
 from pbbase.tracking.ball_3d_tracker import Ball3DReconstructor
 from pbbase.data.schema import SCHEMA_VERSION, SCHEMA_PRODUCER
 
@@ -244,6 +246,7 @@ class BasePerceptionPipeline:
         telemetry_stream: List[Dict[str, Any]] = []
         frame_idx = 0
         player_counts = []
+        paint_alignment = None
 
         # Feature timing accumulators (seconds)
         t_player_total = 0.0
@@ -268,6 +271,10 @@ class BasePerceptionPipeline:
                 self.court_calibrator.auto_calibrate_broadcast(frame, clip_name=os.path.basename(video_path))
             elif not self.court_calibrator.result.pose_calibrated:
                 self.court_calibrator.solve_3d_pose(w, h)
+            if frame_idx == 0 and self.court_calibrator.result.calibrated:
+                refined, paint_alignment = refine_painted_lines(frame, self.court_calibrator.result.corners_px)
+                if paint_alignment is not None:
+                    self.court_calibrator.calibrate(refined, image_size=(w, h))
             t_court_total += (time.time() - t_c_start)
 
             # 2. Detect & Track Players
@@ -339,8 +346,18 @@ class BasePerceptionPipeline:
         sg_analysis = self.sg_bounce_analyzer.analyze_stream(
             telemetry_stream, self.court_calibrator, fps=fps
         )
-        telemetry_stream = sg_analysis.get("smoothed_stream", telemetry_stream)
         sg_bounces = sg_analysis.get("bounces", [b.to_dict() for b in self.bounce_detector.detected_bounces])
+        recovered_bounces = recover_bounces(
+            video_path, self.ball_detector, telemetry_stream, sg_bounces, self.court_calibrator, fps)
+        telemetry_stream = sg_analysis.get("smoothed_stream", telemetry_stream)
+        for bounce in recovered_bounces:
+            frame = telemetry_stream[bounce["frame_idx"]]
+            frame["bounce"] = bounce
+            frame["ball"] = {**(frame.get("ball") or {}), "pixel": bounce["pixel"],
+                             "court_ft": bounce["court_ft"], "height_ft": 0.0,
+                             "frame_idx": bounce["frame_idx"], "timestamp_s": bounce["timestamp_s"],
+                             "interpolated": False}
+        sg_bounces = sorted(sg_bounces + recovered_bounces, key=lambda bounce: bounce["frame_idx"])
         telemetry_stream, all_bounces = self.ball_3d_reconstructor.reconstruct_stream(
             telemetry_stream, sg_bounces, self.court_calibrator
         )
@@ -470,6 +487,8 @@ class BasePerceptionPipeline:
             },
             "corners_px": corners_list,
         }
+        if paint_alignment is not None:
+            court_schema["paint_alignment"] = paint_alignment
 
         bench_schema = {
             "ball_detection_rate_pct": round((frames_with_ball / max(1, frame_idx)) * 100, 1),

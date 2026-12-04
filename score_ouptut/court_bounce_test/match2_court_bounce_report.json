@@ -1,0 +1,215 @@
+{
+  "clip": "match2.mp4",
+  "court_alignment": {
+    "matched_lines": [
+      "far_baseline",
+      "far_centerline",
+      "far_kitchen",
+      "left_sideline",
+      "near_baseline",
+      "near_centerline",
+      "near_kitchen",
+      "right_sideline"
+    ],
+    "paint_alignment_before_px": 4.15,
+    "paint_alignment_after_px": 0.63
+  },
+  "original_corners_px": [
+    [
+      423.0,
+      176.0
+    ],
+    [
+      851.0,
+      176.0
+    ],
+    [
+      1075.0,
+      608.0
+    ],
+    [
+      203.0,
+      600.0
+    ]
+  ],
+  "refined_corners_px": [
+    [
+      428.3,
+      174.6
+    ],
+    [
+      854.0,
+      176.6
+    ],
+    [
+      1075.9,
+      602.8
+    ],
+    [
+      208.7,
+      599.4
+    ]
+  ],
+  "original_bounces": [
+    {
+      "frame_idx": 44,
+      "timestamp_s": 1.467,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        508.9,
+        172.6
+      ],
+      "court_ft": [
+        3.99,
+        -0.72
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.65,
+      "vertical_accel": 23.2,
+      "speed_mph": 75.0
+    },
+    {
+      "frame_idx": 233,
+      "timestamp_s": 7.7923,
+      "sub_frame_offset": 0.769,
+      "pixel": [
+        759.19,
+        230.45
+      ],
+      "court_ft": [
+        15.08,
+        10.05
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.331,
+      "vertical_accel": 2.04,
+      "speed_mph": 39.6
+    }
+  ],
+  "final_bounces": [
+    {
+      "frame_idx": 44,
+      "timestamp_s": 1.467,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        508.9,
+        172.6
+      ],
+      "court_ft": [
+        3.75,
+        -0.5
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.65,
+      "vertical_accel": 23.2,
+      "speed_mph": 75.0
+    },
+    {
+      "frame_idx": 233,
+      "timestamp_s": 7.7923,
+      "sub_frame_offset": 0.769,
+      "pixel": [
+        759.19,
+        230.45
+      ],
+      "court_ft": [
+        14.89,
+        10.11
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.332,
+      "vertical_accel": 2.05,
+      "speed_mph": 39.6
+    },
+    {
+      "frame_idx": 271,
+      "timestamp_s": 9.033,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        744.83,
+        167.75
+      ],
+      "court_ft": [
+        14.97,
+        -1.79
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 10.4,
+      "speed_mph": 29.1,
+      "source": "bounce_replay"
+    }
+  ],
+  "additional_court_samples": [
+    {
+      "clip": "match1.mp4",
+      "paint_alignment": {
+        "matched_lines": [
+          "far_baseline",
+          "far_centerline",
+          "far_kitchen",
+          "left_sideline",
+          "near_baseline",
+          "near_centerline",
+          "near_kitchen",
+          "right_sideline"
+        ],
+        "paint_alignment_before_px": 3.44,
+        "paint_alignment_after_px": 0.75
+      }
+    },
+    {
+      "clip": "clip1.mp4",
+      "paint_alignment": {
+        "matched_lines": [
+          "far_baseline",
+          "far_centerline",
+          "far_kitchen",
+          "left_sideline",
+          "near_baseline",
+          "near_centerline",
+          "near_kitchen",
+          "right_sideline"
+        ],
+        "paint_alignment_before_px": 1.82,
+        "paint_alignment_after_px": 0.58
+      }
+    },
+    {
+      "clip": "clip4.mp4",
+      "paint_alignment": {
+        "matched_lines": [
+          "far_baseline",
+          "far_centerline",
+          "far_kitchen",
+          "left_sideline",
+          "near_baseline",
+          "near_centerline",
+          "near_kitchen",
+          "right_sideline"
+        ],
+        "paint_alignment_before_px": 5.89,
+        "paint_alignment_after_px": 4.16
+      }
+    },
+    {
+      "clip": "clip5.mp4",
+      "paint_alignment": null
+    },
+    {
+      "clip": "match_mlp.mp4",
+      "paint_alignment": null
+    }
+  ],
+  "additional_bounce_replay": {
+    "clip": "match1.mp4",
+    "input": "saved observations, replay checked against original video",
+    "existing_frames": [
+      26,
+      92,
+      201,
+      263
+    ],
+    "added_frames": []
+  }
+}

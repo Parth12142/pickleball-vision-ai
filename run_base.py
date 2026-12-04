@@ -26,8 +26,8 @@ from frontend.clip_score_review import render_telemetry_video
 from pbbase.court.homography import CourtCalibrator
 from pbbase.pipeline import BasePerceptionPipeline
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.basic_scoring import basic_doubles_decisions
-from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions, score_decisions
+from pbbase.rules.basic_scoring import score_clip_rallies
+from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions
 from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
 from scripts.render_broadcast_animation import apply_confirmed_score
@@ -264,10 +264,21 @@ def verify_and_refine_telemetry(
 
     refined = outliers_removed > 0
     if outliers_removed > 0 and calibrator.result.calibrated:
+        replay_bounces = [b for b in telem.get("bounces", []) if b.get("source") == "bounce_replay"]
         sg_res = SavitzkyGolayBounceAnalyzer().analyze_stream(stream, calibrator, fps=fps)
         telem["telemetry_stream"] = sg_res["smoothed_stream"]
-        telem["bounces"] = sg_res["bounces"]
         stream = telem["telemetry_stream"]
+        min_separation = max(2, round(0.15 * fps))
+        refreshed = []
+        for bounce in sg_res["bounces"]:
+            frame = bounce["frame_idx"]
+            if any(abs(frame - b["frame_idx"]) < min_separation for b in replay_bounces):
+                stream[frame]["bounce"] = None
+            else:
+                refreshed.append(bounce)
+        telem["bounces"] = sorted(refreshed + replay_bounces, key=lambda b: b["frame_idx"])
+        for bounce in replay_bounces:
+            stream[bounce["frame_idx"]]["bounce"] = bounce
 
     # 3. Bounce vs. paddle disambiguation & apron bounds check
     kept_bounces = []
@@ -301,7 +312,7 @@ def verify_and_refine_telemetry(
                     break
 
         clear_rebound = SavitzkyGolayBounceAnalyzer._clear_ground_rebound(stream, fi, norm_s)
-        if in_paddle_zone and not clear_rebound:
+        if in_paddle_zone and not clear_rebound and b.get("source") != "bounce_replay":
             demoted_bounces += 1
             if 0 <= fi < len(stream):
                 stream[fi]["bounce"] = None
@@ -606,11 +617,13 @@ def main():
     # Build the scoreboard from refined observations. Keep the tracker in
     # mid-rally mode because the video may begin after paddle contact.
     automatic_doubles = args.score_format == "doubles" and args.rally_score is None and score_snapshots is None
-    if automatic_doubles:
-        detected_serving, decisions = basic_doubles_decisions(
-            telem, video_path=clip_path, ball_detector=pipeline.ball_detector)
-    else:
-        detected_serving = rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team")
+    detected_serving = rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team")
+    if score_snapshots is None and score_events is None and not args.winner:
+        opening_side, decisions = score_clip_rallies(
+            telem, automatic_doubles=automatic_doubles, starting_state_known=args.rally_score is not None,
+            video_path=clip_path, ball_detector=pipeline.ball_detector)
+        if automatic_doubles:
+            detected_serving = opening_side
     eff_serving = args.serving_team or detected_serving or "A"
     rule_res = MatchScoreTracker().analyze_clip_telemetry(
         telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
@@ -630,8 +643,6 @@ def main():
             events = [{"frame_idx": args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"]),
                        "winner_team": args.winner, "source": "reviewed"}]
         else:
-            if not automatic_doubles:
-                decisions = score_decisions(telem, starting_state_known=args.rally_score is not None)
             events = inferred_timeline_events(decisions)
             suggestions = report_score_decisions(decisions)
         audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
@@ -645,6 +656,7 @@ def main():
                    "starting_server_number": eff_server_num, "events": audit,
                    "score_source": ("reviewed_broadcast" if score_snapshots is not None else
                                     "automatic_doubles" if automatic_doubles else "rally_events"),
+                   "score_review_version": 2,
                    "timeline_frames": len(frame_rules), "max_frames": summary["max_frames"],
                    "truncated": summary["truncated"],
                    "suggested_outcome": suggestions[0] if suggestions else None,
@@ -693,7 +705,7 @@ def main():
         last_score = frame_rules[-1].get("rally_score")
         serve_lbl = f"{last_score[0]}-{last_score[1]} (reviewed source scoreboard)" if last_score else "SCORE REVIEW"
     elif frame_rules and frame_rules[-1].get("score_pending_review"):
-        serve_lbl = f"{frame_rules[-1]['score_call']} (last resolved score, review pending)"
+        serve_lbl = f"{frame_rules[-1]['score_call']} (provisional score, review pending)"
     elif not frame_rules or frame_rules[-1].get("score_unverified"):
         serve_lbl = "SCORE REVIEW (starting score or rally outcome unknown)"
     else:

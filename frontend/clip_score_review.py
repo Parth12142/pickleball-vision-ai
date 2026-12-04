@@ -13,7 +13,7 @@ from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264
 from pbbase.rules import MatchScoreTracker
 from pbbase.rules.general_scoring import (
-    GROUPED_REVIEW_PREFIX, inferred_timeline_events, net_end_signals, no_rally_detected,
+    GROUPED_REVIEW_PREFIX, PENDING_SERVE_REASON, inferred_timeline_events, net_end_signals, no_rally_detected,
     report_score_decisions, score_decisions,
 )
 from pbbase.rules.score_timeline import NO_RALLY_LABEL, UNKNOWN_START_REASON, apply_score_timeline, visible_score_call
@@ -53,7 +53,7 @@ def load_review(root, clip):
 
 def refresh_legacy_review(telem, saved):
     """Group unedited older reviews in memory while respecting saved corrections and dismissals."""
-    if saved.get("score_source") == "automatic_doubles":
+    if saved.get("score_source") == "automatic_doubles" or saved.get("score_review_version") == 2:
         return
     original = saved.get("suggested_outcomes") or []
     events = saved.get("events") or []
@@ -110,7 +110,9 @@ def refresh_legacy_review(telem, saved):
 
 def editable_events(saved):
     return [
-        {key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")}
+        {**{key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")},
+         **{key: entry[key] for key in ("same_rally_review_frame",) if key in entry},
+         **({"state": entry["state"]} if entry.get("state") == "RALLY_SUPERSEDED_BY_REVIEW" else {})}
         for entry in saved.get("events", []) if "winner_team" in entry
         and not str(entry.get("reason", "")).startswith(UNKNOWN_START_REASON)
     ]
@@ -163,6 +165,8 @@ def normalize_events(entries, saved, first, last):
         raise ValueError("Provide a list of rally outcomes inside the analyzed frames.")
     original = {e["frame_idx"]: e for e in editable_events(saved)}
     events = {}
+    originals_by_frame = {}
+    moved = {}
     for row in entries:
         if not isinstance(row, dict):
             raise ValueError("Each outcome must have a frame, winner, and reason.")
@@ -171,15 +175,28 @@ def normalize_events(entries, saved, first, last):
             raise ValueError(f"Outcome frames must be unique integers between {first} and {last}.")
         if winner not in (None, "A", "B"):
             raise ValueError("Winner must be Team A, Team B, or REVIEW.")
-        previous = original.get(frame)
+        old_frame = row.get("original_frame_idx", frame)
+        previous = original.get(old_frame) if type(old_frame) is int else None
+        if previous:
+            if old_frame in moved:
+                raise ValueError("A saved outcome was edited more than once.")
+            moved[old_frame] = frame
+            originals_by_frame[frame] = previous
         if previous and previous["winner_team"] == winner and previous["reason"] == reason:
-            events[frame] = {**previous, "source": previous["source"] or "inferred"}
+            events[frame] = {"frame_idx": frame, "winner_team": winner, "reason": reason,
+                             "source": previous["source"] or "inferred"}
             continue
         if winner is not None and reason not in REASONS:
             raise ValueError("Select a reason for each corrected rally winner.")
         events[frame] = {"frame_idx": frame, "winner_team": winner,
                          "reason": reason if reason in (*REASONS, SERVE_REVIEW_REASON) else "REVIEW",
                          "source": "reviewed"}
+    for frame, previous in originals_by_frame.items():
+        linked = moved.get(previous.get("same_rally_review_frame"))
+        if linked is not None:
+            if linked >= frame:
+                raise ValueError("Place a serve review before the outcome of the same rally.")
+            events[frame]["same_rally_review_frame"] = linked
     return [events[frame] for frame in sorted(events)]
 
 
@@ -275,6 +292,15 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                     key: event[key] for key in ("serve_landing", "hypotheses", "low_signal", "review_notes", "rally_window")
                     if key in event
                 }
+        for event in saved.get("suggested_outcomes") or []:
+            if (event["frame_idx"] in pending and event.get("reason") == PENDING_SERVE_REASON
+                    and event.get("serve_landing")):
+                landing = event["serve_landing"]
+                review_details.setdefault(event["frame_idx"], {}).update(
+                    serve_landing={**landing, "frame_idx": event["frame_idx"]},
+                    hypotheses=[{"frame_idx": event["frame_idx"], "winner_team": landing["receiving_team"],
+                                 "reason": "SERVE_FAULT", "basis": landing["basis"]}],
+                )
         for frame, suggestion in unverified_net_suggestions(telem, events).items():
             detail = review_details.setdefault(frame, {})
             if "hypotheses" not in detail:
@@ -294,6 +320,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
         "telemetry_url": f"/output-JSON/{telemetry.name}", "score_review_url": f"/output-JSON/{report.name}",
         "review": {"events": events, "starting_state": state, "revision": revision,
                    "first_frame": stream[0]["frame_idx"], "last_frame": stream[-1]["frame_idx"],
+                   "fps": float(telem.get("fps") or 30),
                    "details": review_details,
                    "reasons": REASONS},
     }
@@ -301,7 +328,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
 
 def rerender_review(root, clip, telem, saved, state, frames, audit):
     source, _, report, video = paths_for(root, clip)
-    revised = {**saved, **state, "events": audit,
+    revised = {**saved, **state, "events": audit, "score_review_version": 2,
                "score_source": "automatic_doubles" if saved.get("score_source") == "automatic_doubles" else "rally_events"}
     video.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=video.parent) as tmp_video, tempfile.TemporaryDirectory(dir=report.parent) as tmp_report:

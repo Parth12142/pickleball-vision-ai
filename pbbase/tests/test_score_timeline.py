@@ -30,13 +30,27 @@ class ScoreTimelineTests(unittest.TestCase):
                 self.assertEqual(frames[4]['score_call'], call)
                 self.assertEqual(frames[4]['serving_team'], 'B')
 
-    def test_unresolved_rally_blocks_subsequent_scoring(self):
+    def test_unresolved_rally_keeps_subsequent_scoring_provisional(self):
         frames = self.frames()
         audit = apply_score_timeline(frames, [0, 0], 'A', 2, 'doubles', [
             {'frame_idx': 2, 'winner_team': None}, {'frame_idx': 5, 'winner_team': 'B'}])
         self.assertTrue(frames[2]['score_unverified'])
         self.assertTrue(frames[9]['score_unverified'])
-        self.assertIsNone(audit[1]['after'])
+        self.assertIsNone(audit[0]['after'])
+        self.assertTrue(audit[1]['provisional'])
+        self.assertEqual(frames[9]['score_call'], '0-0-1')
+
+    def test_confirmed_serve_fault_supersedes_only_the_linked_rally_ending(self):
+        frames = self.frames()
+        audit = apply_score_timeline(frames, [0, 0], 'B', 2, 'doubles', [
+            {'frame_idx': 2, 'winner_team': 'A', 'reason': 'SERVE_FAULT'},
+            {'frame_idx': 5, 'winner_team': 'B', 'same_rally_review_frame': 2},
+            {'frame_idx': 8, 'winner_team': 'A'},
+        ])
+        self.assertEqual(audit[1]['state'], 'RALLY_SUPERSEDED_BY_REVIEW')
+        self.assertEqual(frames[5]['score_call'], '0-0-1')
+        self.assertEqual(frames[9]['score_call'], '1-0-1')
+        self.assertFalse(frames[9]['score_pending_review'])
 
     def test_inferred_score_is_marked_estimated(self):
         frames = self.frames()

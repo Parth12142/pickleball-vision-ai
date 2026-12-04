@@ -15,7 +15,7 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
                          serving_team: str, server_number: Optional[int],
                          scoring: str, events: List[Dict[str, Any]],
                          highlight_frames: int = 45, *, no_rally: bool = False) -> List[Dict[str, Any]]:
-    """Apply rally results in order; an unresolved result prevents later score claims.
+    """Apply supported results provisionally while unresolved calls wait for review.
 
     Teams A/B are fixed camera sides. Each event contains a frame_idx and a
     winner_team (A, B, or null). The source field distinguishes review from
@@ -51,15 +51,21 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
     last_state = 'RALLY_LIVE'
     last_event_frame: Optional[int] = None
     audit: List[Dict[str, Any]] = []
+    resolved_frames = set()
     for rule in frame_rules:
         fi = int(rule['frame_idx'])
         while event_index < len(events) and events[event_index]['frame_idx'] <= fi:
             ev = events[event_index]
+            if ev.get('same_rally_review_frame') in resolved_frames:
+                audit.append({**ev, 'before': None, 'after': None,
+                              'state': 'RALLY_SUPERSEDED_BY_REVIEW'})
+                event_index += 1
+                continue
             last_event_frame = ev['frame_idx']
             winner = ev.get('winner_team')
             estimated = estimated or ev.get('source') == 'inferred'
             before = {'score': score.copy(), 'serving_team': serving, 'server_number': number}
-            if winner is None or uncertain:
+            if winner is None or not known_start:
                 uncertain = True
                 last_state = 'RALLY_REVIEW'
             elif scoring == 'rally':
@@ -76,11 +82,13 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
                 serving = winner
                 number = 1 if scoring == 'doubles' else None
                 last_state = 'RALLY_ENDED_SIDE_OUT'
-            audit.append({**ev, 'before': before, 'after': None if uncertain else {
+            if winner is not None and known_start:
+                resolved_frames.add(ev['frame_idx'])
+            audit.append({**ev, 'before': before, 'after': None if winner is None or not known_start else {
                 'score': score.copy(), 'serving_team': serving, 'server_number': number},
-                'state': last_state})
+                'state': last_state, 'provisional': uncertain and known_start and winner is not None})
             event_index += 1
-        if not uncertain and last_event_frame is not None and fi - last_event_frame >= max(1, highlight_frames):
+        if known_start and last_event_frame is not None and fi - last_event_frame >= max(1, highlight_frames):
             last_state = 'RALLY_LIVE'
         call = f"{score[0 if serving == 'A' else 1]}-{score[1 if serving == 'A' else 0]}"
         if number is not None:

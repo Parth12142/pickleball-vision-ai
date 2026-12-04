@@ -3,9 +3,31 @@ import json
 import pytest
 
 from pbbase.court.homography import CourtCalibrator
+from pbbase.rules import general_scoring
 from pbbase.rules.general_scoring import GROUPED_REVIEW_PREFIX, inferred_timeline_events, score_decisions, serve_landing_reviews
 from pbbase.rules.score_timeline import apply_score_timeline
 from pbbase.rules.serve_landing import serve_landing_suggestion
+
+
+def test_review_grouping_preserves_supported_ending_without_awarding_it_twice(monkeypatch):
+    window = (0, 100)
+    landing = {
+        "frame_idx": 15, "winner_team": None, "fault_type": "REVIEW",
+        "confidence": 0, "reason": "Serve landing", "debug_only": False, "rally_window": window,
+        "serve_landing": {"status": "wrong box", "calibration_confidence": "limited",
+                          "receiving_team": "A", "basis": "Near the centerline"},
+    }
+    net = {"frame_idx": 85, "winner_team": "B", "fault_type": "NET_FAULT",
+           "reason": "NET_FAULT", "confidence": 0.9, "rally_window": window}
+    monkeypatch.setattr(general_scoring, "serve_landing_reviews", lambda *_: [landing])
+    monkeypatch.setattr(general_scoring, "_terminal_decisions", lambda *_: [net])
+    telemetry = {"fps": 30, "telemetry_stream": [{"frame_idx": 0}, {"frame_idx": 100}]}
+    decisions = general_scoring.score_decisions(telemetry, [], windows=[window], preserve_supported=True)
+    alternative_net = {**net, "frame_idx": 82}
+    decisions = general_scoring.continue_past_serve_review(
+        telemetry, decisions, supported_endings=[alternative_net])
+    assert [(d["frame_idx"], d["winner_team"]) for d in decisions] == [(15, None), (85, "B")]
+    assert decisions[1]["same_rally_review_frame"] == 15
 
 
 def test_unconfirmed_terminal_bounce_freezes_points_and_service():

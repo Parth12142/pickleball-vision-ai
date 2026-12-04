@@ -547,8 +547,8 @@
           <div class="clip-card clip-result" id="clip-result" hidden><span class="clip-label">03 / BROADCAST REVIEW</span><h2>Your rally, ready to review.</h2><p>Watch the broadcast view and explore the tracking and score review.</p><video id="clip-output" controls playsinline></video><div class="clip-broadcast-stats"><div><span>SCORE CALL</span><strong id="clip-result-score">SCORE REVIEW</strong></div><div><span>GROUND BOUNCES</span><strong id="clip-result-bounces">—</strong></div><div><span>FRAMES ANALYZED</span><strong id="clip-result-frames">—</strong></div><div><span>BALL DETECTED</span><strong id="clip-result-ball">—</strong></div></div><p class="clip-result-note" id="clip-result-outcome"></p>
             <p class="clip-result-note" id="clip-truncation-warning" role="status" hidden></p>
             <details class="clip-score-options" id="clip-review-editor" hidden>
-              <summary>Correct rally outcomes</summary>
-              <p>Correct the decision frame, winner, and reason. Leave a winner on REVIEW to keep the score under review.</p>
+              <summary id="clip-review-summary">Score review</summary>
+              <p>The scoreboard continues provisionally while calls are pending. Resolve or dismiss those calls to recalculate the score.</p>
               <form id="clip-review-form">
                 <details class="clip-score-options" id="clip-review-opening">
                   <summary>Starting score and serve</summary>
@@ -560,7 +560,15 @@
                     <label>Format<select id="clip-review-format"><option value="doubles">Doubles</option><option value="singles">Singles</option><option value="rally">Rally scoring</option></select></label>
                   </div>
                 </details>
-                <div id="clip-review-rows"></div>
+                <section aria-labelledby="clip-review-pending-heading">
+                  <h3 id="clip-review-pending-heading">Review Pending</h3>
+                  <p id="clip-review-empty">No pending calls.</p>
+                  <div id="clip-review-pending"></div>
+                </section>
+                <section aria-labelledby="clip-review-outcomes-heading">
+                  <h3 id="clip-review-outcomes-heading">Rally outcomes</h3>
+                  <div id="clip-review-rows"></div>
+                </section>
                 <div class="clip-actions">
                   <button class="clip-secondary" type="button" id="clip-review-add">Add outcome</button>
                   <button class="clip-secondary" type="button" id="clip-review-dismiss-low" disabled>Dismiss all low-signal items</button>
@@ -1338,6 +1346,6 @@
   </div>
 
   <script type="module" src="/js/app.js"></script>
-  <script type="module" src="/js/clip-lab.js"></script>
+  <script type="module" src="/js/clip-lab.js?v=provisional-review"></script>
 </body>
 </html>

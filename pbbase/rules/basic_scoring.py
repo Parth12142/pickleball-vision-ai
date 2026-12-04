@@ -5,11 +5,13 @@ from math import dist
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.rules.ball_gap_recovery import recover_ball_gaps, recover_out_bounces
 from pbbase.rules.general_scoring import court_team, general_rally_windows, observed_positions, outside_distance
+from pbbase.rules.general_scoring import continue_past_serve_review, score_decisions
 from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.net_recovery import recover_net_fault
 from pbbase.rules.rally_restart import serve_restarts
 from pbbase.rules.score_timeline import UNKNOWN_START_REASON, apply_score_timeline
 from pbbase.rules.serve_landing import _landing_projection, serve_landing_suggestion
+from pbbase.rules.shot_replay import replay_out_shot
 
 
 def _opponent(team):
@@ -288,6 +290,20 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None):
             if recovery is not None:
                 impact, hitter = recovery
                 fault = (impact, _opponent(hitter), "NET_FAULT")
+        occluded_landing = None
+        replayed_departure = None
+        for bounce in bounces:
+            if not bounce.get("occlusion_replay") or outside_distance(bounce["court_ft"]) <= 0.5:
+                continue
+            projection = _landing_projection(court, bounce.get("pixel"))
+            if projection is None or outside_distance(projection[0]) <= max(0.5, projection[1]):
+                continue
+            occluded_landing = int(bounce["frame_idx"])
+            if fault is None:
+                replayed_departure = replay_out_shot(frames, bounce, net_projection, fps, video_path, ball_detector)
+                if replayed_departure is not None:
+                    fault = (occluded_landing, court_team(bounce["court_ft"]), "OUT_OF_BOUNDS")
+            break
         recovered = {}
         if fault is None:
             recovered = recover_ball_gaps(
@@ -305,6 +321,13 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None):
         frame, winner, reason = fault or (end, None, "REVIEW")
         decision = {"frame_idx": frame, "winner_team": winner, "fault_type": reason,
                     "reason": reason if fault else _unresolved_reason(track, bounces, fps)}
+        if occluded_landing is not None and fault is None:
+            decision.update(frame_idx=occluded_landing, confirmed_out_landing=True,
+                            reason="REVIEW: out bounce recovered, but the hitter is unconfirmed")
+        elif occluded_landing is not None and fault and fault[0] == occluded_landing and reason == "OUT_OF_BOUNDS":
+            decision["confirmed_out_landing"] = True
+            if replayed_departure is not None:
+                decision["replayed_departure_frame"] = replayed_departure
         if recovered:
             decision["redetected_ball_frames"] = sorted(recovered)
         restarts = list(serve_restarts(track, frames, fps, connected=_connected))
@@ -316,3 +339,36 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None):
             ]
         decisions.extend(splits or [decision])
     return serving, decisions
+
+
+def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, video_path=None, ball_detector=None):
+    """Use the same independent ending evidence in automatic and configured scoring."""
+    if not automatic_doubles and not starting_state_known:
+        return None, score_decisions(telemetry, starting_state_known=False)
+    serving, supported = basic_doubles_decisions(telemetry, video_path=video_path, ball_detector=ball_detector)
+    if automatic_doubles:
+        return serving, continue_past_serve_review(telemetry, supported) if serving else supported
+    decisions = score_decisions(telemetry, preserve_supported=True)
+    for ending in supported:
+        if not ending.get("confirmed_out_landing"):
+            continue
+        for i, review in enumerate(decisions):
+            window = review.get("rally_window")
+            if (review["winner_team"] is not None or not window
+                    or not window[0] <= ending["frame_idx"] <= window[1]
+                    or any(window[0] <= event["frame_idx"] <= window[1] and event["winner_team"] is not None
+                           for event in decisions)):
+                continue
+            # A nonterminal tracking gap is superseded by a verified later
+            # landing. An earlier foul hypothesis still deserves its own review.
+            other_fault = any(h["frame_idx"] < ending["frame_idx"]
+                              or h["winner_team"] != ending["winner_team"]
+                              or h["reason"] != ending["fault_type"]
+                              for h in review.get("hypotheses", []))
+            if other_fault:
+                if ending["winner_team"] is not None and review["frame_idx"] < ending["frame_idx"]:
+                    decisions.append({**ending, "same_rally_review_frame": review["frame_idx"]})
+            else:
+                decisions[i] = ending
+            break
+    return serving, continue_past_serve_review(telemetry, decisions, supported_endings=supported)

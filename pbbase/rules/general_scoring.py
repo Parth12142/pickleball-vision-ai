@@ -15,6 +15,7 @@ MAX_PROJECTED_SPEED_FT_S = 180
 MIN_RALLY_SECONDS = 1.0
 MIN_PRIOR_IN_BOUNDS_BOUNCES = 1
 GROUPED_REVIEW_PREFIX = "REVIEW: Rally ending"
+PENDING_SERVE_REASON = "REVIEW: possible serve fault near the service-box line"
 
 
 def observed_positions(telemetry):
@@ -304,7 +305,8 @@ def serve_landing_reviews(telemetry, windows=None):
     return reviews
 
 
-def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, windows=None):
+def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, windows=None,
+                    preserve_supported=False):
     """Score only supported terminal events. Weak candidates retain their evidence."""
     if windows is None:
         windows = general_rally_windows(telemetry)
@@ -322,9 +324,29 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
             groups.setdefault(landing["rally_window"], []).append(landing)
     first = telemetry["telemetry_stream"][0]["frame_idx"] if groups else 0
     fps = _resolve_fps(telemetry)
-    grouped = [event for window, events in groups.items()
-               for event in _group_rally_review(window, events, first, fps)]
+    grouped = []
+    for window, events in groups.items():
+        ending = min((event for event in events if event["winner_team"] is not None),
+                     key=lambda event: event["frame_idx"], default=None)
+        if not preserve_supported or ending is None:
+            grouped.extend(_group_rally_review(window, events, first, fps))
+            continue
+        earlier = [event for event in events if event["winner_team"] is None
+                   and event["frame_idx"] < ending["frame_idx"]
+                   and ("serve_landing" not in event or _possible_serve_fault(event["serve_landing"]))]
+        if earlier:
+            pending, = _group_rally_review(window, earlier, first, fps)
+            grouped.append(pending)
+            ending = {**ending, "same_rally_review_frame": pending["frame_idx"]}
+        grouped.append(ending)
     return sorted(grouped, key=lambda event: event["frame_idx"])
+
+
+def _possible_serve_fault(suggestion):
+    return suggestion["calibration_confidence"] == "limited" and (
+        suggestion["status"] == "wrong box"
+        or (suggestion["status"] == "on line" and suggestion["nearest_line"] == "kitchen line")
+    )
 
 
 def _group_rally_review(window, events, first, fps):
@@ -337,10 +359,7 @@ def _group_rally_review(window, events, first, fps):
     hypotheses = []
     if landing:
         suggestion = landing["serve_landing"]
-        if suggestion["calibration_confidence"] == "limited" and (
-            suggestion["status"] == "wrong box"
-            or (suggestion["status"] == "on line" and suggestion["nearest_line"] == "kitchen line")
-        ):
+        if _possible_serve_fault(suggestion):
             hypotheses.append({"frame_idx": landing["frame_idx"], "winner_team": suggestion["receiving_team"],
                                "reason": "SERVE_FAULT", "basis": suggestion["basis"], "verified": False})
 
@@ -463,14 +482,49 @@ def _terminal_decisions(telemetry, suggestions, starting_state_known, windows):
     return sorted(decisions, key=lambda event: event["frame_idx"])
 
 
+def continue_past_serve_review(telemetry, decisions, *, supported_endings=()):
+    """Keep an opening serve review and the supported ending of its rally."""
+    result = {event["frame_idx"]: event for event in decisions}
+    def later_ending(events, after, end):
+        return min((event for event in events if event["winner_team"] is not None
+                    and event["fault_type"] != "SERVE_FAULT" and after < event["frame_idx"] <= end),
+                   key=lambda event: event["frame_idx"], default=None)
+
+    for landing in serve_landing_reviews(telemetry):
+        suggestion = landing["serve_landing"]
+        if landing["debug_only"] or not _possible_serve_fault(suggestion):
+            continue
+        frame = landing["frame_idx"]
+        start, end = landing["rally_window"]
+        if any(start <= event["frame_idx"] <= frame and event["winner_team"] is not None
+               for event in decisions):
+            continue
+        later = later_ending(decisions, frame, end) or later_ending(supported_endings, frame, end)
+        if later is None:
+            continue
+        pending = {**landing, "reason": PENDING_SERVE_REASON}
+        result[frame] = pending
+        restarts = (restart["frame_idx"] for event in (*decisions, *supported_endings)
+                    for restart in event.get("unresolved_serve_restarts", []))
+        if any(frame < restart <= later["frame_idx"] for restart in restarts):
+            result[later["frame_idx"]] = {key: value for key, value in later.items()
+                                          if key != "same_rally_review_frame"}
+        else:
+            result[later["frame_idx"]] = {**later, "same_rally_review_frame": frame}
+    return sorted(result.values(), key=lambda event: event["frame_idx"])
+
+
 def inferred_timeline_events(decisions):
     """Serialize through the established nullable-winner event fields."""
     return [{"frame_idx": e["frame_idx"], "winner_team": e["winner_team"], "source": "inferred",
-             "reason": e["reason"]} for e in decisions]
+             "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame",) if key in e}}
+            for e in decisions]
 
 
 def report_score_decisions(decisions):
     return [{key: event[key] for key in ("frame_idx", "winner_team", "fault_type", "reason",
-                                        "redetected_ball_frames", "next_serve_frame", "unresolved_serve_restarts")
+                                        "redetected_ball_frames", "next_serve_frame", "unresolved_serve_restarts",
+                                        "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
+                                        "replayed_departure_frame")
              if key in event}
             for event in decisions]

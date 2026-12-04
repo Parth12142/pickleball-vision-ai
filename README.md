@@ -137,9 +137,9 @@ python run_base.py --clip clips/match1.mp4 --out-dir score_ouptut
 The automatic scoreboard assumes the clip starts at `0-0-2` and uses the first
 usable ball detection near the players to choose the serving side. It can score
 an observed net fault, out landing, or missed diagonal service box. When the
-rally ending is unclear, the scoreboard keeps the last resolved score visible
-and marks the rally for review. Resolving that rally lets the timeline apply
-any later detected results.
+rally ending is unclear, the scorer lists it under **Review Pending** and
+continues to apply later supported decisions provisionally. Resolving the
+pending call recalculates the score and serving order.
 
 For short gaps near the net or baselines, the scorer can retry detection in
 crops between two observed ball positions. A recovered out landing still needs

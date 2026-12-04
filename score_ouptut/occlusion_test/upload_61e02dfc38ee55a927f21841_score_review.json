@@ -1,0 +1,70 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_61e02dfc38ee55a927f21841.mp4",
+  "score_format": "doubles",
+  "score_source": "rally_events",
+  "score_review_version": 2,
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 142,
+      "winner_team": "B",
+      "source": "inferred",
+      "reason": "OUT_OF_BOUNDS",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": false
+    }
+  ],
+  "score_call": "0-0-1",
+  "suggested_outcomes": [
+    {
+      "frame_idx": 142,
+      "winner_team": "B",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS",
+      "confirmed_out_landing": true,
+      "replayed_departure_frame": 130
+    }
+  ],
+  "bounces": [
+    {
+      "frame_idx": 142,
+      "timestamp_s": 6.266,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        614.76,
+        190.92
+      ],
+      "court_ft": [
+        7.92,
+        -1.64
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 16.6,
+      "speed_mph": 0.0,
+      "source": "bounce_replay",
+      "occlusion_replay": true
+    }
+  ]
+}

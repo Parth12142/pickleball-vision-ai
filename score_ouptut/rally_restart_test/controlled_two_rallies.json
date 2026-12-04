@@ -1,0 +1,96 @@
+{
+  "method": "Synthetic ball and player observations with two rallies inside one tracking window",
+  "fps": 30,
+  "tracking_windows": [
+    [
+      0,
+      103
+    ]
+  ],
+  "initial_server": "A",
+  "decisions": [
+    {
+      "frame_idx": 35,
+      "winner_team": "B",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS",
+      "next_serve_frame": 65
+    },
+    {
+      "frame_idx": 98,
+      "winner_team": "A",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS"
+    }
+  ],
+  "score_at_frames": [
+    {
+      "frame_idx": 0,
+      "score": "0-0-2",
+      "serving_team": "A"
+    },
+    {
+      "frame_idx": 35,
+      "score": "0-0-1",
+      "serving_team": "B"
+    },
+    {
+      "frame_idx": 65,
+      "score": "0-0-1",
+      "serving_team": "B"
+    },
+    {
+      "frame_idx": 98,
+      "score": "0-0-2",
+      "serving_team": "B"
+    }
+  ],
+  "audit": [
+    {
+      "frame_idx": 35,
+      "winner_team": "B",
+      "source": "inferred",
+      "reason": "OUT_OF_BOUNDS",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT"
+    },
+    {
+      "frame_idx": 98,
+      "winner_team": "A",
+      "source": "inferred",
+      "reason": "OUT_OF_BOUNDS",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_SECOND_SERVER"
+    }
+  ]
+}

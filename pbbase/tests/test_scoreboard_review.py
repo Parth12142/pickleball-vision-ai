@@ -31,15 +31,16 @@ class ScoreboardReviewTests(unittest.TestCase):
         self.assertIn('POINT!', labels)
         self.assertIn('3-4', labels)
 
-    def test_pending_rally_displays_the_last_resolved_score(self):
+    def test_pending_rally_displays_the_later_provisional_score(self):
         frames = [{'frame_idx': i} for i in range(3)]
         events = [{'frame_idx': 1, 'winner_team': None},
                   {'frame_idx': 2, 'winner_team': 'B'}]
         audit = apply_score_timeline(frames, [0, 0], 'B', 2, 'doubles', events)
         self.assertIn('REVIEW PENDING', self.labels(frames[2]))
-        self.assertIn('0-0-2', self.labels(frames[2]))
+        self.assertIn('0-0-2', self.labels(frames[1]))
+        self.assertIn('1-0-2', self.labels(frames[2]))
         self.assertEqual(audit[1]['winner_team'], 'B')
-        self.assertIsNone(audit[1]['after'])
+        self.assertTrue(audit[1]['provisional'])
 
     def test_unknown_start_still_shows_an_unknown_score(self):
         frames = [{'frame_idx': 0}]

@@ -153,3 +153,19 @@ def test_score_preview_uses_same_score_rules_after_dismissing_review(format, exp
     final = review.preview_score(state, [outcome], 12)
     assert final["score_call"] == expected
     assert not final["score_unverified"]
+
+
+def test_moving_a_serve_review_keeps_the_same_rally_link():
+    state = {"starting_score": [0, 0], "starting_serving_team": "B",
+             "score_format": "doubles", "starting_server_number": 2}
+    saved = {"events": [
+        {"frame_idx": 4, "winner_team": None, "source": "inferred", "reason": "REVIEW"},
+        {"frame_idx": 8, "winner_team": "B", "source": "inferred", "reason": "NET_FAULT",
+         "same_rally_review_frame": 4},
+    ]}
+    edited = review.normalize_events([
+        {"frame_idx": 5, "original_frame_idx": 4, "winner_team": "A", "reason": "SERVE_FAULT"},
+        {"frame_idx": 8, "original_frame_idx": 8, "winner_team": "B", "reason": "NET_FAULT"},
+    ], saved, 0, 12)
+    assert edited[1]["same_rally_review_frame"] == 5
+    assert review.preview_score(state, edited, 12)["score_call"] == "0-0-1"

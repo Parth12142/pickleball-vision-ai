@@ -637,7 +637,7 @@ class BroadcastAnimator:
         cv2.putText(frame, score_call, (sx1 + int(round(14 * sc)), sy1 + int(round(20 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.64 * sc, (18, 42, 24), 2, cv2.LINE_AA)
 
         # Bottom Row: Team A vs Team B + 2-Bounce Pips
-        srv_team = None if review_score else rule_frame.get("serving_team", "A")
+        srv_team = None if hide_score else rule_frame.get("serving_team", "A")
         mark_a = "*" if srv_team == "A" else ""
         mark_b = "*" if srv_team == "B" else ""
         score_a = rally_score[0] if rally_score is not None else "?" if hide_score else rule_frame.get("score_a", 0)

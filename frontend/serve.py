@@ -313,9 +313,9 @@ def run_pipeline_worker(
     score_format: str = "doubles",
 ):
     global PIPELINE_STATUS
-    from pbbase.rules.basic_scoring import basic_doubles_decisions
+    from pbbase.rules.basic_scoring import score_clip_rallies
     from pbbase.rules.match_tracker import MatchScoreTracker
-    from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions, score_decisions
+    from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions
     from pbbase.rules.score_timeline import apply_score_timeline, visible_score_call
     from run_base import verify_and_refine_telemetry
 
@@ -404,13 +404,12 @@ def run_pipeline_worker(
                 json.dump(telem, f, indent=2)
 
         automatic_doubles = score_fmt == "doubles" and rally_score is None
+        detected_serving, decisions = score_clip_rallies(
+            telem, automatic_doubles=automatic_doubles, starting_state_known=rally_score is not None,
+            video_path=clip_path, ball_detector=getattr(pipeline, "ball_detector", None))
         if automatic_doubles:
-            detected_serving, decisions = basic_doubles_decisions(
-                telem, video_path=clip_path, ball_detector=getattr(pipeline, "ball_detector", None))
             serving_team_ab = detected_serving or "A"
             srv_num = 2
-        else:
-            decisions = score_decisions(telem, starting_state_known=rally_score is not None)
 
         rule_res = MatchScoreTracker().analyze_clip_telemetry(
             telem, assume_serve_start=False, initial_serving_team=serving_team_ab, enable_nvz_faults=False
@@ -443,6 +442,7 @@ def run_pipeline_worker(
                 "starting_server_number": srv_num,
                 "events": audit,
                 "score_source": "automatic_doubles" if automatic_doubles else "rally_events",
+                "score_review_version": 2,
                 "timeline_frames": len(frame_rules),
                 "max_frames": summary["max_frames"],
                 "truncated": summary["truncated"],
