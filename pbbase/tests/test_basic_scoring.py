@@ -205,6 +205,27 @@ def test_baseline_return_after_a_recent_crossing_is_not_a_new_serve():
     assert "serve_frame" not in decisions[0]
 
 
+@pytest.mark.parametrize(("automatic", "server_number", "resolved"), [
+    (False, 2, True),
+    (False, 1, False),
+    (True, 2, False),
+])
+def test_observed_next_serve_resolves_only_an_ambiguous_second_server_rally(automatic, server_number, resolved):
+    telemetry = _clip([
+        [(0, 15, 44), (15, 15, 44), (50, 5, 8), (53, 5, 7)],
+        [(66, 5, 0), (78, 5, 0), (114, 15, 40), (120, 15, 43)],
+    ], [(50, 5, 8), (114, 15, 40)])
+    serving, decisions = score_clip_rallies(telemetry, automatic_doubles=automatic,
+                                           starting_state_known=not automatic)
+    audit = apply_score_timeline(telemetry["telemetry_stream"], [0, 0], serving, server_number,
+                                 "doubles", inferred_timeline_events(decisions))
+    assert audit[0]["state"] == ("RALLY_ENDED_SIDE_OUT" if resolved else "RALLY_REVIEW")
+    if resolved:
+        assert audit[0]["next_serve"] == {"frame_idx": 78, "team": "B"}
+        assert audit[0]["after"] == {"score": [0, 0], "serving_team": "B", "server_number": 1}
+    assert audit[1]["state"] == "RALLY_REVIEW"
+
+
 @pytest.mark.parametrize("automatic", [True, False])
 def test_serve_with_missing_contact_and_return_keeps_one_rally_window(automatic):
     telemetry = _clip([

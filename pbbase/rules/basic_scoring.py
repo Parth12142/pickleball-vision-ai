@@ -7,7 +7,7 @@ from pbbase.rules.ball_gap_recovery import recover_ball_gaps, recover_out_bounce
 from pbbase.rules.general_scoring import court_team, general_rally_windows, observed_positions, outside_distance
 from pbbase.rules.general_scoring import continue_past_serve_review, score_decisions
 from pbbase.rules.match_tracker import _resolve_fps
-from pbbase.rules.net_recovery import observed_net_mesh_stop, recover_net_fault
+from pbbase.rules.net_recovery import observed_net_mesh_stop, recover_net_fault, recover_net_mesh_stop
 from pbbase.rules.rally_restart import serve_bounded_windows
 from pbbase.rules.score_timeline import UNKNOWN_START_REASON
 from pbbase.rules.serve_landing import _landing_projection, serve_landing_suggestion
@@ -280,10 +280,10 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
     if not observations:
         windows, starts = [], {}
     elif rally_windows is not None:
-        windows, starts = rally_windows
+        windows, starts, _ = rally_windows
     else:
-        windows, starts = serve_bounded_windows(general_rally_windows(telemetry), observations, frames, fps,
-                                               connected=_connected)
+        windows, starts, _ = serve_bounded_windows(general_rally_windows(telemetry), observations, frames, fps,
+                                                  connected=_connected)
     if not windows and observations:
         return _opening_team(frames, observations), []
 
@@ -348,6 +348,13 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
                 fault = _rally_fault(
                     extended, patched_bounces, patched_frames, court, net_projection, fps,
                     gap_recovered=True)
+        if fault is None:
+            mesh_stop = recover_net_mesh_stop(track, frames, net_projection, fps, video_path, ball_detector)
+            if mesh_stop is not None:
+                impact, hitter = mesh_stop
+                if not any(int(bounce["frame_idx"]) > impact for bounce in bounces):
+                    mesh_fault = (impact, _opponent(hitter), "NET_FAULT")
+                    fault = mesh_fault
         frame, winner, reason = fault or (end, None, "REVIEW")
         decision = {"frame_idx": frame, "winner_team": winner, "fault_type": reason,
                     "reason": reason if fault else _unresolved_reason(track, bounces, fps)}
@@ -371,17 +378,43 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
     return serving, decisions
 
 
+def _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps):
+    """Link a single unresolved rally to an adjacent, directly tracked serve."""
+    by_window = {}
+    for event in decisions:
+        if window := event.get("rally_window"):
+            by_window.setdefault(tuple(window), []).append(event)
+    for (start, end), (next_start, _) in zip(windows, windows[1:]):
+        if (start not in observed_serves or next_start not in observed_serves
+                or starts[start] == starts[next_start]
+                or not round(0.25 * fps) <= next_start - end <= round(12 * fps)):
+            continue
+        events = by_window.get((start, end), [])
+        if len(events) != 1:
+            continue
+        event = events[0]
+        landing = event.get("serve_landing")
+        if event["winner_team"] is None and not event.get("hypotheses") and (
+            landing is None or landing["status"] == "legal"
+        ):
+            event["serve_team"] = starts[start]
+            event["next_serve"] = {"frame_idx": next_start, "team": starts[next_start]}
+
+
 def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, video_path=None, ball_detector=None):
     """Use the same independent ending evidence in automatic and configured scoring."""
     if not automatic_doubles and not starting_state_known:
         return None, score_decisions(telemetry, starting_state_known=False)
     frames = {int(frame["frame_idx"]): frame for frame in telemetry["telemetry_stream"]}
-    windows, starts = serve_bounded_windows(general_rally_windows(telemetry), observed_positions(telemetry), frames,
-                                           _resolve_fps(telemetry), connected=_connected)
+    fps = _resolve_fps(telemetry)
+    windows, starts, observed_serves = serve_bounded_windows(
+        general_rally_windows(telemetry), observed_positions(telemetry), frames, fps, connected=_connected,
+    )
     serving, supported = basic_doubles_decisions(telemetry, video_path=video_path, ball_detector=ball_detector,
-                                                rally_windows=(windows, starts))
+                                                rally_windows=(windows, starts, observed_serves))
     if automatic_doubles:
-        return serving, continue_past_serve_review(telemetry, supported, windows=windows) if serving else supported
+        decisions = continue_past_serve_review(telemetry, supported, windows=windows) if serving else supported
+        return serving, decisions
     decisions = score_decisions(telemetry, windows=windows, preserve_supported=True)
     for ending in supported:
         if (not ending.get("confirmed_out_landing") and not ending.get("net_mesh_contact")
@@ -394,12 +427,17 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
                     or any(window[0] <= event["frame_idx"] <= window[1] and event["winner_team"] is not None
                            for event in decisions)):
                 continue
-            # A nonterminal tracking gap is superseded by stronger ending
-            # evidence. A conflicting foul hypothesis still deserves review.
+            # A verified mesh stop supersedes a late tracking-loss hypothesis.
+            # Preserve independent hypotheses for earlier faults.
+            hypotheses = review.get("hypotheses", [])
+            if ending.get("net_mesh_contact"):
+                hypotheses = [h for h in hypotheses if not (
+                    h["reason"] == "NET_FAULT" and not h.get("verified") and not h.get("actionable")
+                    and h["frame_idx"] >= ending["frame_idx"])]
             other_fault = any(h["winner_team"] != ending["winner_team"]
                               or h["reason"] != ending["fault_type"]
                               or (not ending.get("net_mesh_contact") and h["frame_idx"] < ending["frame_idx"])
-                              for h in review.get("hypotheses", []))
+                              for h in hypotheses)
             if other_fault:
                 if ending["winner_team"] is not None and review["frame_idx"] < ending["frame_idx"]:
                     decisions.append({**ending, "same_rally_review_frame": review["frame_idx"]})
@@ -411,4 +449,5 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
         window = event.get("rally_window")
         if window and window[0] in starts:
             event.update(serve_frame=window[0], serve_team=starts[window[0]])
+    _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps)
     return serving, decisions

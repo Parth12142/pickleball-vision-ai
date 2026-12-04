@@ -26,6 +26,55 @@ def test_image_mesh_stop_separates_net_faults_from_tape_crossings(ending, expect
     assert net_recovery.observed_net_mesh_stop(track, frames, projection, 23) == expected
 
 
+@pytest.mark.parametrize(("ending", "players", "expected"), [
+    ("stops_in_mesh", ["B"], (4, "B")),
+    ("stops_in_mesh", ["A"], (4, "A")),
+    ("stops_in_mesh", ["A", "B"], None),
+    ("stops_in_mesh", [], None),
+    ("continues_below_net", ["B"], None),
+    ("insufficient_observations", ["B"], None),
+])
+def test_crop_recovery_requires_a_hitter_and_the_ball_to_slow_in_the_mesh(monkeypatch, ending, players, expected):
+    pixels = [(501, 160), (509, 169), (519, 181), (526, 182), (541, 190),
+              (544, 193), (550, 201), (553, 207), (556, 213), (559, 220)]
+    depths = [34, 34, 33, 32, 31, 30, 29, 28, 27, 26]
+    frames = {i: {"ball": {"pixel": pixel, "track_id": 3}} for i, pixel in enumerate(pixels)}
+    frames[2]["players"] = [
+        {"box": [477, 90, 521, 196], "court_ft": [5, 13 if team == "B" else 32]} for team in players
+    ]
+    frames[23] = {"ball": None}
+    track = [(i, (3, depth)) for i, depth in enumerate(depths)]
+    projection = ([(10, 258), (636, 258)], [(10, 185), (636, 185)])
+    detections = {13: (575, 236), 14: (575, 236), 15: (577, 234), 16: (580, 230), 17: (581, 230)}
+    if ending == "continues_below_net":
+        detections = {13: (575, 236), 16: (579, 270)}
+    if ending == "insufficient_observations":
+        detections = {13: (575, 236), 14: (575, 236), 15: (575, 236)}
+
+    class Capture:
+        def set(self, _, frame):
+            self.frame = frame - 1
+            return True
+
+        def read(self):
+            self.frame += 1
+            return True, np.zeros((300, 640, 3), dtype=np.uint8)
+
+        def release(self):
+            pass
+
+    capture = Capture()
+    monkeypatch.setattr(net_recovery.cv2, "VideoCapture", lambda _: capture)
+
+    class Detector:
+        def detect_patch(self, _patch, conf):
+            hit = detections.get(capture.frame)
+            return [{"center_px": (hit[0] - 491, hit[1] - 157), "conf": 0.25}] if hit else []
+
+    result = net_recovery.recover_net_mesh_stop(track, frames, projection, 30, "source.mp4", Detector())
+    assert result == expected
+
+
 @pytest.mark.parametrize(("hitter", "recoveries", "resumed_play", "expected"), [
     ("B", {5: (52, 49), 8: (73, 75), 10: (79, 82)}, False, (5, "B")),
     ("A", {5: (52, 49), 8: (73, 75), 10: (79, 82)}, False, (5, "A")),

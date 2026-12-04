@@ -169,3 +169,20 @@ def test_moving_a_serve_review_keeps_the_same_rally_link():
     ], saved, 0, 12)
     assert edited[1]["same_rally_review_frame"] == 5
     assert review.preview_score(state, edited, 12)["score_call"] == "0-0-1"
+
+
+def test_changing_the_starting_server_rechecks_a_side_out_inferred_from_the_next_serve():
+    state = {"starting_score": [0, 0], "starting_serving_team": "A",
+             "score_format": "doubles", "starting_server_number": 1}
+    saved = {"events": [
+        {"frame_idx": 4, "winner_team": "B", "source": "inferred", "serve_team": "A",
+         "reason": "Side-out inferred from Team B serving next at frame 8",
+         "inferred_from_next_serve": True, "review_reason": "REVIEW",
+         "next_serve": {"frame_idx": 8, "team": "B"}},
+    ]}
+    edited = review.normalize_events(review.editable_events(saved), saved, 0, 12)
+    assert edited[0]["winner_team"] is None
+    assert review.preview_score(state, edited, 12)["score_pending_review"]
+    final = review.preview_score({**state, "starting_server_number": 2}, edited, 12)
+    assert final["score_call"] == "0-0-1"
+    assert not final["score_pending_review"]

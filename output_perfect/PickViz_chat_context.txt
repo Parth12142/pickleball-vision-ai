@@ -1,0 +1,51 @@
+PickViz scoreboard project — conversation handoff
+December 4, 2026
+
+Project goal
+
+PickViz is a pickleball video tracker in /home/pce118/Desktop/pickleball-vision-ai. A customer should be able to upload footage from one stationary camera behind a baseline and get a normally paced video with a score that follows play. The user wants the software to handle new uploads without having to send clips for individual fixes. PickViz calculates its own score from the video and the starting state. Reading an existing scoreboard in the footage is outside the project scope.
+
+The priority is basic doubles scoring supported by this camera angle. Detect a serve and where the next rally begins, recover clear bounces and net faults, recognize clear out landings and unreturned shots, and update points, second server and side-outs correctly. Ball or paddle contacts hidden by players, close lines and motion outside the frame can leave an outcome for review. Clips that start mid-game need a starting score, serving team and server number for the resulting score to represent the match.
+
+Latest clip and net-fault fix
+
+- Original source is clips/upload_bfa057dc7829017b255d78d3.webm. The user shared the website's MP4 for review. The first corrected export in output_perfect restored normal playback, but its score still held at 0-0-1.
+- The far-side player's shot enters the net around 4.42 seconds. The normal tracker lost the ball after frame 105 as it blended into the net. A small crop replay recovered it dropping and slowing against the mesh. A fresh run also exposed unstable reconstructed ball depth. The same visible ball path was assigned to different court halves by the two runs.
+- The recovery now uses the visible change in ball motion near a tracked player before the ball reaches the net to identify the hitting team. It requires direct ball observations in the crop that show the ball slowing against the mesh. Conflicting player sides, inadequate crop detections and the ball continuing below the mesh all block this new call. An earlier verified ending and a confirmed later bounce are also respected. No per-clip exceptions or model retraining were added.
+- The prior review contained a weak, conflicting guess from the tracking loss. A verified mesh stop can supersede that late guess. An earlier independent fault or possible serve fault still follows the normal review path.
+- The clip begins at 0-0-1 with Team A, the near side, serving. Team B, the far side, hit the net. Team A earns the point and the displayed score becomes 1-0-1. The corrected file and its audit have _net_fault_fixed in the names under output_perfect.
+
+Verification of the latest change
+
+- Reprocessed the original WebM with Clip Lab's normal pipeline worker, the saved court calibration and the entered starting state. The score audit records one confirmed Team A point from a net fault at frame 100. The rendered scoreboard shows 1-0-1. The source and corrected export each decode to 120 frames and last 5.256 seconds.
+- Replayed the fresh ball track in automatic scoring and verified the same rally winner. Replayed the earlier dffd net fault and c928 unreturned winner with the ball model, and confirmed that the uncertain match2 ending remained for review.
+- The pbbase test suite finished with 235 tests passed and 2 skipped. The new net recovery tests cover both court halves, a misleading fitted trajectory, overlapping players, too few ball observations and a ball that continues below the net.
+
+Earlier scoring and playback work
+
+- Initial scan found the upload and render path in Clip Lab. It produces MP4 previews, base telemetry and score-review JSON. Review controls allow an operator to supply the starting state and correct rally outcomes. The separate Scoring navigation was a placeholder at the time of the scan.
+- The same footage was uploaded with two different pin placements under names starting upload_21041 and upload_ec972. A projected out bounce had been treated as a fault even though the ball was visibly returned. Scoring now rejects that kind of projected out when the track shows a clear return across the net. The valid match1 out at frame 263 still produced a side-out.
+- In upload_b52a47db1a6b67ced3425651, the score held at 0-0-2 while rally outcomes went to review. Later serve detections around 12.4 and 31.9 seconds separated rally windows. The second serve and its return needed to be joined across a brief ball-tracking gap. In match2.mp4 a baseline return at frame 89 was initially split off as a serve. The recent incoming shot now keeps it in the same rally. The ending of that rally still needs review.
+- The user supplied clip7.mp4, clip8.mp4 and clip9.mp4 from Downloads plus clips/match2.mp4 and clips/match_mlp.mp4. The three numbered clips matched footage already in the project. Replay found an out winner for Team B in clip8, an unreturned winner for Team B in clip9 and an unresolved net situation in clip7. The match_mlp example illustrated a difference between automatic and configured-start scoring on ambiguous openings.
+- In upload_c92803b43023b07efc7e8831, a visible bounce near frame 51 was initially rejected because the player and ball looked close in the image. Their court positions gave stronger separation evidence. The last in-bounds bounce was around frame 219. By frame 225 the ball was unreturned, giving Team B the side-out and the call 0-0-1. An earlier obscured contact around 7.6 seconds remained uncertain.
+- In upload_dffd2c025788b22856ce7fe3, image-space slowing and dropping at the net recovered a clear Team B net fault around frame 86. Team A gets the serve. With the scoring setup used for that clip the call changes from 0-0-2 to 0-0-1, with the team shown serving changing sides.
+- In upload_9e19b68b25a26efdca1e37ca, the input was a variable-frame-rate screencast. The old export squeezed about 6.83 seconds into about 5.21 seconds, which made the action appear fast. Timestamp-preserving rendering restored the pace. The score thresholds continue to use the intended tracking rate. The verified normal-speed output showed the second bounce around 2.82 seconds and the score reached 1-0-2.
+
+Market discussion and next-serve evidence
+
+PB Vision was discussed as an example of scoring from a stationary single-camera recording. Its public descriptions support using serves and player order to help reconstruct scoring. Its internal models were outside the evidence available to us. SwingVision's documented workflow and Aegis's court-camera offerings were discussed as other comparisons.
+
+PickViz added a narrow next-serve rule for doubles. When the user has entered a starting state and a directly tracked second-server rally has an unresolved ending, a directly tracked next serve by the other team can establish a side-out. This requires adjacent rallies with no earlier unresolved score affecting the calculation. The fallback preserves clear existing outcomes. In the earlier replay of 34 saved clips, all recorded outcomes were identical before and after adding it. Same-team server identification from player identity was outside that change.
+
+Saved outputs
+
+The output_perfect folder holds two earlier accepted website exports, upload_79f7579517abd582583c1397.mp4 and upload_03783d2afe03d9a648d03bd7.mp4, together with their score-review JSON. It also contains upload_c87c649ab83fc339d52839f4.mp4 and upload_4080cb970764ace81f9c7810.mp4. The two mentions of upload_c87c649ab83fc339d52839f4 referred to the same file. The normal-speed bfa export with its earlier score and the corrected bfa export are available under their own names.
+
+Where to continue in the repository
+
+- frontend/serve.py runs Clip Lab's upload and processing workflow. frontend/clip_score_review.py applies review edits and renders the score over the source video while preserving presentation timestamps.
+- pbbase/pipeline.py runs perception and exports telemetry. pbbase/tracking/bounce_detector.py handles bounce detection and verification. court_calibrations.json stores saved court pins.
+- pbbase/rules/rally_restart.py separates serves and rallies. pbbase/rules/basic_scoring.py bridges direct evidence into both scoring modes. pbbase/rules/general_scoring.py organizes review evidence. pbbase/rules/net_recovery.py checks the projected net and replays a local ball crop. pbbase/rules/score_timeline.py applies points, second server and side-outs.
+- pbbase/tests/test_net_recovery.py covers the changed recovery behavior. scripts/eval_scoring.py has a Clip Lab benchmark mode. The earlier eight-clip rear-camera benchmark contained 11 labeled rallies. One confirmed rally was called correctly and ten went to review. One of six clips with a verifiable final score reached the correct final score in that benchmark. Those figures describe the earlier saved-telemetry run and do not measure accuracy on future uploads.
+
+This handoff summarizes the technical conversation and its decisions. The code and the score-review JSON provide the exact scoring behavior and results.

@@ -1,0 +1,84 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_26411ba04242c4c4089ef997.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 78,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: Rally ending f78 (window f58\u2013370)",
+      "serve_frame": 58,
+      "serve_team": "A",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "rally_events",
+  "score_review_version": 2,
+  "timeline_frames": 390,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 78,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: Rally ending f78 (window f58\u2013370)",
+    "serve_frame": 58,
+    "serve_team": "A",
+    "rally_window": [
+      58,
+      370
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "low",
+      "line_margin_ft": 1.59,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 78
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 78,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: Rally ending f78 (window f58\u2013370)",
+      "serve_frame": 58,
+      "serve_team": "A",
+      "rally_window": [
+        58,
+        370
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "low",
+        "line_margin_ft": 1.59,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 78
+      }
+    }
+  ]
+}

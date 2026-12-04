@@ -111,7 +111,8 @@ def refresh_legacy_review(telem, saved):
 def editable_events(saved):
     return [
         {**{key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")},
-         **{key: entry[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team") if key in entry},
+         **{key: entry[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team", "next_serve",
+                                       "inferred_from_next_serve", "review_reason") if key in entry},
          **({"state": entry["state"]} if entry.get("state") == "RALLY_SUPERSEDED_BY_REVIEW" else {})}
         for entry in saved.get("events", []) if "winner_team" in entry
         and not str(entry.get("reason", "")).startswith(UNKNOWN_START_REASON)
@@ -183,8 +184,13 @@ def normalize_events(entries, saved, first, last):
             moved[old_frame] = frame
             originals_by_frame[frame] = previous
         if previous and previous["winner_team"] == winner and previous["reason"] == reason:
+            if previous.get("inferred_from_next_serve"):
+                winner = None
+                reason = previous["review_reason"]
             events[frame] = {"frame_idx": frame, "winner_team": winner, "reason": reason,
                              "source": previous["source"] or "inferred"}
+            if "next_serve" in previous:
+                events[frame]["next_serve"] = previous["next_serve"]
             continue
         if winner is not None and reason not in REASONS:
             raise ValueError("Select a reason for each corrected rally winner.")

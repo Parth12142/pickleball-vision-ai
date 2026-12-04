@@ -40,6 +40,18 @@ class ScoreTimelineTests(unittest.TestCase):
         self.assertTrue(audit[1]['provisional'])
         self.assertEqual(frames[9]['score_call'], '0-0-1')
 
+    def test_next_serve_preserves_a_clear_call_and_does_not_skip_pending_rallies(self):
+        event = {'frame_idx': 4, 'winner_team': None, 'source': 'inferred', 'reason': 'REVIEW',
+                 'serve_team': 'A', 'next_serve': {'frame_idx': 7, 'team': 'B'}}
+        clear = {**event, 'winner_team': 'A', 'reason': 'NET_FAULT'}
+        audit = apply_score_timeline(self.frames(), [1, 2], 'A', 2, 'doubles', [clear])
+        self.assertEqual(audit[0]['after']['score'], [2, 2])
+        self.assertEqual(audit[0]['reason'], 'NET_FAULT')
+        audit = apply_score_timeline(self.frames(), [1, 2], 'A', 2, 'doubles',
+                                     [{'frame_idx': 1, 'winner_team': None}, event])
+        self.assertIsNone(audit[1]['winner_team'])
+        self.assertEqual(audit[1]['state'], 'RALLY_REVIEW')
+
     def test_confirmed_serve_fault_supersedes_only_the_linked_rally_ending(self):
         frames = self.frames()
         audit = apply_score_timeline(frames, [0, 0], 'B', 2, 'doubles', [

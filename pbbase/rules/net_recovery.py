@@ -61,6 +61,130 @@ def observed_net_mesh_stop(track, frames, projection, fps):
     return None
 
 
+def recover_net_mesh_stop(track, frames, projection, fps, video_path, detector):
+    """Replay a ball lost against the mesh and verify that its drop slows there."""
+    if not track or projection is None or not video_path or not hasattr(detector, "detect_patch"):
+        return None
+    ((left, bottom_left), (right, bottom_right)), ((_, top_left), (_, top_right)) = projection
+    end = track[-1][0]
+    stop = min(max(frames), end + round(0.6 * fps))
+    if right <= left or stop - end < 3:
+        return None
+    recent = [(frame, point, ball["pixel"], ball.get("track_id")) for frame, point in track
+              if end - frame <= round(0.6 * fps)
+              if (ball := frames[frame]["ball"]).get("pixel")
+              and not ball.get("interpolated") and not ball.get("gap_redetected")]
+    if not recent or recent[-1][0] != end:
+        return None
+    _, _, (x, y), track_id = recent[-1]
+    if not left < x < right or track_id is None:
+        return None
+    ratio = (x - left) / (right - left)
+    top = top_left + ratio * (top_right - top_left)
+    bottom = bottom_left + ratio * (bottom_right - bottom_left)
+    height = bottom - top
+    if height <= 0 or not top + 0.32 * height <= y <= top + 0.83 * height:
+        return None
+
+    entry = next((sample for sample in recent if sample[2][1] >= top), None)
+    if entry is None:
+        return None
+    contact, _, (entry_x, entry_y), _ = entry
+    if entry_y > top + 0.18 * height or end - contact < 3:
+        return None
+    descent = [sample for sample in recent if sample[0] >= contact]
+    if len(descent) < 4 or y - entry_y < 0.30 * height:
+        return None
+    if any(tid != track_id or abs(px - x) > 0.45 * height for _, _, (px, _), tid in descent):
+        return None
+    if any(b[0] - a[0] > max(2, round(0.13 * fps)) or b[2][1] < a[2][1] - 0.025 * height
+           for a, b in zip(descent, descent[1:])):
+        return None
+    speed = hypot(x - entry_x, y - entry_y) / (end - contact)
+    if speed * fps < 2 * height:
+        return None
+
+    approach = [(frame, pixel) for frame, _, pixel, tid in recent
+                if frame < contact and tid == track_id]
+    hitter = _mesh_approach_hitter(approach, frames, fps, height)
+    if hitter is None:
+        return None
+    recovered = _replay_mesh_tail(video_path, detector, end, stop, x, y, top, bottom, speed, fps)
+    return (contact, hitter) if recovered else None
+
+
+def _mesh_approach_hitter(approach, frames, fps, net_height):
+    """Identify the player beside the last change in flight before the tape."""
+    gap_limit = max(2, round(0.10 * fps))
+    for i in range(len(approach) - 2, 0, -1):
+        (previous, (old_x, old_y)), (frame, (x, y)), (following, (new_x, new_y)) = approach[i - 1:i + 2]
+        before, after = frame - previous, following - frame
+        if max(before, after) > gap_limit:
+            continue
+        vx, vy = (x - old_x) / before, (y - old_y) / before
+        next_vx, next_vy = (new_x - x) / after, (new_y - y) / after
+        scale = net_height / fps
+        if (hypot(vx, vy) < 1.9 * scale or hypot(next_vx, next_vy) < 0.65 * scale
+                or hypot(vx - next_vx, vy - next_vy) < 2.1 * scale):
+            continue
+
+        teams = set()
+        for player in frames[frame].get("players", []):
+            if not player.get("box") or not player.get("court_ft") or player.get("is_coasting"):
+                continue
+            left, top, right, bottom = player["box"]
+            height = bottom - top
+            if left - 0.18 * height <= x <= right + 0.18 * height and top <= y <= top + 0.93 * height:
+                teams.add("A" if player["court_ft"][1] >= CourtGeometry.NET_Y_FT else "B")
+        if teams:
+            return next(iter(teams)) if len(teams) == 1 else None
+    return None
+
+
+def _replay_mesh_tail(video_path, detector, end, stop, x, y, top, bottom, speed, fps):
+    height = bottom - top
+    capture = cv2.VideoCapture(str(video_path))
+    hits = []
+    last_frame, last_x, last_y = end, x, y
+    try:
+        if not capture.set(cv2.CAP_PROP_POS_FRAMES, end + 1):
+            return False
+        for frame in range(end + 1, stop + 1):
+            ok, image = capture.read()
+            if not ok:
+                break
+            image_height, image_width = image.shape[:2]
+            left = max(0, floor(x - 0.93 * height))
+            right = min(image_width, ceil(x + 1.03 * height))
+            upper = max(0, floor(top - 0.37 * height))
+            lower = min(image_height, ceil(bottom + 0.24 * height))
+            candidates = []
+            for hit in detector.detect_patch(image[upper:lower, left:right], conf=0.12):
+                px, py = hit["center_px"]
+                px, py = px + left, py + upper
+                distance = hypot(px - last_x, py - last_y)
+                if py >= y - 0.12 * height and distance <= 1.6 * speed * (frame - last_frame):
+                    candidates.append((distance, -hit["conf"], px, py))
+            if not candidates:
+                continue
+            _, _, px, py = min(candidates)
+            if py > bottom + 0.10 * height:
+                return False
+            if not hits or hypot(px - hits[-1][1], py - hits[-1][2]) >= 0.7:
+                hits.append((frame, px, py))
+            last_frame, last_x, last_y = frame, px, py
+    finally:
+        capture.release()
+    if len(hits) < 3 or hits[0][0] - end > round(0.22 * fps):
+        return False
+    first_frame, first_x, first_y = hits[0]
+    final_frame, final_x, final_y = hits[-1]
+    return (first_y >= y + 0.12 * height
+            and final_frame - first_frame >= max(2, round(0.10 * fps))
+            and all(hypot(px - first_x, py - first_y) <= 0.16 * height for _, px, py in hits)
+            and hypot(final_x - first_x, final_y - first_y) <= 0.38 * speed * (final_frame - first_frame))
+
+
 def recover_net_fault(track, frames, projection, fps, video_path, detector):
     """Look for a shot that slows and drops into the projected mesh."""
     if projection is None or detector is None or video_path is None:

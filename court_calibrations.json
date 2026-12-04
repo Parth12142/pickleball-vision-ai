@@ -1164,5 +1164,86 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "upload_797bcbbd3cf397d68f658a74.webm": {
+    "resolution": [
+      1336,
+      756
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        482.0,
+        137.0
+      ],
+      [
+        824.0,
+        137.0
+      ],
+      [
+        1183.0,
+        614.0
+      ],
+      [
+        146.0,
+        614.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_26411ba04242c4c4089ef997.webm": {
+    "resolution": [
+      1336,
+      756
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        481.0,
+        138.0
+      ],
+      [
+        829.0,
+        141.0
+      ],
+      [
+        1183.0,
+        616.0
+      ],
+      [
+        145.0,
+        616.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_bfa057dc7829017b255d78d3.webm": {
+    "resolution": [
+      1336,
+      756
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        479.0,
+        141.0
+      ],
+      [
+        826.0,
+        140.0
+      ],
+      [
+        1180.0,
+        615.0
+      ],
+      [
+        146.0,
+        615.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }

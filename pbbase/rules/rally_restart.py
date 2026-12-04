@@ -63,7 +63,7 @@ def serve_restarts(track, frames, fps, *, connected):
                 crossed += 1
                 if crossed >= 2:
                     skip_through = f
-                    yield setup, launch, side
+                    yield setup, launch, side, not missed_contact
                     break
             else:
                 crossed = 0
@@ -94,6 +94,7 @@ def _incoming_rally_shot(track, setup, serving, fps, connected):
 def serve_bounded_windows(windows, track, frames, fps, *, connected):
     """Split at observed serves and keep an interrupted opening return together."""
     starts = {}
+    observed_serves = set()
     segments = []
     restarts = list(serve_restarts(track, frames, fps, connected=connected))
     for start, end in windows:
@@ -105,7 +106,7 @@ def serve_bounded_windows(windows, track, frames, fps, *, connected):
             if serving and _opening_return(track, previous_start, previous_end, start, fps, serving, connected):
                 segments.pop()
                 start = previous_start
-        for setup, launch, serving in restarts:
+        for setup, launch, serving, contact_observed in restarts:
             if not start <= launch <= end:
                 continue
             before = [(f, point) for f, point in track if start <= f < setup]
@@ -114,9 +115,11 @@ def serve_bounded_windows(windows, track, frames, fps, *, connected):
             if had_play and len(before) >= 4 and before[-1][0] - before[0][0] >= round(0.25 * fps):
                 segments.append((start, before[-1][0]))
             starts[launch] = serving
+            if contact_observed:
+                observed_serves.add(launch)
             start = launch
         segments.append((start, end))
-    return segments, starts
+    return segments, starts, observed_serves
 
 
 def _opening_return(track, launch, previous_end, start, fps, serving, connected):

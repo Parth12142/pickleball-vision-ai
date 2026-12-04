@@ -65,6 +65,17 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
             winner = ev.get('winner_team')
             estimated = estimated or ev.get('source') == 'inferred'
             observed_server = ev.get('serve_team')
+            next_serve = ev.get('next_serve')
+            if (winner is None and scoring == 'doubles' and known_start and not uncertain and number == 2
+                    and ev.get('source') == 'inferred' and observed_server == serving and isinstance(next_serve, dict)):
+                next_frame = next_serve.get('frame_idx')
+                next_team = next_serve.get('team')
+                if (next_team in ('A', 'B') and next_team != serving and type(next_frame) is int
+                        and ev['frame_idx'] < next_frame <= last):
+                    winner = next_team
+                    ev = {**ev, 'winner_team': winner, 'inferred_from_next_serve': True,
+                          'review_reason': ev.get('reason', 'REVIEW'),
+                          'reason': f'Side-out inferred from Team {next_team} serving next at frame {next_frame}'}
             if (winner is not None and scoring != 'rally' and ev.get('source') == 'inferred'
                     and observed_server in ('A', 'B') and observed_server != serving):
                 winner = None

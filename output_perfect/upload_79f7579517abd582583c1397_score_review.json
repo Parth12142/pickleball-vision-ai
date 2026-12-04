@@ -1,0 +1,69 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_79f7579517abd582583c1397.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 433,
+      "winner_team": "B",
+      "source": "inferred",
+      "reason": "UNRETURNED_WINNER",
+      "serve_frame": 27,
+      "serve_team": "A",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 453,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 433,
+    "winner_team": "B",
+    "fault_type": "UNRETURNED_WINNER",
+    "reason": "UNRETURNED_WINNER",
+    "serve_frame": 27,
+    "serve_team": "A",
+    "rally_window": [
+      27,
+      433
+    ]
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 433,
+      "winner_team": "B",
+      "fault_type": "UNRETURNED_WINNER",
+      "reason": "UNRETURNED_WINNER",
+      "serve_frame": 27,
+      "serve_team": "A",
+      "rally_window": [
+        27,
+        433
+      ]
+    }
+  ]
+}
