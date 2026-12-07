@@ -113,7 +113,7 @@ const TRANSITION_METADATA = {
 
 class PickleballWebsiteApp {
   constructor() {
-    this.activeClipKey = "match1";
+    this.activeClipKey = "upload_4080cb970764ace81f9c7810";
     this.activePage = "home";
     this.billingCycle = "monthly";
     this.authToken = localStorage.getItem("pb_auth_token") || "";
@@ -142,8 +142,8 @@ class PickleballWebsiteApp {
 
     // 4. Interactive 4-Point Court Calibration & Pinning Workbench
     this.pinningWorkbench = new CourtPinningWorkbench({
-      defaultClip: "match1.mp4",
-      allowedClips: ["match1.mp4", "clip1.mp4"],
+      defaultClip: "upload_4080cb970764ace81f9c7810.mp4",
+      allowedClips: ["upload_4080cb970764ace81f9c7810.mp4", "upload_c87c649ab83fc339d52839f4.mp4"],
       onCalibrated: (clipName, corners) => {
         console.log(`[App] Court calibrated for ${clipName}:`, corners);
       },
@@ -738,8 +738,8 @@ class PickleballWebsiteApp {
     });
 
     const clipFilenameMap = {
-      "match1": "match1.mp4",
-      "clip1": "clip1.mp4",
+      "upload_4080cb970764ace81f9c7810": "upload_4080cb970764ace81f9c7810.mp4",
+      "upload_c87c649ab83fc339d52839f4": "upload_c87c649ab83fc339d52839f4.mp4",
     };
     const clipFilename = clipFilenameMap[clipKey] || `${clipKey}.mp4`;
     if (this.pinningWorkbench && this.pinningWorkbench.activeClip !== clipFilename) {
@@ -854,7 +854,7 @@ class PickleballWebsiteApp {
   startLoop() {
     const step = () => {
       if (this.activePage === "home") {
-        const clip = CLIPS_DATA[this.activeClipKey] || CLIPS_DATA["match1"];
+        const clip = CLIPS_DATA[this.activeClipKey] || CLIPS_DATA["upload_4080cb970764ace81f9c7810"];
         let frameIdx = 0;
 
         if (this.demoVideoEl && !isNaN(this.demoVideoEl.duration) && this.demoVideoEl.duration > 0) {

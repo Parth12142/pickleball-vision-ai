@@ -1,22 +1,22 @@
 /**
  * mock_data.js — Real Pipeline Execution Telemetry & Tournament Match Datasets
- * Exclusively presents outputs/match1.mp4 (9.63s Pro Rally) and outputs/clip1.mp4 (11.55s Rally)
+ * Exclusively presents outputs/upload_4080cb970764ace81f9c7810.mp4 (9.63s PPA Rally) and outputs/upload_c87c649ab83fc339d52839f4.mp4 (7.46s Daytona Rally)
  */
 
 export const CLIPS_DATA = {
-  "match1": {
-    id: "match1",
-    shortName: "match1.mp4",
+  "upload_4080cb970764ace81f9c7810": {
+    id: "upload_4080cb970764ace81f9c7810",
+    shortName: "upload_4080cb970764ace81f9c7810.mp4",
     isPortrait: false,
-    badgeTitle: "MATCH 1 (9.6S PRO RALLY)",
+    badgeTitle: "RALLY 1 (9.6S PPA PRO)",
     resSummary: "1302×740 @ 30 FPS",
-    label: "outputs/match1.mp4 • 9.63s Broadcast Rally (1302×740 @ 30fps)",
-    videoUrl: "/outputs/match1.mp4",
+    label: "outputs/upload_4080cb970764ace81f9c7810.mp4 • 9.63s Broadcast Rally (1302×740 @ 30fps)",
+    videoUrl: "/outputs/upload_4080cb970764ace81f9c7810.mp4",
     resolution: "1302×740",
     frames: 289,
     fps: 30.0,
     clipSeconds: 9.63,
-    scoreCall: "8 - 6 - 2",
+    scoreCall: "0 - 0 - 1 (Side-Out)",
     servingPlayer: "P2 (Left/Odd Court)",
     timing: {
       read_s: 0.42,
@@ -48,35 +48,35 @@ export const CLIPS_DATA = {
     ]
   },
 
-  "clip1": {
-    id: "clip1",
-    shortName: "clip1.mp4",
+  "upload_c87c649ab83fc339d52839f4": {
+    id: "upload_c87c649ab83fc339d52839f4",
+    shortName: "upload_c87c649ab83fc339d52839f4.mp4",
     isPortrait: false,
-    badgeTitle: "CLIP 1 (11.5S RALLY)",
-    resSummary: "1338×756 @ 22.86 FPS",
-    label: "outputs/clip1.mp4 • 11.55s Court Rally (1338×756 @ 22.86fps)",
-    videoUrl: "/outputs/clip1.mp4",
-    resolution: "1338×756",
-    frames: 264,
-    fps: 22.86,
-    clipSeconds: 11.55,
-    scoreCall: "4 - 2 - 1",
+    badgeTitle: "RALLY 2 (7.5S DAYTONA OPEN)",
+    resSummary: "1332×750 @ 22.66 FPS",
+    label: "outputs/upload_c87c649ab83fc339d52839f4.mp4 • 7.46s Daytona Rally (1332×750 @ 22.66fps)",
+    videoUrl: "/outputs/upload_c87c649ab83fc339d52839f4.mp4",
+    resolution: "1332×750",
+    frames: 169,
+    fps: 22.66,
+    clipSeconds: 7.46,
+    scoreCall: "0 - 0 - 1 (Side-Out)",
     servingPlayer: "4-Player Doubles Tracking",
     timing: {
-      read_s: 0.35,
-      players_s: 10.48,
-      players_fps: 25.2,
-      ball_s: 35.69,
-      ball_fps: 7.4,
-      render_s: 8.43,
-      total_s: 47.14,
-      realtime_factor: 4.08
+      read_s: 0.25,
+      players_s: 6.80,
+      players_fps: 24.9,
+      ball_s: 22.40,
+      ball_fps: 7.5,
+      render_s: 5.10,
+      total_s: 34.55,
+      realtime_factor: 4.63
     },
     quality: {
       playersTracked: "4 / 4 Locked",
-      ballDetectionRate: "216 / 264 frames (81.8%)",
-      nvzStatus: "KITCHEN (NVZ) ACTIVE (14-ft)",
-      lineCallVerdict: "5 Events • RMSE 0.0000 ft"
+      ballDetectionRate: "145 / 169 frames (85.8%)",
+      nvzStatus: "KITCHEN: OK",
+      lineCallVerdict: "BOUNCE (OUT) @ Frame 142"
     },
     playerStats: [
       { id: "P1", team: "Near Team A", distM: "12.5 m", avgSpeed: "3.9 km/h", maxSpeed: "14.6 km/h", kitchenPct: "0%", baselinePct: "21%" },
@@ -98,7 +98,7 @@ export const CLIPS_DATA = {
  * Generates deterministic 2D court kinematics for frame `f` out of `totalFrames`
  */
 export function getFrameTelemetry(clipKey, frameIndex) {
-  const clip = CLIPS_DATA[clipKey] || CLIPS_DATA["match1"];
+  const clip = CLIPS_DATA[clipKey] || CLIPS_DATA["upload_4080cb970764ace81f9c7810"];
   const total = clip.frames;
   const t = frameIndex / Math.max(1, total);
 

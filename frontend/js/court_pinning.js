@@ -13,7 +13,7 @@ export class CourtPinningWorkbench {
     this.onCalibrated = options.onCalibrated || null;
     this.onPipelineCompleted = options.onPipelineCompleted || null;
 
-    this.activeClip = options.defaultClip || "match1.mp4";
+    this.activeClip = options.defaultClip || "upload_4080cb970764ace81f9c7810.mp4";
     this.allowedClips = Array.isArray(options.allowedClips) ? options.allowedClips : null;
     this.availableClips = [];
 
@@ -627,7 +627,7 @@ export class CourtPinningWorkbench {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clip: this.activeClip || "match1.mp4",
+          clip: this.activeClip || "upload_4080cb970764ace81f9c7810.mp4",
           multiscale: true,
         }),
       });
