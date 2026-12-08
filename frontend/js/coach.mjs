@@ -817,19 +817,35 @@ export function initLiveCoach() {
   const measurements = document.getElementById("coach-measurements");
   const fileInput = document.getElementById("coach-video-file");
   if (!video || !canvas) return;
+  const preview = canvas.parentElement;
   const ctx = canvas.getContext("2d");
   const snapshot = document.createElement("canvas");
+  const snapshotCtx = snapshot.getContext("2d");
+  const handInput = document.getElementById("coach-hand");
   const edges = [
     [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
     [5, 11], [6, 12], [11, 12], [11, 13], [13, 15],
     [12, 14], [14, 16], [0, 1], [0, 2], [1, 3], [2, 4], [0, 5], [0, 6],
   ];
+  const cameraFrameSize = 512;
+  const cameraFrameInterval = 50;
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let stream = null,
     objectUrl = null,
+    cameraSession = null,
+    overlayTimeout = null,
     generation = 0;
+
+  function clearPose() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    measurements.replaceChildren();
+  }
 
   function stop() {
     generation++;
+    cameraSession?.abort();
+    cameraSession = null;
+    clearTimeout(overlayTimeout);
     if (stream) stream.getTracks().forEach((track) => track.stop());
     stream = null;
     video.pause();
@@ -839,38 +855,145 @@ export function initLiveCoach() {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null;
     video.hidden = true;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    measurements.replaceChildren();
+    video.controls = true;
+    preview.classList.remove("is-camera");
+    clearPose();
   }
 
-  async function run(token) {
+  async function requestPose(body, contentType, signal) {
+    const response = await fetch("/api/coach/pose", {
+      method: "POST",
+      headers: { "Content-Type": contentType },
+      body,
+      signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Pose service unavailable.");
+    return data;
+  }
+
+  function poseError(error) {
+    return error.message === "Failed to fetch" ? "Cannot reach the pose server." : error.message || "Unable to analyze frame.";
+  }
+
+  function drawPose(data, live = false) {
+    const hand = handInput?.value || "right";
+    const hittingArm = hand === "left" ? [5, 7, 9] : [6, 8, 10];
+    ctx.lineWidth = Math.max(2, data.width / 400);
+    measurements.replaceChildren();
+    for (const [index, points] of data.people.entries()) {
+      if (live) {
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+      }
+      for (const [a, b] of edges) {
+        if (!points[a] || !points[b] || points[a][2] < 0.35 || points[b][2] < 0.35) continue;
+        ctx.strokeStyle = live && hittingArm.includes(a) && hittingArm.includes(b) ? "#FFD700" : "#52C4A0";
+        ctx.beginPath();
+        ctx.moveTo(points[a][0], points[a][1]);
+        ctx.lineTo(points[b][0], points[b][1]);
+        ctx.stroke();
+      }
+      const metrics = poseMeasurements(points, hand);
+      const visible = points.filter((p) => p && p[2] >= 0.35);
+      const label = `Player ${index + 1}`;
+      if (visible.length) {
+        const x = Math.max(0, Math.min(...visible.map((p) => p[0])));
+        const y = Math.max(18, Math.min(...visible.map((p) => p[1])) - 8);
+        ctx.font = `bold ${Math.max(14, Math.round(data.width / 60))}px sans-serif`;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#0E1116";
+        ctx.fillStyle = "#fff";
+        ctx.strokeText(label, x, y);
+        ctx.fillText(label, x, y);
+      }
+      const card = document.createElement("div");
+      const degrees = (value) => (value === null ? "—" : `${value}°`);
+      const heading = document.createElement("strong");
+      heading.textContent = label;
+      const detail = document.createElement("p");
+      detail.textContent = `Elbows L/R: ${degrees(metrics.leftElbow)} / ${degrees(metrics.rightElbow)} · Knees L/R: ${degrees(metrics.leftKnee)} / ${degrees(metrics.rightKnee)} · ${metrics.reach} · Wrist reach: ${
+        metrics.relativeReach === null ? "—" : metrics.relativeReach.toFixed(2) + " × L_ref"
+      }`;
+      card.append(heading, detail);
+      measurements.append(card);
+      const hittingWrist = points[hittingArm[2]];
+      for (const point of visible) {
+        const [x, y] = point;
+        const highlight = live && point === hittingWrist;
+        ctx.fillStyle = highlight ? "#FFD700" : live ? "#286EFF" : "#fff";
+        ctx.beginPath();
+        ctx.arc(x, y, highlight ? 5 : Math.max(3, data.width / 250), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const message = `${data.people.length} ${data.people.length === 1 ? "person" : "people"} tracked in frame.`;
+    if (status.textContent !== message) status.textContent = message;
+  }
+
+  async function runCamera(signal) {
+    let lastFrameTime = -1;
+    try {
+      while (!signal.aborted) {
+        if (video.readyState < 2 || video.paused || video.currentTime === lastFrameTime) {
+          await wait(cameraFrameInterval);
+          continue;
+        }
+        const started = performance.now();
+        lastFrameTime = video.currentTime;
+        const scale = Math.min(1, cameraFrameSize / Math.max(video.videoWidth, video.videoHeight));
+        const width = Math.round(video.videoWidth * scale);
+        const height = Math.round(video.videoHeight * scale);
+        if (snapshot.width !== width || snapshot.height !== height) {
+          snapshot.width = width;
+          snapshot.height = height;
+        }
+        snapshotCtx.drawImage(video, 0, 0, width, height);
+        const frame = await new Promise((resolve) => snapshot.toBlob(resolve, "image/jpeg", 0.7));
+        if (signal.aborted) return;
+        if (!frame) throw new Error("Unable to capture a camera frame.");
+        const data = await requestPose(frame, "image/jpeg", signal);
+        if (signal.aborted) return;
+        if (canvas.width !== data.width || canvas.height !== data.height) {
+          canvas.width = data.width;
+          canvas.height = data.height;
+        }
+        clearTimeout(overlayTimeout);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawPose(data, true);
+        overlayTimeout = setTimeout(clearPose, 500);
+        const remaining = cameraFrameInterval - (performance.now() - started);
+        if (remaining > 0) await wait(remaining);
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      clearTimeout(overlayTimeout);
+      clearPose();
+      status.textContent = poseError(error);
+    }
+  }
+
+  async function runClip(token) {
     while (token === generation) {
       if (video.readyState < 2 || video.paused || video.ended) {
         if (video.ended) {
           status.textContent = "Video finished. Press play to review it again.";
         }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await wait(100);
         continue;
       }
-      const analyzingFile = Boolean(objectUrl);
-      if (analyzingFile) video.pause();
+      video.pause();
       const scale = Math.min(1, 960 / video.videoWidth);
       snapshot.width = Math.round(video.videoWidth * scale);
       snapshot.height = Math.round(video.videoHeight * scale);
-      snapshot.getContext("2d").drawImage(video, 0, 0, snapshot.width, snapshot.height);
+      snapshotCtx.drawImage(video, 0, 0, snapshot.width, snapshot.height);
       const frame = snapshot.toDataURL("image/jpeg", 0.8);
       canvas.width = snapshot.width;
       canvas.height = snapshot.height;
       ctx.drawImage(snapshot, 0, 0);
       status.textContent = "Analyzing frame…";
       try {
-        const response = await fetch("/api/coach/pose", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image: frame.split(",")[1] }),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || "Pose service unavailable.");
+        const data = await requestPose(JSON.stringify({ image: frame.split(",")[1] }), "application/json");
         if (token !== generation) return;
         const image = new Image();
         image.src = frame;
@@ -879,56 +1002,11 @@ export function initLiveCoach() {
         canvas.width = data.width;
         canvas.height = data.height;
         ctx.drawImage(image, 0, 0);
-        ctx.lineWidth = Math.max(2, data.width / 400);
-        measurements.replaceChildren();
-        for (const [index, points] of data.people.entries()) {
-          ctx.strokeStyle = "#52C4A0";
-          ctx.fillStyle = "#ffffff";
-          for (const [a, b] of edges) {
-            if (points[a]?.[2] < 0.35 || points[b]?.[2] < 0.35 || !points[a] || !points[b]) continue;
-            ctx.beginPath();
-            ctx.moveTo(points[a][0], points[a][1]);
-            ctx.lineTo(points[b][0], points[b][1]);
-            ctx.stroke();
-          }
-          const hand = document.getElementById("coach-hand")?.value || "right";
-          const metrics = poseMeasurements(points, hand);
-          const visible = points.filter((p) => p && p[2] >= 0.35);
-          if (visible.length) {
-            const x = Math.max(0, Math.min(...visible.map((p) => p[0])));
-            const y = Math.max(18, Math.min(...visible.map((p) => p[1])) - 8);
-            ctx.font = `bold ${Math.max(14, Math.round(data.width / 60))}px sans-serif`;
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = "#0E1116";
-            ctx.fillStyle = "#fff";
-            ctx.strokeText(`Player ${index + 1}`, x, y);
-            ctx.fillText(`Player ${index + 1}`, x, y);
-          }
-          const card = document.createElement("div");
-          const degrees = (value) => (value === null ? "—" : `${value}°`);
-          const heading = document.createElement("strong");
-          heading.textContent = `Player ${index + 1}`;
-          const detail = document.createElement("p");
-          detail.textContent = `Elbows L/R: ${degrees(metrics.leftElbow)} / ${degrees(metrics.rightElbow)} · Knees L/R: ${degrees(metrics.leftKnee)} / ${degrees(metrics.rightKnee)} · ${metrics.reach} · Wrist reach: ${
-            metrics.relativeReach === null ? "—" : metrics.relativeReach.toFixed(2) + " × L_ref"
-          }`;
-          card.append(heading, detail);
-          measurements.append(card);
-          for (const [x, y, confidence] of points) {
-            if (confidence < 0.35) continue;
-            ctx.beginPath();
-            ctx.arc(x, y, Math.max(3, data.width / 250), 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        status.textContent = `${data.people.length} ${data.people.length === 1 ? "person" : "people"} tracked in frame.`;
-        if (analyzingFile && token === generation) {
-          await video.play();
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        }
+        drawPose(data);
+        await video.play();
+        await wait(100);
       } catch (error) {
-        if (token === generation)
-          status.textContent = error.message === "Failed to fetch" ? "Cannot reach the pose server." : error.message || "Unable to analyze frame.";
+        if (token === generation) status.textContent = poseError(error);
         return;
       }
     }
@@ -945,12 +1023,19 @@ export function initLiveCoach() {
       }
       stream = selected;
       video.srcObject = stream;
-      video.hidden = true;
+      preview.classList.add("is-camera");
+      video.controls = false;
+      video.hidden = false;
       await video.play();
+      if (token !== generation) return;
       status.textContent = "Starting pose detection…";
-      run(token);
+      cameraSession = new AbortController();
+      runCamera(cameraSession.signal);
     } catch (error) {
-      if (token === generation) status.textContent = `Camera unavailable: ${error.message}`;
+      if (token === generation) {
+        stop();
+        status.textContent = `Camera unavailable: ${error.message}`;
+      }
     }
   });
 
@@ -965,7 +1050,7 @@ export function initLiveCoach() {
     try {
       await video.play();
       status.textContent = "Starting pose detection…";
-      run(token);
+      runClip(token);
     } catch (error) {
       status.textContent = `Could not play video: ${error.message}`;
     }

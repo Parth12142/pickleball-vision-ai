@@ -874,8 +874,10 @@
                 <button id="coach-stop" class="aicoach-chip-btn" type="button">⏹ Stop</button>
               </div>
 
-              <video id="coach-video" playsinline muted controls hidden></video>
-              <canvas id="coach-pose-canvas" class="aicoach-live-canvas" aria-label="Video with detected player joints"></canvas>
+              <div id="coach-live-preview">
+                <video id="coach-video" playsinline muted controls hidden></video>
+                <canvas id="coach-pose-canvas" class="aicoach-live-canvas" aria-label="Video with detected player joints"></canvas>
+              </div>
               <p id="coach-live-status" class="aicoach-live-status" role="status">Choose a camera or video source to begin live joint tracking.</p>
               <div id="coach-measurements" class="aicoach-live-measurements" aria-live="off"></div>
             </div>

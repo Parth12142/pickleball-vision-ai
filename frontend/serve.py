@@ -27,6 +27,7 @@ import secrets
 import shutil
 import socketserver
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -40,6 +41,7 @@ if ROOT_DIR not in sys.path:
 import cv2
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import BasePerceptionPipeline
+from pbbase.review_reuse import matching_review
 from frontend import clip_score_review
 import pbbase.patch_env
 
@@ -303,6 +305,37 @@ def _normalize_score_format(raw_fmt) -> str:
     return "doubles"
 
 
+def _restore_reviewed_result(clip, reviewed_clip):
+    """Give a re-upload its own artifacts while preserving the reviewed original."""
+    telemetry, saved, revision = clip_score_review.load_review(ROOT_DIR, reviewed_clip)
+    if telemetry.get("truncated"):
+        raise ValueError("The reviewed output covers only part of the source video.")
+    result = clip_score_review.result_for(ROOT_DIR, reviewed_clip, telemetry, saved, revision)
+    if clip == reviewed_clip:
+        return result
+
+    _, _, reviewed_report, reviewed_video = clip_score_review.paths_for(ROOT_DIR, reviewed_clip)
+    source, data, report, video = clip_score_review.paths_for(ROOT_DIR, clip)
+    copied = {**saved, "video_path": str(source),
+              "manual_reviewed_at_ns": saved.get("manual_reviewed_at_ns", reviewed_report.stat().st_mtime_ns),
+              "reused_review_from": saved.get("reused_review_from") or reviewed_clip}
+    raw = (json.dumps(copied, indent=2) + "\n").encode()
+    with tempfile.TemporaryDirectory(dir=video.parent) as video_stage, tempfile.TemporaryDirectory(dir=data.parent) as data_stage:
+        staged_video = Path(video_stage) / video.name
+        staged_data = Path(data_stage) / data.name
+        staged_report = Path(data_stage) / report.name
+        shutil.copyfile(reviewed_video, staged_video)
+        staged_data.write_text(json.dumps({**telemetry, "video_path": str(source)}, indent=2), encoding="utf-8")
+        staged_report.write_bytes(raw)
+        os.replace(staged_video, video)
+        os.replace(staged_data, data)
+        os.replace(staged_report, report)
+    return {**result, "clip": clip, "preview_url": f"/outputs/{video.name}",
+            "telemetry_url": f"/output-JSON/{data.name}", "score_review_url": f"/output-JSON/{report.name}",
+            "reused_review_from": copied["reused_review_from"],
+            "review": {**result["review"], "revision": hashlib.sha256(raw).hexdigest()}}
+
+
 def run_pipeline_worker(
     clip_name: str,
     max_frames: int | None = None,
@@ -347,6 +380,28 @@ def run_pipeline_worker(
         PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
 
     try:
+        if max_frames is None and not multiscale:
+            requested_state = None
+            if rally_score is not None:
+                requested_state = {"starting_score": list(rally_score), "starting_serving_team": serving_team_ab,
+                                   "starting_server_number": srv_num, "score_format": score_fmt}
+            elif score_fmt != "doubles":
+                requested_state = {"score_format": score_fmt}
+            reviewed_clip = matching_review(ROOT_DIR, clip_path, starting_state=requested_state)
+            if reviewed_clip is not None:
+                try:
+                    result = _restore_reviewed_result(base, reviewed_clip)
+                except (OSError, AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
+                    print(f"[Clip Lab] Could not reuse score review for {reviewed_clip}: {error}")
+                else:
+                    with PIPELINE_LOCK:
+                        PIPELINE_STATUS.update(running=False, progress_pct=100, status="completed",
+                                               error=None, result=result)
+                        PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+                        if len(PIPELINE_RESULTS) > 100:
+                            PIPELINE_RESULTS.pop(next(iter(PIPELINE_RESULTS)))
+                    return
+
         player_candidates = [
             os.path.join(ROOT_DIR, "weights/player_yolo26_best.pt"),
             os.path.join(ROOT_DIR, "weights/yolo26n.pt"),
@@ -526,6 +581,8 @@ _REAL_FRONTEND_DIR = os.path.realpath(FRONTEND_DIR)
 
 def rerender_score_worker(clip, telem, saved, state, frames, audit):
     try:
+        saved = {**saved, "manual_reviewed_at_ns": time.time_ns()}
+        saved.pop("reused_review_from", None)
         result = clip_score_review.rerender_review(ROOT_DIR, clip, telem, saved, state, frames, audit)
     except Exception as exc:
         updates = {"status": "error", "error": str(exc), "result": None, "progress_pct": 0}
@@ -1079,10 +1136,11 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", "0"))
                 if length <= 0 or length > 2_000_000:
                     return self.send_json(413, {"ok": False, "error": "Frame is too large"})
-                payload = json.loads(self.rfile.read(length))
-                jpeg = base64.b64decode(payload["image"], validate=True)
+                frame = self.rfile.read(length)
+                live = self.headers.get_content_type() == "image/jpeg"
+                jpeg = frame if live else base64.b64decode(json.loads(frame)["image"], validate=True)
                 from pbbase.models.pose_coach import infer_pose
-                return self.send_json(200, {"ok": True, **infer_pose(jpeg)})
+                return self.send_json(200, {"ok": True, **infer_pose(jpeg, live=live)})
             except (ValueError, KeyError, binascii.Error):
                 return self.send_json(400, {"ok": False, "error": "Invalid frame"})
             except FileNotFoundError as exc:

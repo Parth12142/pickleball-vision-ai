@@ -38,3 +38,4 @@ data/*.json
 /outputs/ball-gap-review/
 
 /outputs/broadcast-overlay/
+/.score-feedback/

@@ -10,7 +10,7 @@ _model = None
 _lock = threading.Lock()
 
 
-def infer_pose(jpeg: bytes):
+def infer_pose(jpeg: bytes, *, live: bool = False):
     """Return COCO keypoints in image pixels for every detected person."""
     global _model
     image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
@@ -22,7 +22,7 @@ def infer_pose(jpeg: bytes):
                 raise FileNotFoundError('Pose model missing: weights/yolo26n-pose.pt')
             from ultralytics import YOLO
             _model = YOLO(POSE_WEIGHTS)
-        result = _model.predict(image, imgsz=960, conf=0.3, verbose=False)[0]
+        result = _model.predict(image, imgsz=512 if live else 960, conf=0.3, verbose=False)[0]
         people = []
         if result.keypoints is not None and result.keypoints.conf is not None:
             for xy, conf in zip(result.keypoints.xy.cpu().tolist(), result.keypoints.conf.cpu().tolist()):

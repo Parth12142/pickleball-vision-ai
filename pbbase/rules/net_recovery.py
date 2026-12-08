@@ -4,7 +4,24 @@ from math import ceil, floor, hypot
 
 import cv2
 
-from pbbase.court.homography import CourtGeometry
+from pbbase.court.homography import CourtCalibrator, CourtGeometry
+
+
+def net_projection(telemetry):
+    """Return the projected bottom edge and tape of the calibrated net."""
+    corners = telemetry.get("court", {}).get("corners_px")
+    resolution = str(telemetry.get("resolution", "")).split("x")
+    if not corners or len(corners) != 4 or len(resolution) != 2 or not all(r.isdigit() for r in resolution):
+        return None
+    calibrator = CourtCalibrator(corners, image_size=tuple(map(int, resolution)))
+    if not calibrator.result.pose_calibrated:
+        return None
+    net = CourtGeometry.NET_Y_FT
+    width = CourtGeometry.WIDTH_FT
+    bottom = [calibrator.court_to_pixel(x, net) for x in (0, width)]
+    # The center tape is 34 inches high. At the posts it is two inches higher.
+    top = [calibrator.court_3d_to_pixel(x, net, 34 / 12) for x in (0, width)]
+    return bottom, top
 
 
 def observed_net_mesh_stop(track, frames, projection, fps):
@@ -106,14 +123,14 @@ def recover_net_mesh_stop(track, frames, projection, fps, video_path, detector):
 
     approach = [(frame, pixel) for frame, _, pixel, tid in recent
                 if frame < contact and tid == track_id]
-    hitter = _mesh_approach_hitter(approach, frames, fps, height)
+    hitter = mesh_approach_hitter(approach, frames, fps, height)
     if hitter is None:
         return None
     recovered = _replay_mesh_tail(video_path, detector, end, stop, x, y, top, bottom, speed, fps)
     return (contact, hitter) if recovered else None
 
 
-def _mesh_approach_hitter(approach, frames, fps, net_height):
+def mesh_approach_hitter(approach, frames, fps, net_height):
     """Identify the player beside the last change in flight before the tape."""
     gap_limit = max(2, round(0.10 * fps))
     for i in range(len(approach) - 2, 0, -1):

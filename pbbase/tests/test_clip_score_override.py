@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from frontend import clip_score_review as review
+from pbbase.feedback_store import load_review_examples
 
 
 def test_solo_practice_shows_no_rally_without_a_review(tmp_path, monkeypatch):
@@ -98,6 +99,9 @@ def test_review_rerenders_score_from_telemetry_without_model(tmp_path, monkeypat
     persisted = json.loads(report_path.read_text())
     assert persisted["events"][0]["state"] == "RALLY_ENDED_SECOND_SERVER"
     assert persisted["events"][0]["after"] == {"score": [0, 0], "serving_team": "A", "server_number": 2}
+    assert not load_review_examples(tmp_path)
+    feedback = json.loads((tmp_path / ".score-feedback" / "reviews" / f"{clip}.json").read_text())
+    assert feedback["labels"] == [{"frame_idx": 6, "winner_team": "B", "reason": "NET_FAULT", "profiles": []}]
     video = cv2.VideoCapture(str(output))
     assert int(video.get(cv2.CAP_PROP_FRAME_COUNT)) == count
     video.release()

@@ -512,7 +512,7 @@ def inferred_timeline_events(decisions):
     """Serialize through the established nullable-winner event fields."""
     return [{"frame_idx": e["frame_idx"], "winner_team": e["winner_team"], "source": "inferred",
              "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team",
-                                                            "next_serve")
+                                                            "next_serve", "review_feedback")
                                        if key in e}}
             for e in decisions]
 
@@ -522,6 +522,6 @@ def report_score_decisions(decisions):
                                         "redetected_ball_frames", "serve_frame", "serve_team", "next_serve_frame",
                                         "rally_window", "net_mesh_contact", "next_serve",
                                         "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
-                                        "replayed_departure_frame")
+                                        "replayed_departure_frame", "review_feedback")
              if key in event}
             for event in decisions]

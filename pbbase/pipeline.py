@@ -25,6 +25,7 @@ import numpy as np
 from pbbase.court.homography import CourtCalibrator
 from pbbase.court.painted_lines import refine_painted_lines
 from pbbase.court.minimap import CourtMinimap
+from pbbase.feedback_store import preserve_review_before_tracking
 from pbbase.models.detector import PlayerDetector, BallDetector
 from pbbase.tracking.player_tracker import CanonicalPlayerTracker
 from pbbase.tracking.ball_trajectory import BallTrajectoryTracker, get_speed_color
@@ -230,6 +231,8 @@ class BasePerceptionPipeline:
             raise FileNotFoundError(f"Input video not found: {video_path}")
         if max_frames is not None and max_frames < 1:
             raise ValueError("max_frames must be positive or None for the full clip")
+
+        preserve_review_before_tracking(video_path, out_json)
 
         do_render_minimap = render_minimap if render_minimap is not None else self.render_minimap
         m_pos = minimap_position if minimap_position is not None else self.minimap_position

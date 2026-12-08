@@ -1,0 +1,80 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_830a59a61ae0f6adefe82184.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 180,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: Rally ending f180 (window f0\u2013260)",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "rally_events",
+  "score_review_version": 2,
+  "timeline_frames": 264,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 180,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: Rally ending f180 (window f0\u2013260)",
+    "rally_window": [
+      0,
+      260
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "legal",
+      "calibration_confidence": "low",
+      "line_margin_ft": 0.5,
+      "nearest_line": "sideline",
+      "line_distance_ft": 3.8,
+      "opening_supported": true,
+      "receiving_team": "A",
+      "basis": "Landing is 3.80 ft from the projected sideline.",
+      "frame_idx": 20
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 180,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: Rally ending f180 (window f0\u2013260)",
+      "rally_window": [
+        0,
+        260
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "legal",
+        "calibration_confidence": "low",
+        "line_margin_ft": 0.5,
+        "nearest_line": "sideline",
+        "line_distance_ft": 3.8,
+        "opening_supported": true,
+        "receiving_team": "A",
+        "basis": "Landing is 3.80 ft from the projected sideline.",
+        "frame_idx": 20
+      }
+    }
+  ]
+}

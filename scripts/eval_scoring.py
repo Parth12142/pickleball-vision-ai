@@ -189,7 +189,7 @@ def measure_overlay(labels, entry, predictions, overlay):
 
 
 def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=None, overlay_results=None,
-                  serve_probe=None, *, clip_lab=False, ball_detector=None, full_clip=True):
+                  serve_probe=None, *, clip_lab=False, ball_detector=None, full_clip=True, with_review_feedback=False):
     labels = sorted((r for r in entry["rallies"] if r.get("verified") is True),
                     key=lambda rally: rally["end_frame"])
     unverified = [r for r in entry["rallies"] if r.get("verified") is not True]
@@ -211,9 +211,13 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=
         raise ValueError(f"{name}: saved telemetry does not cover the labeled rally frames")
     windows = general_rally_windows(telem)
     if clip_lab:
+        from pbbase.feedback_store import ReviewFeedback, load_feedback
+        source = ROOT / "clips" / name
+        review_feedback = (load_feedback(ROOT, source, cache_model=False) if with_review_feedback
+                           else ReviewFeedback([], {}, {}, 0))
         _, events = score_clip_rallies(
             telem, automatic_doubles=False, starting_state_known=True,
-            video_path=ROOT / "clips" / name, ball_detector=ball_detector,
+            video_path=source, ball_detector=ball_detector, review_feedback=review_feedback,
         )
         windows = sorted({event["rally_window"] for event in events if event.get("rally_window")})
         audit = apply_score_timeline(
@@ -350,6 +354,8 @@ def main():
     parser.add_argument("--telemetry-dir", type=Path, action="append")
     parser.add_argument("--clip-lab", action="store_true",
                         help="Replay Clip Lab scoring with verified opening scores and model-backed recovery.")
+    parser.add_argument("--with-review-feedback", action="store_true",
+                        help="Include saved manual rally reviews from other videos in the Clip Lab replay.")
     parser.add_argument("--boundary-seconds", type=float, default=0.5)
     parser.add_argument("--leave-one-out", action="store_true", help="Report metrics with each clip excluded in turn.")
     parser.add_argument("--probe-net-endings", action="store_true",
@@ -362,6 +368,8 @@ def main():
     args = parser.parse_args()
     if args.boundary_seconds < 0:
         parser.error("--boundary-seconds must be nonnegative")
+    if args.with_review_feedback and not args.clip_lab:
+        parser.error("--with-review-feedback requires --clip-lab")
     current_telemetry = [ROOT / "output-JSON", ROOT / "outputs"]
     directories = args.telemetry_dir or (current_telemetry if args.clip_lab else [BACKUP_TELEMETRY, *current_telemetry])
     detector = None
@@ -386,7 +394,8 @@ def main():
             full_clip = describe_telemetry(name, telem, source)
             results.append(evaluate_clip(name, entry, telem, args.boundary_seconds,
                                          net_probe, overlay, overlay_results, serve_probe,
-                                         clip_lab=args.clip_lab, ball_detector=detector, full_clip=full_clip))
+                                         clip_lab=args.clip_lab, ball_detector=detector, full_clip=full_clip,
+                                         with_review_feedback=args.with_review_feedback))
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     if not results:

@@ -161,6 +161,47 @@ side-out scoring or `--score-format rally` for a point on every rally.
 Inferred outcomes are labeled ESTIMATED SCORE. Automatic rally separation
 depends on gaps in ball tracking, so it can miss rallies in a full game.
 
+### Train from manual rally reviews
+
+In Clip Lab, place the decision frame at the rally ending, select the winner
+and reason, then choose **Save and re-render**. The backend imports the label
+and its nearby ball motion and court evidence on the next analysis or training run.
+Existing manual reviews are imported automatically, and a fresh run leaves those labels available
+for learning. Exact duplicate videos count once. The clip being scored and its
+byte-identical uploads are excluded from its training examples.
+
+As reviews accumulate, the next analysis refits a small CPU classifier for
+net faults and out landings. Each class needs at least five distinct reviewed
+videos of that outcome and five contrasting videos with usable tracking. The
+classifier holds out at least two whole videos of each group, requires zero
+false positives and at least 75% recall on those validation rallies. New calls
+also need support from similar examples and current-clip evidence of the
+hitter or landing. When evidence is insufficient, the scoreboard keeps the
+outcome for review. The detector weights and existing rules remain in use.
+
+To check training status and compare scoring with and without feedback:
+
+```bash
+python -m pbbase.feedback_store
+python scripts/eval_scoring.py --clip-lab
+python scripts/eval_scoring.py --clip-lab --with-review-feedback
+```
+
+The local training records are under `.score-feedback/reviews/`, and
+`.score-feedback/model.json` records the approved models and validation counts.
+The score audit includes the number of matching reviewed clips and the model
+score for a call made through feedback. The benchmark uses saved telemetry.
+Use separately recorded games with verified rally endings to measure changes
+in end-to-end performance.
+
+To reuse a correction after refreshing Clip Lab, upload the same original video
+and choose **Run without saving pins**. The backend checks the video bytes and
+reuses the latest complete manual review with its starting score, rally changes,
+and annotated video. Leave the starting score and frame limit blank to use the
+saved values. Edited or re-encoded videos, a frame limit, or a different entered
+starting state start a fresh analysis. **Open a saved score review** also opens
+the corrected video directly.
+
 If a video already contains a readable broadcast scoreboard, reviewed score
 snapshots can reproduce its visible values without guessing a server number:
 

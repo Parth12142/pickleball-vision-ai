@@ -24,6 +24,7 @@ if PROJECT_ROOT not in sys.path:
 
 from frontend.clip_score_review import render_telemetry_video
 from pbbase.court.homography import CourtCalibrator
+from pbbase.feedback_store import load_feedback
 from pbbase.pipeline import BasePerceptionPipeline
 from pbbase.rules import MatchScoreTracker
 from pbbase.rules.basic_scoring import score_clip_rallies
@@ -577,6 +578,8 @@ def main():
     t_s1 = time.time()
     ts_s1 = datetime.datetime.now().strftime("%H:%M:%S")
     print(f"[{ts_s1}] Stage 1/4: Initializing models & pipeline...")
+    automatic_outcomes = score_snapshots is None and score_events is None and not args.winner
+    review_feedback = load_feedback(PROJECT_ROOT, clip_path) if automatic_outcomes else None
     render_minimap = args.minimap or bool(cfg_render.get("minimap", False))
     pipeline = BasePerceptionPipeline(
         player_weights=player_weights,
@@ -619,10 +622,11 @@ def main():
     # mid-rally mode because the video may begin after paddle contact.
     automatic_doubles = args.score_format == "doubles" and args.rally_score is None and score_snapshots is None
     detected_serving = rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team")
-    if score_snapshots is None and score_events is None and not args.winner:
+    if automatic_outcomes:
         opening_side, decisions = score_clip_rallies(
             telem, automatic_doubles=automatic_doubles, starting_state_known=args.rally_score is not None,
-            video_path=clip_path, ball_detector=pipeline.ball_detector)
+            video_path=clip_path, ball_detector=pipeline.ball_detector,
+            review_feedback=review_feedback)
         if automatic_doubles:
             detected_serving = opening_side
     eff_serving = args.serving_team or detected_serving or "A"

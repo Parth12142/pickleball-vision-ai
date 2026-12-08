@@ -4899,6 +4899,29 @@ body.theater-active {
   border: 1px solid #1E293B;
 }
 
+#coach-live-preview.is-camera {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #0B111C;
+  border: 1px solid #1E293B;
+}
+
+#coach-live-preview.is-camera #coach-video {
+  display: block;
+  max-height: none;
+}
+
+#coach-live-preview.is-camera .aicoach-live-canvas {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
 .aicoach-live-status {
   margin: 10px 0;
   font-size: 13px;

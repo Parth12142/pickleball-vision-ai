@@ -47,10 +47,11 @@ class CoachHandler(http.server.SimpleHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0 or length > 2_000_000:
                 return self.send_json(413, {"error": "Frame is too large"})
-            data = json.loads(self.rfile.read(length))
-            jpeg = base64.b64decode(data["image"], validate=True)
+            frame = self.rfile.read(length)
+            live = self.headers.get_content_type() == "image/jpeg"
+            jpeg = frame if live else base64.b64decode(json.loads(frame)["image"], validate=True)
             from pbbase.models.pose_coach import infer_pose
-            self.send_json(200, {"ok": True, **infer_pose(jpeg)})
+            self.send_json(200, {"ok": True, **infer_pose(jpeg, live=live)})
         except (ValueError, KeyError, binascii.Error):
             self.send_json(400, {"error": "Invalid frame"})
         except Exception as exc:
