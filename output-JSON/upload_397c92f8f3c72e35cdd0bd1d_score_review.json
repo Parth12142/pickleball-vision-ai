@@ -1,0 +1,103 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_397c92f8f3c72e35cdd0bd1d.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 1,
+  "events": [
+    {
+      "frame_idx": 35,
+      "winner_team": null,
+      "reason": "REVIEW: Rally ending f35 (window f0\u2013178)",
+      "source": "inferred",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 1
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    },
+    {
+      "frame_idx": 162,
+      "winner_team": "A",
+      "reason": "NET_FAULT",
+      "source": "reviewed",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 1
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_POINT",
+      "provisional": true
+    }
+  ],
+  "score_source": "rally_events",
+  "score_review_version": 2,
+  "timeline_frames": 179,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 35,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: Rally ending f35 (window f0\u2013178)",
+    "rally_window": [
+      0,
+      178
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "low",
+      "line_margin_ft": 1.02,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 35
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 35,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: Rally ending f35 (window f0\u2013178)",
+      "rally_window": [
+        0,
+        178
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "low",
+        "line_margin_ft": 1.02,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 35
+      }
+    }
+  ],
+  "manual_reviewed_at_ns": 1796906506381278481
+}

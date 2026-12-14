@@ -1,0 +1,115 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_711a95f267e1862947f4adef.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 156,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    },
+    {
+      "frame_idx": 270,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: rally ending could not be determined",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    },
+    {
+      "frame_idx": 509,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "serve_frame": 316,
+      "serve_team": "B",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 513,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 156,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+    "rally_window": [
+      0,
+      156
+    ]
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 156,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+      "rally_window": [
+        0,
+        156
+      ]
+    },
+    {
+      "frame_idx": 270,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: rally ending could not be determined",
+      "next_serve_frame": 316,
+      "rally_window": [
+        258,
+        270
+      ]
+    },
+    {
+      "frame_idx": 509,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "serve_frame": 316,
+      "serve_team": "B",
+      "rally_window": [
+        316,
+        509
+      ]
+    }
+  ]
+}
