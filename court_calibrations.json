@@ -2136,5 +2136,140 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "upload_11f9ba8339b7350453e483fe.mp4": {
+    "resolution": [
+      1302,
+      740
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        429.0,
+        175.0
+      ],
+      [
+        853.0,
+        175.0
+      ],
+      [
+        1079.0,
+        603.0
+      ],
+      [
+        210.0,
+        603.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_5a6b906b971a5422dce2195a.mp4": {
+    "resolution": [
+      1296,
+      738
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        429.0,
+        175.0
+      ],
+      [
+        852.0,
+        175.0
+      ],
+      [
+        1079.0,
+        602.0
+      ],
+      [
+        206.0,
+        602.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_289510d81dc0603c3ddf6e54.mp4": {
+    "resolution": [
+      1296,
+      738
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        429.0,
+        175.0
+      ],
+      [
+        852.0,
+        175.0
+      ],
+      [
+        1079.0,
+        602.0
+      ],
+      [
+        206.0,
+        602.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_ba4e51c2036dfb35a904d6c8.mp4": {
+    "resolution": [
+      1296,
+      738
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        429.0,
+        175.0
+      ],
+      [
+        852.0,
+        175.0
+      ],
+      [
+        1079.0,
+        602.0
+      ],
+      [
+        206.0,
+        602.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_0609a40f6e2d61c7dbde3305.mp4": {
+    "resolution": [
+      1280,
+      720
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        485.0,
+        122.0
+      ],
+      [
+        785.0,
+        122.0
+      ],
+      [
+        1146.0,
+        582.0
+      ],
+      [
+        112.0,
+        582.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }

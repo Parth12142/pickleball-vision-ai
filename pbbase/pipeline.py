@@ -23,7 +23,7 @@ import cv2
 import numpy as np
 
 from pbbase.court.homography import CourtCalibrator
-from pbbase.court.painted_lines import refine_painted_lines
+from pbbase.court.painted_lines import recover_opening_court, refine_painted_lines
 from pbbase.court.minimap import CourtMinimap
 from pbbase.feedback_store import preserve_review_before_tracking
 from pbbase.models.detector import PlayerDetector, BallDetector
@@ -71,6 +71,22 @@ def _default_ball_weights() -> str:
     if os.path.exists(best_path):
         return "weights/ball_yolo26_best.pt"
     return "weights/ball_colab_dukcv.pt"
+
+
+def clip_lab_model_options(root, width):
+    """Model selection and resolution shared by uploads and fresh scoring evaluations."""
+    def weights(*names):
+        paths = [os.path.join(root, "weights", name) for name in names]
+        return next((path for path in paths if os.path.exists(path)), paths[-1])
+
+    return {
+        "player_weights": weights("player_yolo26_best.pt", "yolo26n.pt"),
+        "player_conf": 0.18,
+        "player_imgsz": 1280,
+        "ball_weights": weights("ball_yolo26_tuned.pt", "ball_yolo26_best.pt", "ball_colab_dukcv.pt"),
+        "ball_imgsz": 640 if width is not None and width <= 800 else 1312,
+        "ball_max_coast": 3,
+    }
 
 
 def _scrub_unconfirmed_coast_tails(telemetry_stream: List[Dict[str, Any]]) -> None:
@@ -226,6 +242,8 @@ class BasePerceptionPipeline:
         court_corners: Optional[List[Tuple[float, float]]] = None,
         render_minimap: Optional[bool] = None,
         minimap_position: Optional[str] = None,
+        *,
+        use_saved_calibration: bool = True,
     ) -> Dict[str, Any]:
         if not os.path.exists(video_path):
             raise FileNotFoundError(f"Input video not found: {video_path}")
@@ -261,6 +279,7 @@ class BasePerceptionPipeline:
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
         effective_corners = court_corners if (court_corners and len(court_corners) == 4) else self._init_court_corners
+        calibration_name = os.path.basename(video_path) if use_saved_calibration else None
         if effective_corners and len(effective_corners) == 4:
             self.court_calibrator.calibrate(effective_corners, image_size=(w, h))
 
@@ -298,12 +317,19 @@ class BasePerceptionPipeline:
             # 1. Calibrate Court + 3D Pose on first frame
             t_c_start = time.time()
             if not self.court_calibrator.result.calibrated:
-                self.court_calibrator.auto_calibrate_broadcast(frame, clip_name=os.path.basename(video_path))
+                self.court_calibrator.auto_calibrate_broadcast(frame, clip_name=calibration_name)
             elif not self.court_calibrator.result.pose_calibrated:
                 self.court_calibrator.solve_3d_pose(w, h)
             if frame_idx == 0 and self.court_calibrator.result.calibrated:
                 refined, paint_alignment = refine_painted_lines(frame, self.court_calibrator.result.corners_px)
-                if paint_alignment is not None:
+                if (paint_alignment is None and not effective_corners
+                        and np.allclose(refined, CourtCalibrator.get_recommended_corners(w, h))
+                        and (not calibration_name or CourtCalibrator.load_calibration_for_clip(calibration_name) is None)):
+                    recovered = recover_opening_court(video_path, (w, h), fps, max_frames)
+                    if recovered is not None:
+                        refined, paint_alignment = recovered
+                        self.court_calibrator.calibrate(refined, image_size=(w, h))
+                elif paint_alignment is not None:
                     self.court_calibrator.calibrate(refined, image_size=(w, h))
             t_court_total += (time.time() - t_c_start)
 

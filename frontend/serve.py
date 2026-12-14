@@ -40,7 +40,7 @@ if ROOT_DIR not in sys.path:
 
 import cv2
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
-from pbbase.pipeline import BasePerceptionPipeline
+from pbbase.pipeline import BasePerceptionPipeline, clip_lab_model_options
 from pbbase.review_reuse import matching_review
 from frontend import clip_score_review
 import pbbase.patch_env
@@ -402,31 +402,11 @@ def run_pipeline_worker(
                             PIPELINE_RESULTS.pop(next(iter(PIPELINE_RESULTS)))
                     return
 
-        player_candidates = [
-            os.path.join(ROOT_DIR, "weights/player_yolo26_best.pt"),
-            os.path.join(ROOT_DIR, "weights/yolo26n.pt"),
-        ]
-        player_weights = next((p for p in player_candidates if os.path.exists(p)), player_candidates[-1])
-
-        ball_candidates = [
-            os.path.join(ROOT_DIR, "weights/ball_yolo26_tuned.pt"),
-            os.path.join(ROOT_DIR, "weights/ball_yolo26_best.pt"),
-            os.path.join(ROOT_DIR, "weights/ball_colab_dukcv.pt"),
-        ]
-        ball_weights = next((p for p in ball_candidates if os.path.exists(p)), ball_candidates[-1])
-
         meta = get_clip_metadata(clip_path)
-        adaptive_imgsz = 640 if (meta and meta["width"] <= 800) else 1312
         saved_corners = CourtCalibrator.load_calibration_for_clip(base)
-
         pipeline = BasePerceptionPipeline(
-            player_weights=player_weights,
-            player_conf=0.18,
-            player_imgsz=1280,
-            ball_weights=ball_weights,
-            ball_imgsz=adaptive_imgsz,
+            **clip_lab_model_options(ROOT_DIR, meta["width"] if meta else None),
             multiscale=multiscale,
-            ball_max_coast=3,
             render_minimap=True,
         )
 

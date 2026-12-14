@@ -4,7 +4,36 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
-from pbbase.court.homography import CourtGeometry
+from pbbase.court.homography import CourtCalibrator, CourtGeometry
+
+
+def recover_opening_court(video_path, size, fps, max_frames):
+    """Look past an obscured first frame without advancing the tracking decoder."""
+    w, h = size
+    samples = (round(0.35 * fps), round(fps))
+    if h > w or (max_frames is not None and samples[-1] >= max_frames):
+        return None
+    initial = CourtCalibrator.get_recommended_corners(w, h)
+    estimates = []
+    capture = cv2.VideoCapture(str(video_path))
+    try:
+        for index in samples:
+            if not capture.set(cv2.CAP_PROP_POS_FRAMES, index):
+                return None
+            ok, frame = capture.read()
+            if not ok or frame.shape[:2] != (h, w):
+                return None
+            corners = CourtCalibrator.refine_corners_with_court_lines(frame, initial)
+            if np.allclose(corners, initial):
+                return None
+            estimates.append(refine_painted_lines(frame, corners))
+    finally:
+        capture.release()
+    # Do not borrow a different camera view for the start of a clip.
+    delta = np.asarray(estimates[0][0]) - estimates[1][0]
+    if np.max(np.linalg.norm(delta, axis=1)) > 0.015 * w:
+        return None
+    return max(estimates, key=lambda item: len((item[1] or {}).get("matched_lines", [])))
 
 
 def refine_painted_lines(frame, corners):

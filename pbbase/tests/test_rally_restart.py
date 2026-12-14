@@ -1,0 +1,323 @@
+import pytest
+
+from pbbase.rules import rally_restart
+from pbbase.rules.general_scoring import general_rally_windows
+
+
+@pytest.mark.parametrize("case", [
+    "near", "far", "early_peak", "no_partner", "two_deep_pairs", "wrong_lane", "ambiguous", "no_landing",
+    "no_rebound", "toss", "late", "prior_flight", "moving_player", "interpolated", "coasting", "no_track",
+])
+def test_missed_opening_launch_requires_receiver_formation_and_incoming_bounce(case):
+    def xy(x, y):
+        return (20 - x, 44 - y) if case == "far" else (x, y)
+
+    players = [(2, 47), (16, 46), (5, 15), (17, -2)]
+    if case == "no_partner":
+        players.pop(2)
+    if case == "two_deep_pairs":
+        players[2] = (5, 0)
+    if case == "wrong_lane":
+        players[3] = (3, -2)
+    if case == "ambiguous":
+        players[1] = (7, 44)
+    frames = {f: {"players": [{"id": i, "court_ft": xy(x, y)} for i, (x, y) in enumerate(players)]}
+              for f in range(48)}
+    if case == "moving_player":
+        frames[8]["players"][1]["id"] = 7
+    if case == "coasting":
+        frames[16]["players"][2]["is_coasting"] = True
+    start = 38 if case == "late" else 12
+    track = []
+    for k, y in enumerate((81, 84, 88, 93, 101, 92, 78)):
+        f = start + k
+        if case == "no_rebound" and k >= 5:
+            y = 104 + k
+        direction = -1 if case in {"far", "toss"} else 1
+        frames[f]["ball"] = {"pixel": (200 + 6 * k * direction, y),
+                             "interpolated": case == "interpolated" and k == 4}
+        track.append((f, xy(13 + k / 2, 28 if case == "prior_flight" and k == 0 else 5)))
+    bounces = [{"frame_idx": start + (3 if case == "early_peak" else 4), "court_ft": xy(15, 6)}]
+    actual = rally_restart.opening_serve_from_reception(
+        [] if case == "no_track" else track, frames, [] if case == "no_landing" else bounces, 25)
+    assert actual == {"near": "A", "early_peak": "A", "far": "B"}.get(case)
+
+
+@pytest.mark.parametrize("case", ["return", "separate", "backwards", "ended"])
+def test_deep_return_stays_live_only_during_an_uninterrupted_approach(case):
+    track = [(f, (5, 17 + f)) for f in range(24)]
+    if case == "separate":
+        del track[12:19]
+    if case == "backwards":
+        track[14] = (14, (5, 29))
+    if case == "ended":
+        track = track[:-6]
+    assert rally_restart._incoming_rally_shot(
+        track, 24, "A", 25, lambda p, q, fps: q[0] - p[0] <= 2) == (case == "return")
+
+
+@pytest.mark.parametrize("case", [
+    "far", "near", "unseen_serve", "different_player", "arm_height", "second_turn", "not_at_baseline",
+    "too_long", "other_side", "scored", "hypothesis", "bounce", "serve_landing", "untracked_player",
+])
+def test_server_dribbling_between_rallies_is_not_a_third_rally(case):
+    near = case == "near"
+    server, depth = ("A", 43) if near else ("B", 1)
+    launch = 170 if case == "too_long" else 100
+    frames = {}
+    for f, y in enumerate([103, 110, 123, 135, 148, 158, 149, 136, 127], 50):
+        player = {"id": 4, "court_ft": [7, depth], "box": [80, 70, 120, 160]}
+        frames[f] = {"players": [player], "ball": {"pixel": [120 + (f - 50), y], "court_ft": [7, depth]}}
+    frames[launch] = {
+        "players": [{"id": 4, "court_ft": [6, depth], "box": [80, 70, 120, 160]}],
+        "ball": {"pixel": [90, 120], "court_ft": [6, depth]},
+    }
+    event = {"rally_window": (50, 58), "frame_idx": 58, "winner_team": None}
+    last = {"rally_window": (launch, launch + 65), "frame_idx": launch + 65, "winner_team": "A"}
+    prior = {"rally_window": (0, 20), "frame_idx": 20, "winner_team": "B"}
+    clip = {"bounces": []}
+    if case == "different_player":
+        frames[launch]["players"][0]["id"] = 3
+    elif case == "arm_height":
+        for row in frames.values():
+            row["players"][0]["box"][3] = 185
+    elif case == "second_turn":
+        frames[52]["ball"]["pixel"][1] = 109
+    elif case == "not_at_baseline":
+        frames[52]["players"][0]["court_ft"][1] = 13
+    elif case == "other_side":
+        frames[54]["ball"]["court_ft"][1] = 37
+    elif case == "scored":
+        event["winner_team"] = "A"
+    elif case == "hypothesis":
+        event["hypotheses"] = [{"verified": False, "actionable": False}]
+    elif case == "bounce":
+        clip["bounces"].append({"frame_idx": 55})
+    elif case == "serve_landing":
+        event["serve_landing"] = {"verified": False}
+    elif case == "untracked_player":
+        frames[51]["players"][0]["is_coasting"] = True
+    decisions = [prior, event, last]
+    result = rally_restart.without_pickup_reviews(
+        decisions, clip, frames, {launch: server}, 30, set() if case == "unseen_serve" else {launch})
+    assert result == ([prior, last] if case in ("far", "near") else decisions)
+
+
+@pytest.mark.parametrize("case", [
+    "far", "near", "bounce", "no_serve", "new_player", "not_visible", "drift", "leaves_box",
+    "not_at_baseline", "jump", "no_crossing", "different_site", "crossed_first", "coasting",
+])
+def test_only_the_same_servers_preparation_is_removed(case):
+    def position(y):
+        return [5, 44 - y if case == "near" else y]
+
+    def row(f):
+        player = {"id": 4, "court_ft": position(0), "box": (100, 70, 140, 160)}
+        ball = None
+        if f <= 9:
+            ball = {"pixel": [120, 95 + min(f, 9 - f) * 8], "court_ft": position(min(f, 9 - f) * 1.6)}
+        if f >= 44 and case != "no_serve":
+            ball = {"pixel": [120 + (f - 44) * 4, 95 + (f - 44) * 8], "court_ft": position(2 * (f - 44))}
+        receiver = {"id": 2, "court_ft": position(43), "box": (440, 350, 520, 600)}
+        return {"frame_idx": f, "players": [player, receiver], "ball": ball}
+
+    frames = [row(f) for f in range(63)]
+    clip = {"fps": 30, "telemetry_stream": frames, "bounces": []}
+    if case == "bounce":
+        clip["bounces"].append({"frame_idx": 4})
+    elif case == "new_player":
+        frames[44]["players"][0]["id"] = 5
+    elif case == "not_visible":
+        del frames[3]["ball"]["pixel"]
+    elif case == "drift":
+        frames[4]["ball"]["pixel"][0] = 139
+    elif case == "leaves_box":
+        frames[5]["ball"]["pixel"][1] = 164
+    elif case == "not_at_baseline":
+        frames[3]["players"][0]["court_ft"][1] = 8
+    elif case == "jump":
+        frames[48]["ball"]["court_ft"][1] = 27
+    elif case == "different_site":
+        frames[44]["players"][0]["court_ft"][0] = 14
+    elif case == "crossed_first":
+        frames[8]["ball"]["court_ft"][1] = 28
+    elif case == "coasting":
+        frames[44]["players"][0]["is_coasting"] = True
+    elif case == "no_crossing":
+        for frame in frames[44:]:
+            frame["ball"]["court_ft"][1] /= 2
+    windows = general_rally_windows(clip)
+    if case in {"far", "near"}:
+        assert windows == [(44, 62)]
+    else:
+        assert windows[0] == (0, 9)
+
+
+@pytest.mark.parametrize("condition", [
+    "handed_back", "clip_ends", "serve", "baseline", "bounce", "actionable",
+    "another_player", "live_return", "other_end", "not_at_net", "short_rally",
+    "no_origin", "scored", "crossing", "another_fault", "no_geometry",
+])
+def test_ball_toss_after_a_net_stop_does_not_create_another_review(monkeypatch, condition):
+    projection = ([(30, 220), (620, 220)], [(30, 150), (620, 150)])
+    monkeypatch.setattr(rally_restart, "net_projection", lambda _: None if condition == "no_geometry" else projection)
+    frames = {i: {"players": [], "ball": None} for i in range(75)}
+    if condition != "no_origin":
+        frames[6]["ball"] = {"pixel": (135 if condition == "not_at_net" else 374, 196)}
+    for i, y in enumerate([139, 134, 130, 127, 124, 123, 123, 125, 128, 132, 137, 142, 149]):
+        row = frames[40 + i]
+        row["ball"] = {"pixel": (367 - 4 * i, y), "court_ft": (12, 13), "track_id": 4}
+        row["players"] = [{"box": (346, 95, 410, 183), "court_ft": (12, 1 if condition == "baseline" else 15),
+                           "id": 4}]
+    if condition in {"clip_ends", "crossing"}:
+        frames = {f: row for f, row in frames.items() if f <= 52}
+        if condition == "crossing":
+            frames[52]["ball"]["court_ft"] = (12, 30)
+    else:
+        for i in range(8):
+            row = frames[62 + i]
+            row["ball"] = {"pixel": (265 - i, 190), "court_ft": (8, 33), "track_id": 5}
+            row["players"] = [{"id": 1 if condition == "another_player" and i >= 4 else 2,
+                               "box": (227, 132, 297, 356), "court_ft": (8, 33)}]
+        if condition == "live_return":
+            frames[69]["ball"]["pixel"] = (185, 151)
+    if condition == "short_rally":
+        frames[46]["ball"]["pixel"] = (360, 206)
+    prior = {"frame_idx": 6, "winner_team": "B" if condition == "other_end" else "A",
+             "net_mesh_contact": condition != "another_fault", "rally_window": (0, 8)}
+    review = {"frame_idx": max(frames), "rally_window": (40, max(frames)),
+              "winner_team": "A" if condition == "scored" else None}
+    if condition == "actionable":
+        review["hypotheses"] = [{"actionable": True}]
+    telemetry = {"bounces": [{"frame_idx": 57}] if condition == "bounce" else []}
+    starts = {40: "B"} if condition == "serve" else {}
+    decisions = [prior, review]
+    actual = rally_restart.without_pickup_reviews(decisions, telemetry, frames, starts, 30)
+    assert actual == ([prior] if condition in {"handed_back", "clip_ends"} else decisions)
+
+
+@pytest.mark.parametrize("case", [
+    "serve", "different_player", "no_contact", "not_setup", "held_only", "interrupted", "later_rally",
+    "missing_net", "no_lift", "wrong_spot", "no_posture", "backwards", "no_feet", "unconfirmed",
+    "hand_gap", "missing_holder", "moved_ball", "id_switch",
+])
+def test_detect_serve_after_handoff_only_for_a_visible_new_service_motion(case):
+    projection = ([(70, 240), (570, 240)], [(70, 170), (570, 170)])
+    previous = {"frame_idx": 10, "winner_team": "B", "net_mesh_contact": case != "missing_net"}
+    if case == "unconfirmed":
+        previous["winner_team"] = None
+    frames = {f: {"ball": None, "players": []} for f in range(125)}
+    frames[10]["ball"] = {"pixel": (390 if case == "wrong_spot" else 290, 182)}
+    for f in range(35, 43):
+        frames[f]["players"] = [{"box": (242, 88, 350, 338), "id": 1, "court_ft": (8, 29)}]
+        frames[f]["ball"] = {"pixel": (290, 163 if case == "no_lift" else 163 - (f - 35) * 8),
+                             "court_ft": (7, 14), "track_id": 9}
+    if case == "later_rally":
+        frames[41]["ball"]["court_ft"] = (10, 31)
+    for f in range(65, 90):
+        frames[f]["players"] = [{"box": (220, 38, 281, 155), "id": 6,
+                                 "court_ft": (6, 12 if case == "not_setup" else 1)}]
+        frames[f]["ball"] = {"pixel": (248, 95 + max(0, (f - 85) * 6)), "court_ft": (6, 1), "track_id": 10}
+    for f in range(90, 106):
+        delta = f - 89
+        frames[f]["ball"] = {"pixel": (248 + 10 * delta, 119 - 7 * delta + delta ** 2),
+                             "court_ft": (6 + delta / 2, 1 if case == "held_only" else 2 * delta),
+                             "track_id": 10}
+    if case == "different_player":
+        frames[86]["players"][0]["id"] = 3
+    if case == "no_contact":
+        frames[88]["ball"]["interpolated"] = True
+    if case == "not_setup":
+        frames[87]["players"] = []
+    if case == "interrupted":
+        frames[93]["ball"]["track_id"] = 11
+    if case == "no_posture":
+        frames[81]["players"][0]["is_coasting"] = True
+    if case == "backwards":
+        frames[98]["ball"]["pixel"] = (229, 140)
+    if case == "no_feet":
+        frames[89]["players"][0]["court_ft"] = None
+    if case in {"hand_gap", "missing_holder", "moved_ball", "id_switch"}:
+        for k in range(65, 79):
+            frames[k]["ball"]["track_id"] = 9
+        if case != "id_switch":
+            for k in range(79, 86):
+                frames[k]["ball"] = None
+        if case == "missing_holder":
+            frames[81]["players"] = []
+        if case == "moved_ball":
+            frames[78]["ball"]["pixel"] = (216, 75)
+    track = [(f, row["ball"]["court_ft"]) for f, row in frames.items()
+             if f >= 35 and row["ball"] and not row["ball"].get("interpolated")]
+    result = rally_restart.serve_after_pickup(previous, track, frames, projection, 25)
+    assert result == ((89, "B") if case in {"serve", "hand_gap"} else None)
+
+
+@pytest.mark.parametrize("case", [
+    "airborne", "weak_loss", "earlier_call", "direct_fault", "actionable", "different_loss", "unresolved",
+    "provisional", "bounce", "serve_check", "observed_serve", "restart", "baseline", "far_baseline",
+    "player_lost", "new_id", "clock_gap", "not_airborne", "same_direction", "new_track_only", "no_replay",
+])
+def test_join_only_a_continuous_exchange_without_a_new_serve(monkeypatch, case):
+    net = ([(100, 180), (500, 180)], [(100, 140), (500, 140)])
+    monkeypatch.setattr(rally_restart, "net_projection", lambda _: net)
+    frames = {}
+    starts = {0: "B"}
+    for f in range(48, 113):
+        frames[f] = {"timestamp_s": f / 30,
+                     "players": [{"id": i, "court_ft": [8, y]} for i, y in enumerate((31, 32, 9, 14))]}
+    for i in range(3):
+        frames[48 + i]["ball"] = {"pixel": [300 - 6 * i, 90 + 6 * i]}
+        frames[110 + i]["ball"] = {"pixel": [280 + 5 * i, 85 + 5 * i]}
+    clip = {"bounces": []}
+    first = {"rally_window": (0, 50), "winner_team": None, "frame_idx": 50, "fault_type": "REVIEW"}
+    last = {"rally_window": (110, 202), "winner_team": "B", "frame_idx": 202,
+            "fault_type": "OUT_OF_BOUNDS", "replayed_departure_frame": 173}
+    if case == "weak_loss":
+        first.update(hypotheses=[{"frame_idx": 51, "reason": "NET_FAULT", "verified": False}], confidence=0.2)
+    elif case == "earlier_call":
+        first.update(winner_team="A", fault_type="NET_FAULT")
+    elif case == "direct_fault":
+        first.update(hypotheses=[{"frame_idx": 51, "reason": "NET_FAULT", "verified": True}])
+    elif case == "actionable":
+        first.update(confidence=0.7)
+    elif case == "different_loss":
+        first.update(hypotheses=[{"frame_idx": 31, "reason": "NET_FAULT", "verified": False}])
+    elif case == "unresolved":
+        last.update(winner_team=None)
+    elif case == "provisional":
+        last.update(same_rally_review_frame=145)
+    elif case == "bounce":
+        clip["bounces"].append({"frame_idx": 33})
+    elif case == "serve_check":
+        first.update(serve_landing={"status": "unknown"})
+    elif case == "observed_serve":
+        starts[110] = "A"
+    elif case == "restart":
+        first["next_serve_frame"] = 110
+    elif case == "baseline":
+        frames[87]["players"][0]["court_ft"][1] = 44
+    elif case == "far_baseline":
+        frames[87]["players"][2]["court_ft"][1] = 1
+    elif case == "player_lost":
+        frames[87]["players"][0]["is_coasting"] = True
+    elif case == "new_id":
+        frames[87]["players"][0]["id"] = 12
+    elif case == "clock_gap":
+        frames[110]["timestamp_s"] = 15
+    elif case == "not_airborne":
+        frames[50]["ball"]["pixel"][1] = 150
+    elif case == "same_direction":
+        for f in range(110, 113):
+            frames[f]["ball"]["pixel"][0] = 300 - (f - 110) * 5
+    elif case == "new_track_only":
+        last["replayed_departure_frame"] = 119
+    elif case == "no_replay":
+        del last["replayed_departure_frame"]
+    decisions = [first, last]
+    result = rally_restart.join_continuous_play(decisions, clip, frames, starts, 30)
+    if case in ("airborne", "weak_loss"):
+        assert result == [{**last, "rally_window": (0, 202), "ball_gap": (51, 109),
+                           "serve_frame": 0, "serve_team": "B"}]
+    else:
+        assert result == decisions

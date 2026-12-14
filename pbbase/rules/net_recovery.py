@@ -1,10 +1,13 @@
 """Retry an unresolved net approach at higher image scale."""
 
-from math import ceil, floor, hypot
+from collections import Counter
+from math import ceil, dist, floor, hypot
 
 import cv2
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
+from pbbase.rules.shot_replay import direct_pixels, player_occlusion, subsequent_pixels
+from pbbase.tracking.replay import seek_replay_frame
 
 
 def net_projection(telemetry):
@@ -22,6 +25,267 @@ def net_projection(telemetry):
     # The center tape is 34 inches high. At the posts it is two inches higher.
     top = [calibrator.court_3d_to_pixel(x, net, 34 / 12) for x in (0, width)]
     return bottom, top
+
+
+def _player_sides(frame, pixel):
+    """Sides with an observed player within hitting distance in the image."""
+    x, y = pixel
+    teams = set()
+    for player in frame.get("players", []):
+        if not player.get("box") or not player.get("court_ft") or player.get("is_coasting"):
+            continue
+        left, top, right, bottom = player["box"]
+        height = bottom - top
+        if left - 0.18 * height <= x <= right + 0.18 * height and top <= y <= top + 0.93 * height:
+            teams.add("A" if player["court_ft"][1] >= CourtGeometry.NET_Y_FT else "B")
+    return teams
+
+
+def _net_section(projection, x):
+    """Tape and ground height at this image column, between the posts."""
+    ((left, bl), (right, br)), ((_, tl), (_, tr)) = projection
+    if not left < x < right:
+        return None
+    ratio = (x - left) / (right - left)
+    bottom = bl + ratio * (br - bl)
+    top = tl + ratio * (tr - tl)
+    return (top, bottom) if top < bottom else None
+
+
+def _trapped_low_shot(lead, tail, frames, base, height, fps):
+    """A near player drives below the tape and the ball rebounds twice at the net."""
+    if len(lead) < 4 or lead[-1][0] - lead[0][0] > round(0.45 * fps):
+        return None
+    first, (x, y) = lead[0]
+    if (y < base + 0.12 * height or abs(x - lead[-1][1][0]) < 0.40 * height
+            or any(py < base - 0.08 * height for _, (_, py) in lead)
+            or _player_sides(frames[first], (x, y)) != {"A"}):
+        return None
+    # A return over the tape or a single impact at the player's feet is
+    # insufficient. Require a separate, directly observed second rebound.
+    high = min(range(len(tail)), key=lambda i: tail[i][1][1])
+    if tail[high][1][1] > base - 0.45 * height or len(tail) - high < 5:
+        return None
+    low = max(range(high, len(tail)), key=lambda i: tail[i][1][1])
+    if (tail[low][1][1] >= base - 0.10 * height
+            and tail[-1][1][1] < tail[low][1][1] - 0.20 * height):
+        # The initial turn may be at the hitter's feet. Time this call at
+        # the observed second impact after the shot fails to clear the tape.
+        return tail[low][0]
+    return None
+
+
+def observed_net_rebound(track, bounces, frames, projection, fps):
+    """Confirm a shot trapped at the foot of the net, even with a poor 3-D fit.
+
+    A bounce candidate only locates the impact. Require original detections
+    bracketing it, a player on the incoming shot and continued confinement to
+    the mesh. A ball merely disappearing or passing the tape is inconclusive.
+    """
+    if not track or not bounces or projection is None:
+        return None
+    end = track[-1][0]
+    track_id = frames[end]["ball"].get("track_id")
+    if track_id is None:
+        return None
+    pixels = []
+    for f, _ in reversed(track):
+        ball = frames[f]["ball"]
+        if (end - f > round(2.2 * fps) or ball.get("track_id") != track_id or not ball.get("pixel")
+                or ball.get("gap_redetected") or ball.get("interpolated")
+                or (pixels and pixels[-1][0] - f > max(2, round(0.18 * fps)))):
+            break
+        pixels.append((f, ball["pixel"]))
+    pixels.reverse()
+    for bounce in bounces:
+        impact = int(bounce["frame_idx"])
+        if not bounce.get("pixel") or not round(0.25 * fps) <= end - impact <= round(1.4 * fps):
+            continue
+        x, y = bounce["pixel"]
+        section = _net_section(projection, x)
+        if section is None:
+            continue
+        top, base = section
+        height = base - top
+        if not base - 0.26 * height <= y <= base + 0.14 * height:
+            continue
+        lead = [(f, p) for f, p in pixels if f < impact]
+        tail = [(f, p) for f, p in pixels if f >= impact]
+        if len(lead) < 4 or len(tail) < 5 or len({tuple(p) for _, p in tail}) < 5:
+            continue
+        gap = max(2, round(0.10 * fps))
+        if (any(b[0] - a[0] > gap for a, b in zip([lead[-1], *tail], tail))
+                or any(dist(p, (x, y)) > 0.42 * height for p in (lead[-1][1], tail[0][1]))
+                or any(abs(px - x) > 0.72 * height or not top + 0.08 * height <= py <= base + 0.15 * height
+                       for _, (px, py) in tail)):
+            continue
+        second = _trapped_low_shot(lead, tail, frames, base, height, fps)
+        if second is not None:
+            return second, "A"
+
+        descent = [(f, p) for f, p in lead if impact - f <= round(0.32 * fps)]
+        if (len(descent) < 4 or descent[0][1][1] > top or lead[-1][1][1] < top + 0.55 * height
+                or any(g - f > gap or q[1] < p[1] - 0.03 * height
+                       for (f, p), (g, q) in zip(descent, descent[1:]))):
+            continue
+        incoming = dist(descent[0][1], lead[-1][1]) / (lead[-1][0] - descent[0][0])
+        if incoming * fps < 2.5 * height:
+            continue
+        # Either the ball stalls in the lower mesh, or it rises and falls
+        # again right beside the net without regaining its lateral speed.
+        highest = min(p[1] for _, p in tail)
+        stalled = (max(abs(p[1] - tail[0][1][1]) for _, p in tail) < 0.22 * height
+                   and dist(tail[0][1], tail[-1][1]) < 0.4 * incoming * (tail[-1][0] - tail[0][0]))
+        bounced_back = (y - highest > 0.35 * height and tail[-1][1][1] - highest > 0.20 * height
+                        and max(abs(p[0] - x) for _, p in tail) < 0.24 * height)
+        if not (stalled or bounced_back):
+            continue
+        hitter = mesh_approach_hitter([(f, p) for f, p in lead if p[1] < top or f < descent[0][0]],
+                                      frames, fps, height)
+        if hitter is None or (hitter == "A" and y < base - 0.10 * height) or (hitter == "B" and y > base + 0.08 * height):
+            continue
+        return impact, hitter
+    return None
+
+
+def observed_net_roll(track, frames, projection, fps):
+    """Resolve a near-side tape stall only if the ball rolls out on that side.
+
+    The ball must rise from the near player to the tape, lose speed and drop
+    behind a near player. Require a slow roll emerging at the expected place
+    with the same lateral velocity. A tape touch alone can be a legal shot.
+    """
+    if not track or not projection:
+        return None
+    end = track[-1][0]
+    pixels = direct_pixels(track, frames, since=end - round(1.2 * fps))
+    if len(pixels) < 12:
+        return None
+    section = _net_section(projection, pixels[-1][1][0])
+    if section is None:
+        return None
+    top, base = section
+    height = base - top
+    # Ignore at most one isolated jump far above the tape at an impossible
+    # speed. Even then the actual roll and the obstruction must be visible.
+    (a, p), (b, q) = pixels[-2:]
+    if q[1] < top - height and dist(p, q) * fps > 16 * height * (b - a):
+        pixels.pop()
+    f, (x, y) = pixels[-1]
+    if end - f > round(0.15 * fps) or not top + 0.3 * height <= y <= base:
+        return None
+    recent = (i for i, (k, _) in enumerate(pixels) if f - k <= round(0.45 * fps))
+    peak = min(recent, key=lambda i: pixels[i][1][1])
+    apex, (u, v) = pixels[peak]
+    if (peak < 6 or not 0.18 * fps <= f - apex <= 0.45 * fps or abs(v - top) > 0.09 * height
+            or sum(abs(py - top) <= 0.09 * height for _, (_, py) in pixels[peak:]) < 4):
+        return None
+    start = max(range(peak), key=lambda i: pixels[i][1][1])
+    hit, (sx, sy) = pixels[start]
+    vx = (x - u) / (f - apex)
+    if (not 1 <= start <= peak - 4 or sy - v < 0.60 * height or apex - hit > 0.5 * fps
+            or _player_sides(frames[hit], (sx, sy)) != {"A"}
+            or mesh_approach_hitter(pixels[:peak], frames, fps, height) != "A"
+            or abs(vx) * fps < 0.5 * height or (u - sx) / (apex - hit) / vx < 1.6):
+        return None
+    for (k, (px, py)), (j, (qx, qy)) in zip(pixels[start:], pixels[start + 1:]):
+        if (j - k > max(2, round(0.10 * fps)) or (qx - px) * vx < 0
+                or (qy - py) * (-1 if j <= apex else 1) < -0.02 * height):
+            return None
+
+    roll = subsequent_pixels(frames, end, round(2 * fps))
+    if not roll:
+        return None
+    g, (rx, ry) = roll[0]
+    if (not 0.25 * fps <= g - f <= 2 * fps or not base + 0.10 * height <= ry <= base + 0.55 * height
+            or abs(rx - x - vx * (g - f)) > 0.30 * height
+            or not player_occlusion(pixels[-1], roll[0], frames, "A", minimum=0.85)):
+        return None
+    roll = [(k, p) for k, p in roll if k - g <= round(0.35 * fps)]
+    last, (lx, ly) = roll[-1]
+    track_id = frames[g]["ball"].get("track_id")
+    if (len(roll) < 6 or last - g < 0.25 * fps or track_id is None
+            or not 0.65 <= (lx - rx) / (last - g) / vx <= 1.35
+            or not ry + 0.04 * height < ly < ry + 0.30 * height
+            or any(frames[k]["ball"].get("track_id") != track_id for k, _ in roll)):
+        return None
+    if any(j - k > max(2, round(0.10 * fps)) or (qx - px) * vx <= 0 or abs(qy - py) > 0.055 * height
+           for (k, (px, py)), (j, (qx, qy)) in zip(roll, roll[1:])):
+        return None
+    return f, "A"
+
+
+def _far_player_at(frame, pixel):
+    """Require an unambiguous torso-level observation, even if heads overlap."""
+    x, y = pixel
+    close = []
+    for player in frame.get("players", []):
+        if not player.get("box") or not player.get("court_ft") or player.get("is_coasting"):
+            continue
+        left, top, right, bottom = player["box"]
+        height = bottom - top
+        if left - 0.12 * height < x < right + 0.12 * height and top + 0.14 * height < y < bottom - 0.07 * height:
+            close.append(player)
+    if len(close) == 1 and close[0]["court_ft"][1] < CourtGeometry.NET_Y_FT - 2:
+        return close[0].get("id")
+    return None
+
+
+def observed_net_retrieval(track, frames, projection, fps):
+    """Separate a player picking up a trapped shot from a live return.
+
+    A short tracking loss at the net need not end a rally window. Look for
+    a fast descent that stops, drops and rebounds below the tape, and is
+    picked up at that same spot by the player who hit it.
+    """
+    if projection is None:
+        return None
+    pixels = direct_pixels(track, frames)
+    for i, ((f, (x, y)), (g, other)) in enumerate(zip(pixels, pixels[1:])):
+        if not 0.24 * fps <= g - f <= 0.55 * fps:
+            continue
+        section = _net_section(projection, x)
+        if section is None:
+            continue
+        top, base = section
+        height = base - top
+        if (not top + 0.50 * height <= y <= top + 0.90 * height
+                or dist((x, y), other) > 0.12 * height):
+            continue
+        # Work back from the interruption to the first detection in the mesh.
+        start = i
+        while start > 0 and f - pixels[start - 1][0] <= round(0.60 * fps):
+            _, (u, v) = pixels[start - 1]
+            if abs(x - u) > 0.14 * height or not top + 0.10 * height < v < top + 0.97 * height:
+                break
+            start -= 1
+        trapped = pixels[start:i + 1]
+        contact, (cx, cy) = trapped[0]
+        if (start < 3 or len(trapped) < 7 or f - contact < round(0.28 * fps)
+                or any(b[0] - a[0] > max(2, round(0.12 * fps)) for a, b in zip(trapped, trapped[1:]))
+                or y - cy < 0.24 * height or max(p[1] for _, p in trapped) < y + 0.05 * height):
+            continue
+        lead = [(k, p) for k, p in pixels[max(0, start - round(0.45 * fps)):start]
+                if contact - k <= round(0.45 * fps)]
+        if len(lead) < 4 or contact - lead[-1][0] > max(2, round(0.15 * fps)):
+            continue
+        # The final approach is fast, diagonal, and visibly above the tape.
+        a, (u, v) = lead[-3]
+        if (v > top - 0.15 * height or abs(cx - u) < 0.35 * height
+                or hypot(cx - u, cy - v) * fps < 3 * height * (contact - a)):
+            continue
+        players = Counter(_far_player_at(frames[k], p) for k, p in lead)
+        players.pop(None, None)
+        if len(players) != 1 or max(players.values()) < 2:
+            continue
+        lift = [(k, p) for k, p in pixels[i + 1:i + 2 + round(0.50 * fps)] if k - g <= round(0.50 * fps)]
+        if (len(lift) < 5 or min(p[1] for _, p in lift) > top - 0.12 * height
+                or any(abs(x - p[0]) > 0.25 * height or p[1] > top + 0.95 * height for _, p in lift)
+                or any(b[0] - a[0] > max(2, round(0.12 * fps)) for a, b in zip(lift, lift[1:]))
+                or sum(_far_player_at(frames[k], p) in players for k, p in lift) < 2):
+            continue
+        return f, "B"
+    return None
 
 
 def observed_net_mesh_stop(track, frames, projection, fps):
@@ -126,7 +390,7 @@ def recover_net_mesh_stop(track, frames, projection, fps, video_path, detector):
     hitter = mesh_approach_hitter(approach, frames, fps, height)
     if hitter is None:
         return None
-    recovered = _replay_mesh_tail(video_path, detector, end, stop, x, y, top, bottom, speed, fps)
+    recovered = _replay_mesh_tail(video_path, detector, frames, end, stop, x, y, top, bottom, speed, fps)
     return (contact, hitter) if recovered else None
 
 
@@ -145,26 +409,19 @@ def mesh_approach_hitter(approach, frames, fps, net_height):
                 or hypot(vx - next_vx, vy - next_vy) < 2.1 * scale):
             continue
 
-        teams = set()
-        for player in frames[frame].get("players", []):
-            if not player.get("box") or not player.get("court_ft") or player.get("is_coasting"):
-                continue
-            left, top, right, bottom = player["box"]
-            height = bottom - top
-            if left - 0.18 * height <= x <= right + 0.18 * height and top <= y <= top + 0.93 * height:
-                teams.add("A" if player["court_ft"][1] >= CourtGeometry.NET_Y_FT else "B")
+        teams = _player_sides(frames[frame], (x, y))
         if teams:
             return next(iter(teams)) if len(teams) == 1 else None
     return None
 
 
-def _replay_mesh_tail(video_path, detector, end, stop, x, y, top, bottom, speed, fps):
+def _replay_mesh_tail(video_path, detector, frames, end, stop, x, y, top, bottom, speed, fps):
     height = bottom - top
     capture = cv2.VideoCapture(str(video_path))
     hits = []
     last_frame, last_x, last_y = end, x, y
     try:
-        if not capture.set(cv2.CAP_PROP_POS_FRAMES, end + 1):
+        if not seek_replay_frame(capture, end + 1, frames):
             return False
         for frame in range(end + 1, stop + 1):
             ok, image = capture.read()
@@ -271,7 +528,7 @@ def _retry(video_path, detector, frames, start, fps, impact_x, top, bottom, vx, 
             left, right = sorted((impact_x - direction * (0.53 + padding) * height,
                                   impact_x + direction * (1.9 + padding) * height))
             bounds = (left, top - (0.414 + padding) * height, right, bottom + (0.3 + padding) * height)
-            observations = _observe(capture, detector, start, stop, bounds, impact_x, top, height, direction)
+            observations = _observe(capture, detector, frames, start, stop, bounds, impact_x, top, height, direction)
             impact = _drop_frame(observations, start, fps, height, hypot(vx, vy))
             if impact is not None:
                 return impact
@@ -280,9 +537,9 @@ def _retry(video_path, detector, frames, start, fps, impact_x, top, bottom, vx, 
     return None
 
 
-def _observe(capture, detector, start, stop, bounds, impact_x, top, height, direction):
+def _observe(capture, detector, frames, start, stop, bounds, impact_x, top, height, direction):
     left, upper, right, lower = bounds
-    if not capture.set(cv2.CAP_PROP_POS_FRAMES, start + 1):
+    if not seek_replay_frame(capture, start + 1, frames):
         return []
     observations = []
     for frame in range(start + 1, stop + 1):

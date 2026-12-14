@@ -72,8 +72,10 @@ function reset() {
   $('clip-output').pause();
   $('clip-output').removeAttribute('src');
   $('clip-output').load();
-  $('clip-score-near').value = '0';
-  $('clip-score-far').value = '0';
+  // Blank scores select automatic doubles. A pair of zeros explicitly
+  // selects the configured serving side, even on a brand new upload.
+  $('clip-score-near').value = '';
+  $('clip-score-far').value = '';
   $('clip-serving-team').value = 'near';
   $('clip-server-number').value = '2';
   $('clip-score-format').value = 'doubles';

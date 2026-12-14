@@ -1,0 +1,240 @@
+import cv2
+import numpy as np
+import pytest
+
+from pbbase.rules import sideline_recovery
+
+
+@pytest.mark.parametrize("case", [
+    "clear", "mirrored", "overlap", "no_screen", "no_approach", "no_anchor", "switched",
+    "lost", "wrong_color", "no_turn", "inconsistent", "competing_spot", "truncated",
+])
+def test_occluded_reversal_requires_two_matching_legs_and_a_unique_contact(case):
+    def side(x):
+        return 640 - x if case == "mirrored" else x
+
+    def player(left, right, y, depth):
+        x0, x1 = sorted((side(left), side(right)))
+        return {"box": [x0, 85, x1, y], "court_ft": [8, depth]}
+
+    frames = {}
+    for f in range(17):
+        players = [player(255, 360 if case == "overlap" else 322, 196, 12)]
+        if f >= 4 and case != "no_screen":
+            players.append(player(310, 396, 268, 34))
+        frames[f] = {"players": players, "timestamp_s": f / 17}
+    positions = {1: (280, 142), 2: (300, 146), 3: (320, 150), 8: (330, 150)}
+    if case == "lost":
+        del positions[8]
+    elif case == "no_approach":
+        del positions[2]
+    elif case == "switched":
+        frames[2]["players"][0]["court_ft"][1] = 34
+    elif case == "no_turn":
+        positions[2] = (330, 146)
+    elif case == "inconsistent":
+        positions[8] = (330, 169)
+
+    class Capture:
+        def set(self, _, index):
+            self.f = index
+            return True
+
+        def read(self):
+            f = self.f
+            self.f += 1
+            if case == "truncated" and f > 5:
+                return False, None
+            image = np.zeros((350, 640, 3), np.uint8)
+            if f in positions:
+                x, y = positions[f]
+                color = (230, 45, 16) if case == "wrong_color" else (0, 240, 180)
+                cv2.circle(image, (side(x), y), 3, color, -1)
+            if f == 8 and case == "competing_spot":
+                cv2.circle(image, (side(310), 163), 3, (0, 240, 180), -1)
+            return True, image
+
+    flight = [(9, (side(314), 146)), (10, (side(298), 142))]
+    lead = [] if case == "no_anchor" else [(3, (side(320), 150))]
+    hit = sideline_recovery._occluded_reversal(
+        Capture(), lead, flight, frames, [38, 240, 245], 1 if case == "mirrored" else -1, 60, 17)
+    if case in ("clear", "mirrored"):
+        assert hit in (5, 6)
+    else:
+        assert hit is None
+
+
+@pytest.mark.parametrize("condition", [
+    "left", "right", "occluded", "ambiguous", "wrong_side", "missing_approach",
+    "lost", "truncated", "different_color", "another_bounce", "switched", "reachable",
+    "deflection", "no_video", "stationary", "reversal",
+    "paddle_replay", "separate_replay", "same_side_floor", "ground_contact", "delayed_replay",
+    "body_track", "resumed", "same_id", "long_tail", "not_on_body",
+])
+def test_wide_volley_needs_a_clear_hitter_and_an_observed_exit(monkeypatch, condition):
+    projection = ([(250, 310), (750, 310)], [(250, 230), (750, 230)])
+    court = {"corners_px": [(320, 180), (680, 180), (855, 610), (145, 610)]}
+
+    def mirror(x):
+        return 1000 - x if condition == "right" else x
+
+    pixels = [(565, 202), (555, 217), (540, 240)]
+    pixels.extend((x, round(158 + 0.001 * (x - 185) ** 2)) for x in range(520, 0, -28))
+    frames = {f: {"players": [], "ball": None} for f in range(28)}
+    for f, (x, y) in enumerate(pixels[:13]):
+        if condition == "occluded" and f in (3, 4):
+            y = 170 + f * 8  # detector jumps to the other player's shirt
+        if condition == "deflection" and f == 8:
+            y -= 32
+        if condition == "reversal" and f == 9:
+            x += 44
+        frames[f]["ball"] = {"pixel": (mirror(x), y), "track_id": 2 if condition == "switched" and f > 10 else 1}
+
+    def player(x, floor, depth):
+        return {"box": (mirror(x) - 30, 115, mirror(x) + 30, floor), "court_ft": (10, depth)}
+
+    if condition != "missing_approach":
+        frames[1]["players"] = [player(555, 260, 9)]
+    frames[3]["players"] = [player(520, 389, 33 if condition != "wrong_side" else 10)]
+    if condition == "ambiguous":
+        frames[3]["players"].append(player(520, 300, 9))
+    if condition == "occluded":
+        frames[5]["players"] = [player(464, 382, 31), player(464, 300, 12)]
+    frames[12]["players"] = [player(390 if condition != "reachable" else 276, 245, 12), player(565, 245, 12)]
+
+    class Capture:
+        closed = False
+
+        def set(self, _, index):
+            self.f = index
+            return True
+
+        def read(self):
+            im = np.zeros((660, 1000, 3), dtype=np.uint8)
+            f = self.f
+            self.f += 1
+            if condition == "truncated" and f > 14:
+                return False, None
+            if f < len(pixels) and not (f > 12 and condition == "lost"):
+                x, y = pixels[12 if condition == "stationary" and f > 12 else f]
+                color = (0, 240, 180) if condition != "different_color" or f <= 12 else (238, 60, 6)
+                cv2.circle(im, (mirror(x), y), 4, color, -1)
+            return True, im
+
+        def release(self):
+            self.closed = True
+
+    cap = Capture()
+    monkeypatch.setattr(sideline_recovery.cv2, "VideoCapture", lambda _: cap)
+    track = [(f, (8, 21)) for f in range(13)]
+    if condition in {"body_track", "resumed", "same_id", "long_tail", "not_on_body"}:
+        for f in range(23, 36 if condition == "long_tail" else 28):
+            y = 155 + (f - 23) * (10 if condition == "resumed" else 1)
+            frames[f] = {"players": [player(390, 245, 12)] if condition != "not_on_body" else [],
+                         "ball": {"pixel": (390, y), "track_id": 1 if condition == "same_id" else 2}}
+            track.append((f, (8, 12)))
+    bounces = [{"frame_idx": 8}] if condition == "another_bounce" else []
+    if condition in {"paddle_replay", "separate_replay", "same_side_floor", "ground_contact", "delayed_replay"}:
+        bounces = [{
+            "frame_idx": 4 if condition == "delayed_replay" else 3,
+            "source": "detector" if condition == "ground_contact" else "bounce_replay",
+            "pixel": (540, 288) if condition == "separate_replay" else pixels[3],
+            "court_ft": (12, 30 if condition == "same_side_floor" else 15),
+        }]
+    source = None if condition == "no_video" else "shot.mp4"
+    result = sideline_recovery.observed_wide_exit(track, bounces, frames, court, projection, 30, source)
+    if condition in {"left", "right", "occluded", "paddle_replay", "body_track"}:
+        assert result == (3, 14, 20)
+        assert cap.closed
+    else:
+        assert result is None
+
+
+@pytest.mark.parametrize("case", [
+    "right", "left", "brief_false_track", "not_far", "no_paddle", "two_sides", "late_change",
+    "other_track", "bounce", "reachable", "another_shot", "lost", "truncated", "bad_arc",
+    "wrong_color", "no_clip", "no_approach", "insufficient_exit", "not_rising",
+    "paddle_reach", "unreachable", "near_overlap", "missing_far_player",
+])
+def test_block_needs_a_crossing_and_a_visible_deflection_past_the_widest_line(monkeypatch, case):
+    projection = ([(300, 310), (900, 310)], [(300, 220), (900, 220)])
+    edge = 1090 if case == "insufficient_exit" else 1050
+    court = {"corners_px": [(402, 140), (798, 140), (edge, 620), (150, 620)]}
+
+    def side(x):
+        return 1200 - x if case == "left" else x
+
+    def player(x, depth):
+        return {"box": (side(x) - 44, 105, side(x) + 44, 430 if depth > 22 else 235),
+                "court_ft": (10, depth)}
+
+    approach = [(484, 176), (460, 181), (484, 184), (513, 188), (556, 194),
+                (597, 201), (645, 217), (681, 234), (710, 251)]
+    if case == "no_approach":
+        approach[0] = (430, 177)
+    outgoing = [(735 + dx, round(270 - 0.66 * dx + 0.00045 * dx ** 2)) for dx in range(0, 380, 47)]
+    px = [(side(x), y) for x, y in approach + outgoing]
+    frames = {f: {"ball": None, "players": []} for f in range(32)}
+    for f, p in enumerate(px[:12]):
+        frames[f]["ball"] = {"pixel": p, "track_id": 1}
+    frames[1]["players"] = [player(460, 30 if case == "not_far" else 14)]
+    if case in {"paddle_reach", "unreachable", "near_overlap", "missing_far_player"}:
+        frames[1]["players"] = [
+            player(330 if case == "unreachable" else 375, 12),
+            {"box": [360, 165 if case == "near_overlap" else 211, 428, 421], "court_ft": [6, 34]},
+            {"box": [590, 201, 720, 422], "court_ft": [14, 31]},
+        ]
+        if case != "missing_far_player":
+            frames[1]["players"].append(player(595, 14))
+    if case != "no_paddle":
+        frames[9]["players"] = [player(735, 31)]
+    if case == "two_sides":
+        frames[9]["players"].append({"box": (440, 100, 770, 300), "court_ft": (10, 15)})
+    if case == "late_change":
+        frames[8]["ball"]["pixel"] = (side(725), 286)
+    if case == "other_track":
+        frames[7]["ball"]["track_id"] = 5
+    frames[11]["players"] = [player(404, 15), player(800 if case == "reachable" else 590, 16)]
+    if case in {"brief_false_track", "another_shot"}:
+        for f in range(24, 28):
+            frames[f]["players"] = [player(602, 12)]
+            frames[f]["ball"] = {"pixel": (side(602), 162 + (f - 24) * (27 if case == "another_shot" else 3)),
+                                 "track_id": 2}
+
+    class Capture:
+        released = False
+
+        def set(self, _, f):
+            self.index = f
+            return True
+
+        def read(self):
+            f = self.index
+            self.index += 1
+            if case == "truncated" and f >= 16:
+                return False, None
+            image = np.zeros((668, 1200, 3), dtype=np.uint8)
+            if f < len(px) and not (case == "lost" and f == 14):
+                x, y = px[f]
+                if case == "bad_arc" and f == 14:
+                    y += 13
+                if case == "not_rising" and f == 13:
+                    y = px[f - 1][1] + 6
+                color = (225, 65, 35) if case == "wrong_color" and f >= 12 else (0, 244, 183)
+                cv2.circle(image, (x, y), 5, color, -1)
+            return True, image
+
+        def release(self):
+            self.released = True
+
+    cap = Capture()
+    monkeypatch.setattr(sideline_recovery.cv2, "VideoCapture", lambda _: cap)
+    track = [(f, (10, 25)) for f, row in frames.items() if row["ball"]]
+    path = None if case == "no_clip" else "play.mp4"
+    bounces = [{"frame_idx": 8}] if case == "bounce" else []
+    outcome = sideline_recovery.observed_block_deflection(track, bounces, frames, court, projection, 24, path)
+    if case in {"right", "left", "brief_false_track", "paddle_reach"}:
+        assert outcome == (9, 17)
+        assert cap.released
+    else:
+        assert outcome is None

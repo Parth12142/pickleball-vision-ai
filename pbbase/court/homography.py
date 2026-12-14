@@ -556,13 +556,18 @@ class CourtCalibrator:
             far_y_init = 0.5 * (init_corners[0][1] + init_corners[1][1])
             near_y_init = 0.5 * (init_corners[2][1] + init_corners[3][1])
 
-            near_y = _best_row_coverage(int(0.64 * h), int(0.93 * h), min_cov=0.45)
-            if near_y is None:
-                near_y = near_y_init
+            near_paint = _best_row_coverage(int(0.64 * h), int(0.93 * h), min_cov=0.45)
+            near_y = near_y_init if near_paint is None else near_paint
 
             # Detect near kitchen line (y = 29ft) to lock far_y via projective cross-ratio
             nk_y = _best_row_coverage(int(0.44 * h), int(0.62 * h), min_cov=0.45)
             far_y = _best_row_coverage(int(0.14 * h), int(0.29 * h), min_cov=0.15)
+            # On a lower camera the near kitchen can sit above the usual band,
+            # and the net tape can be brighter than the far baseline. Only use
+            # the wider search when other painted lines confirm the geometry.
+            low_view = nk_y is None and near_paint is not None and w >= h
+            if low_view:
+                nk_y = _best_row_coverage(int(0.35 * h), int(0.44 * h), min_cov=0.60)
 
             if nk_y is not None and near_y > nk_y + 0.12 * h:
                 best_far = far_y
@@ -584,12 +589,31 @@ class CourtCalibrator:
                         pt = cv2.perspectiveTransform(np.array([[[10.0, 29.0]]], dtype=np.float32), H_test)
                         nk_pred = float(pt[0, 0, 1])
                         err = abs(nk_pred - nk_y)
-                        if far_y is not None:
+                        if far_y is not None and not low_view:
                             err += 0.20 * abs(cand_yf - far_y)
                         if err < best_err:
                             best_err = err
                             best_far = float(cand_yf)
-                if best_far is not None and best_err < 0.04 * h:
+                if low_view and best_far is not None and best_err < 0.012 * h:
+                    # Row positions on converging sidelines follow the same
+                    # projective scale as the court widths at the baselines.
+                    wf = _x_at_y(right_line, best_far) - _x_at_y(left_line, best_far)
+                    wn = _x_at_y(right_line, near_y) - _x_at_y(left_line, near_y)
+                    if 0 < wf < wn:
+                        fk_y = best_far + (near_y - best_far) * 15 * wf / (29 * wn + 15 * wf)
+                        radius = max(3, round(0.012 * h))
+                        def supported(y, coverage):
+                            return _best_row_coverage(round(y) - radius, round(y) + radius + 1,
+                                                      min_cov=coverage) is not None
+
+                        # In low-resolution footage the far baseline may be
+                        # subpixel. Three full-width court lines also suffice
+                        # when both sidelines were independently detected.
+                        strong_interior = (left_segs and right_segs and supported(fk_y, 0.70)
+                                           and supported(nk_y, 0.70) and supported(near_y, 0.70))
+                        if strong_interior or (supported(best_far, 0.30) and supported(fk_y, 0.30)):
+                            far_y = best_far
+                elif not low_view and best_far is not None and best_err < 0.04 * h:
                     far_y = best_far
 
             if far_y is None:

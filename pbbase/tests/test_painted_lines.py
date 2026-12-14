@@ -1,8 +1,60 @@
 import cv2
 import numpy as np
+import pytest
 
 from pbbase.court.homography import CourtCalibrator
-from pbbase.court.painted_lines import refine_painted_lines
+from pbbase.court.painted_lines import recover_opening_court, refine_painted_lines
+
+
+@pytest.mark.parametrize("scenario", ["consistent", "changed_camera", "unavailable", "limited"])
+def test_opening_recovery_requires_consistent_views_within_frame_limit(monkeypatch, scenario):
+    shifted = [(191, 113), (558, 113), (745, 416), (35, 416)]
+    other = [(x + 70, y) for x, y in shifted]
+    seen = []
+
+    class Capture:
+        closed = False
+
+        def set(self, _, index):
+            seen.append(index)
+            return True
+
+        def read(self):
+            return scenario != "unavailable", np.zeros((500, 800, 3), np.uint8)
+
+        def release(self):
+            self.closed = True
+
+    cap = Capture()
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _: cap)
+    monkeypatch.setattr(CourtCalibrator, "refine_corners_with_court_lines", staticmethod(
+        lambda frame, initial: other if len(seen) > 1 and scenario == "changed_camera" else shifted))
+    result = recover_opening_court("trial.mp4", (800, 500), 30, 20 if scenario == "limited" else None)
+    assert result == ((shifted, None) if scenario == "consistent" else None)
+    if scenario == "limited":
+        assert seen == []
+    else:
+        assert cap.closed
+
+
+def test_low_view_uses_both_kitchen_lines_to_disambiguate_bright_net_tape():
+    frame = np.full((720, 1280, 3), (115, 80, 40), dtype=np.uint8)
+    actual = [(470, 130), (810, 130), (1140, 590), (140, 590)]
+    cal = CourtCalibrator(actual)
+    for a, b in [((0, 0), (0, 44)), ((20, 0), (20, 44)), ((0, 44), (20, 44)),
+                 ((0, 29), (20, 29)), ((0, 0), (13, 0))]:
+        endpoints = [tuple(map(round, cal.court_to_pixel(*p))) for p in (a, b)]
+        cv2.line(frame, *endpoints, (240, 240, 240), 3)
+    cv2.line(frame, (300, 178), (980, 178), (255, 255, 255), 4)
+    init = CourtCalibrator.get_recommended_corners(1280, 720)
+    # A single bright stripe outside the normal band does not establish the court.
+    unconfirmed = CourtCalibrator.refine_corners_with_court_lines(frame, init)
+    assert abs(unconfirmed[0][1] - 130) > 20
+    endpoints = [tuple(map(round, cal.court_to_pixel(x, 15))) for x in (0, 20)]
+    cv2.line(frame, *endpoints, (240, 240, 240), 3)
+    refined = CourtCalibrator.refine_corners_with_court_lines(frame, init)
+    assert abs(refined[0][1] - 130) < 8
+    assert abs(refined[2][1] - 590) < 6
 
 
 def test_refines_interior_lines_from_paint_and_preserves_corners_without_paint():

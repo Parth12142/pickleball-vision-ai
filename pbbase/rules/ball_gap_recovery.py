@@ -8,6 +8,7 @@ from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.rules.general_scoring import outside_distance
 from pbbase.rules.serve_landing import _landing_projection
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
+from pbbase.tracking.replay import seek_replay_frame
 
 
 def _near_line(point):
@@ -58,9 +59,9 @@ def recover_ball_gaps(track, frames, court, fps, video_path, detector, *, landin
         for left, right, first, last in gaps[-3:]:
             start_px, end_px = first["pixel"], last["pixel"]
             gap = right - left
-            hits = _recover_gap(capture, detector, left, right, start_px, end_px, radius)
+            hits = _recover_gap(capture, detector, frames, left, right, start_px, end_px, radius)
             if not _enough_hits(hits, gap) or (gap <= 6 and len(hits) < gap - 1):
-                wider = _recover_gap(capture, detector, left, right, start_px, end_px, radius + 8)
+                wider = _recover_gap(capture, detector, frames, left, right, start_px, end_px, radius + 8)
                 combined = sorted({hit[0]: hit for hit in [*wider, *hits]}.values())
                 if _coherent(combined, left, right, start_px, end_px):
                     hits = combined
@@ -129,8 +130,8 @@ def _observed_rebound(samples, scale):
             and abs(x[-1] - x[0]) >= 6 * scale)
 
 
-def _recover_gap(capture, detector, left, right, first, last, radius):
-    if not capture.set(cv2.CAP_PROP_POS_FRAMES, left + 1):
+def _recover_gap(capture, detector, frames, left, right, first, last, radius):
+    if not seek_replay_frame(capture, left + 1, frames):
         return []
     hits = []
     for frame in range(left + 1, right):

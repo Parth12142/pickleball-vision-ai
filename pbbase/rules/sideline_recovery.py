@@ -1,0 +1,405 @@
+"""Verify a wide volley when the full-frame detector loses it at the sideline."""
+
+from math import dist
+
+import cv2
+import numpy as np
+
+from pbbase.court.homography import CourtGeometry
+from pbbase.rules.baseline_recovery import _past_far_players
+from pbbase.rules.net_recovery import _player_sides
+from pbbase.rules.shot_replay import direct_pixels, player_occlusion
+from pbbase.tracking.bounce_replay import _ball_color, _moving_ball_colors
+from pbbase.tracking.replay import seek_replay_frame
+
+
+def _incoming(lead, frames, contact, fps, height):
+    """Require a descending approach from a far player to this contact."""
+    f, (x, y) = contact
+    for (k, p), (j, q) in zip(lead, lead[1:]):
+        if (not 0 < f - j <= max(2, round(0.10 * fps)) or f - k > 0.24 * fps
+                or _player_sides(frames[k], p) != {"B"} or not p[1] < q[1] < y
+                or y - p[1] < 0.20 * height or (x - q[0]) * (q[0] - p[0]) <= 0):
+            continue
+        expected = tuple(a + (b - a) * (j - k) / (f - k) for a, b in zip(p, (x, y)))
+        if dist(q, expected) < 0.15 * height:
+            return True
+    return False
+
+
+def _occluded_reversal(capture, lead, flight, frames, color, direction, height, fps):
+    """Resolve a turn hidden by a near player only when the two flights meet there."""
+    f, (x, y) = flight[0]
+    start = max(min(frames), f - round(0.55 * fps))
+    if not seek_replay_frame(capture, start, frames):
+        return None
+    ok, previous = capture.read()
+    if not ok:
+        return None
+    left, top = max(0, round(x - 1.6 * height)), max(0, round(y - 0.20 * height))
+    roi = np.s_[top:round(y + 0.7 * height), left:round(x + 1.6 * height)]
+    if min(previous[roi].shape[:2]) < 10:
+        return None
+    observed = {}
+    for k in range(start + 1, f):
+        ok, image = capture.read()
+        if not ok or image.shape != previous.shape:
+            return None
+        crop = image[roi]
+        # Ignore fragments clipped by the border of the search strip.
+        spots = [(a, b) for a, b in _moving_ball_colors(crop, previous[roi], color, height / 67)
+                 if 1 <= a < crop.shape[1] - 1 and 1 <= b < crop.shape[0] - 1]
+        if len(spots) > 1:
+            return None
+        if spots:
+            observed[k] = spots[0][0] + left, spots[0][1] + top
+        previous = image
+    if f - 1 not in observed or len(observed) < 4:
+        return None
+    inbound = list(observed.items())[-4:-1]
+    outgoing = [(f - 1, observed[f - 1]), *flight[:2]]
+    last, anchor = inbound[-1]
+    if (not 3 <= f - 1 - last <= round(0.33 * fps) or last - inbound[0][0] != 2
+            or not any(k == last and dist(p, anchor) < 0.08 * height for k, p in lead)
+            or any(_player_sides(frames[k], p) != {"B"} for k, p in inbound)
+            or not player_occlusion(inbound[-1], outgoing[0], frames, "A", minimum=0.8)):
+        return None
+
+    # Intersect the short measured flights in time, not at the projected
+    # ground position of an airborne ball. Both axes must reverse. Reject
+    # contacts still within either far player's reach.
+    def line(samples, sign):
+        times = [frames[k].get("timestamp_s", k / fps) for k, _ in samples]
+        if any(b <= a for a, b in zip(times, times[1:])):
+            return None
+        if any((q[0] - p[0]) * sign * direction <= 0 or (q[1] - p[1]) * sign >= 0
+               for (_, p), (_, q) in zip(samples, samples[1:])):
+            return None
+        return np.polyfit(times, [p for _, p in samples], 1)
+
+    approach, exit_line = line(inbound, -1), line(outgoing, 1)
+    if approach is None or exit_line is None:
+        return None
+    velocity, offset = approach - exit_line
+    # Find the time of closest approach in both image axes.
+    turn = -np.dot(offset, velocity) / np.dot(velocity, velocity)
+    concealed = range(last + 1, f - 1)
+    k = min(concealed, key=lambda j: abs(frames[j].get("timestamp_s", j / fps) - turn))
+    a, b = (v * turn + p for v, p in (approach, exit_line))
+    if (abs(frames[k].get("timestamp_s", k / fps) - turn) > 0.5 / fps or dist(a, b) > 0.25 * height
+            or (x - a[0]) * direction < 0.5 * height or min(a[1], b[1]) <= y):
+        return None
+    return k if all(_player_sides(frames[k], p) == {"A"} for p in (a, b)) else None
+
+
+def _volley(capture, lead, flight, frames, color, direction, height, fps):
+    """Locate the turn at a near paddle, even across a brief player overlap."""
+    f, (x, y) = flight[0]
+    direct = _player_sides(frames[f], (x, y))
+    if direct == {"A"}:
+        return f if _incoming(lead, frames, flight[0], fps, height) else None
+    if direct != {"A", "B"}:
+        return None
+    # Overlap is ambiguous. Look for a unique earlier observation on the
+    # outgoing path that also connects to the independently tracked approach.
+    start = max(min(frames), f - round(0.18 * fps))
+    if not seek_replay_frame(capture, start, frames):
+        return None
+    ok, previous = capture.read()
+    if not ok:
+        return None
+    g, (ax, ay) = flight[2]
+    slope = (ay - y) / (ax - x)
+    matches = []
+    for k in range(start + 1, f):
+        ok, image = capture.read()
+        if not ok or image.shape != previous.shape:
+            return None
+        u = round(x + (ax - x) * (k - f) / (g - f))
+        v = round(y + (u - x) * slope)
+        radius = round(0.75 * height)
+        x0, y0 = max(0, u - radius), max(0, v - radius)
+        roi = np.s_[y0:v+radius, x0:u+radius]
+        if k in frames and min(image[roi].shape[:2]) >= 10:
+            for a, b in _moving_ball_colors(image[roi], previous[roi], color, height / 85):
+                p = (a + x0, b + y0)
+                if (not 0.12 * height < (x - p[0]) * direction < 1.4 * height or p[1] <= y
+                        or abs(p[1] - y - (p[0] - x) * slope) > 0.20 * height
+                        or _player_sides(frames[k], p) != {"A"}):
+                    continue
+                if _incoming(lead, frames, (k, p), fps, height):
+                    matches.append(k)
+        previous = image
+    if matches:
+        return matches[0] if len(matches) == 1 else None
+    return _occluded_reversal(capture, lead, flight, frames, color, direction, height, fps)
+
+
+def _exit_motion(capture, previous, end, point, color, direction, height, fps, stop):
+    """Follow moving ball-colored pixels to the edge, inside a short search strip."""
+    h, w = previous.shape[:2]
+    result = []
+    f, (x, y) = end, point
+    for k in range(end + 1, stop + 1):
+        # A short section of the arc may be above the search strip. The
+        # whole shot must still fit one parabola with two wide observations.
+        if k - f > max(2, round(0.23 * fps)):
+            break
+        ok, image = capture.read()
+        if not ok or image.shape != previous.shape:
+            break
+        edge = x + direction * min(2.5 * height, (k - f) * 33 * height / fps)
+        x0, x1 = sorted((round(x), max(0, min(w, round(edge)))))
+        y0, y1 = max(round(h * 0.20), round(y - 0.5 * height)), min(round(h * 0.84), round(y + 0.5 * height))
+        if x1 - x0 < 10 or y1 - y0 < 10:
+            break
+        roi = np.s_[y0:y1, x0:x1]
+        colors = _moving_ball_colors(image[roi], previous[roi], color, height / 44)
+        previous = image
+        candidates = [(a + x0, b + y0) for a, b in colors
+                      if (a + x0 - x) * direction * fps > 3 * height * (k - f)]
+        if len(candidates) != 1:
+            continue
+        f, (x, y) = k, candidates[0]
+        result.append((f, (x, y)))
+        if (w - x if direction > 0 else x) < 0.045 * w:
+            return result
+    return []
+
+
+def _replayed_paddle_turn(bounce, contact, frames, height):
+    """A downward/upward turn on the paddle can also trigger bounce replay.
+
+    Only discount that duplicate when it is at the exact detected contact,
+    exclusively within reach of a near player, and its floor projection lies
+    well across the net. The approach and outgoing arc still have to agree.
+    """
+    f, pixel = contact
+    return (int(bounce["frame_idx"]) == f and bounce.get("source") == "bounce_replay"
+            and bounce.get("pixel") and dist(pixel, bounce["pixel"]) <= 0.08 * height
+            and bounce.get("court_ft") and bounce["court_ft"][1] < CourtGeometry.NET_Y_FT - 2
+            and _player_sides(frames[f], pixel) == {"A"})
+
+
+def _rising_exit(path, frames, flight, direction, edge, width, height, stop, fps):
+    """Follow a deflected ball all the way outside while it is still rising."""
+    end, point = flight[-1]
+    capture = cv2.VideoCapture(str(path))
+    try:
+        if not seek_replay_frame(capture, end, frames):
+            return None
+        ok, previous = capture.read()
+        color = _ball_color(previous, point) if ok else None
+        if color is None or not 22 <= color[0] <= 75:
+            return None
+        arc = [p for _, p in flight]
+        h, w = previous.shape[:2]
+        limit = min(stop, end + round(0.45 * fps))
+        for f in range(end + 1, limit + 1):
+            ok, image = capture.read()
+            if not ok or image.shape != previous.shape:
+                return None
+            x, y = arc[-1]
+            x0, x1 = sorted((round(x), max(0, min(w, round(x + direction * 2.1 * height)))))
+            y0, y1 = max(round(0.075 * h), round(y - 1.4 * height)), round(y + 0.1 * height)
+            if x1 - x0 < 10 or y1 - y0 < 10:
+                return None
+            roi = np.s_[y0:y1, x0:x1]
+            candidates = [(u + x0, v + y0) for u, v in
+                          _moving_ball_colors(image[roi], previous[roi], color, height / 44)
+                          if (u + x0 - x) * direction * fps > width * 0.5 and v + y0 < y]
+            if len(candidates) != 1:
+                return None
+            arc.append(candidates[0])
+            previous = image
+            if (arc[-1][0] - edge) * direction >= 0.08 * width:
+                if (len(arc) < 7 or (arc[-2][0] - edge) * direction <= 0
+                        or arc[0][1] - arc[-1][1] < 1.5 * height):
+                    return None
+                xs, ys = np.asarray(arc).T
+                curve = np.polyfit(xs, ys, 2)
+                if curve[0] > 0 and max(abs(ys - np.polyval(curve, xs))) < 0.08 * height:
+                    return f
+                return None
+    finally:
+        capture.release()
+    return None
+
+
+def _before_body_track(pixels, frames, height, fps):
+    """Exclude a brief, nearly stationary player detection after losing the shot."""
+    for i in range(len(pixels) - 1, 0, -1):
+        first, anchor = pixels[i]
+        if pixels[-1][0] - first > 0.35 * fps:
+            break
+        end, point = pixels[i - 1]
+        if first - end <= 0.30 * fps:
+            continue
+        # A short detection on the far player's shirt can be a new
+        # track, well away from the last ball. Keep any competing flight.
+        far = frames[first]["ball"].get("track_id")
+        if (far is not None and far != frames[end]["ball"].get("track_id")
+                and dist(point, anchor) > height
+                and all(frames[f]["ball"].get("track_id") == far and dist(p, anchor) < 0.4 * height
+                        and _player_sides(frames[f], p) == {"B"} for f, p in pixels[i:])):
+            return pixels[:i]
+        break
+    return pixels
+
+
+def _far_strike(row, point):
+    sides = _player_sides(row, point)
+    if sides:
+        return sides == {"B"}
+    # A paddle reaching into the gap between two far opponents can
+    # reverse the shot just outside the detected body boxes.
+    x, y = point
+    players = [p for p in row.get("players", []) if p.get("box") and p.get("court_ft")
+               and not p.get("is_coasting")]
+    near = [p["box"] for p in players if p["court_ft"][1] >= CourtGeometry.NET_Y_FT]
+    far = sorted(p["box"] for p in players if p["court_ft"][1] < CourtGeometry.NET_Y_FT)
+    return (len(near) == len(far) == 2 and all(y < box[1] for box in near)
+            and far[0][2] < x < far[1][0]
+            and any(t < y < b - 0.10 * (b - t) and l - 0.4 * (b - t) <= x <= r + 0.4 * (b - t)
+                    for l, t, r, b in far))
+
+
+def observed_block_deflection(track, bounces, frames, court, projection, fps, path):
+    """A close-range drive skips off a defender without a playable return.
+
+    Distinguish this from a wide shot that travels back across the court.
+    Require both contacts, an immediate steep deflection, and a continuous
+    rising arc leaving even the widest part of the court. A gap alone cannot
+    establish that the block failed.
+    """
+    if not path or not track or not projection or len(court.get("corners_px") or []) != 4:
+        return None
+    ((left, base), (right, _)), ((_, top), (_, _)) = projection
+    width, height = right - left, base - top
+    if width <= 0 or height < 25:
+        return None
+    pixels = direct_pixels(track, frames, since=track[-1][0] - round(2 * fps))
+    pixels = _before_body_track(pixels, frames, height, fps)
+    if len(pixels) < 11:
+        return None
+    end, (x, y) = pixels[-1]
+    if max(frames) - end < round(0.30 * fps) or not left < x < right or y > top:
+        return None
+    direction = 1 if x > (left + right) / 2 else -1
+    if not _past_far_players(frames[end], x, direction):
+        return None
+    for i in range(len(pixels) - 3, 6, -1):
+        contact, (cx, cy) = pixels[i]
+        if end - contact > max(3, round(0.20 * fps)):
+            break
+        if (not top + 0.12 * height < cy < base - 0.12 * height or (x - cx) * direction < 0.10 * width
+                or cy - y < 0.45 * height or _player_sides(frames[contact], (cx, cy)) != {"A"}):
+            continue
+        start = i
+        while start and (pixels[start][1][0] - pixels[start-1][1][0]) * direction > 0:
+            start -= 1
+        hit, origin = pixels[start]
+        if (not start or i - start < 6 or contact - hit > 0.55 * fps
+                or not _far_strike(frames[hit], origin)
+                or (cx - origin[0]) * direction < 0.28 * width
+                or any(int(b["frame_idx"]) >= hit for b in bounces)):
+            continue
+        shot = pixels[start:]
+        track_id = frames[hit]["ball"].get("track_id")
+        if (track_id is None or any(frames[f]["ball"].get("track_id") != track_id for f, _ in shot)
+                or sum(p[1] < top - 0.1 * height for _, p in pixels[start:i]) < 3
+                or any(g - f > max(2, round(0.10 * fps)) or dist(p, q) * fps > 4 * width * (g - f)
+                       or (q[1] >= p[1] if f >= contact else q[1] < p[1] - 0.05 * height)
+                       for (f, p), (g, q) in zip(shot, shot[1:]))):
+            continue
+        edge = court["corners_px"][2 if direction > 0 else 3][0]
+        exit_frame = _rising_exit(path, frames, pixels[i:], direction, edge, width, height, max(frames), fps)
+        if exit_frame is not None:
+            return contact, exit_frame
+    return None
+
+
+def observed_wide_exit(track, bounces, frames, court, projection, fps, path):
+    """A near volley clears the tape and flies beyond even the widest sideline.
+
+    This is a flight exit, not a projected ground contact. A merely missing
+    ball, an extrapolated position or a landing near a line cannot confirm it.
+    """
+    if not track or not path or not projection or len(court.get("corners_px") or []) != 4:
+        return None
+    ((left, base), (right, _)), ((_, top), (_, tr)) = projection
+    width, height = right - left, base - top
+    end = track[-1][0]
+    pixels = direct_pixels(track, frames, since=end - round(2 * fps))
+    if width <= 0 or height < 25 or len(pixels) < 9 or pixels[-1][0] != end:
+        return None
+    pixels = _before_body_track(pixels, frames, height, fps)
+    end, (x, y) = pixels[-1]
+    pixels = [(f, p) for f, p in pixels if end - f <= round(1.25 * fps)]
+    if len(pixels) < 9:
+        return None
+    if left + 0.25 * width < x < right - 0.25 * width or y > base + 0.18 * height:
+        return None
+    direction = -1 if x < (left + right) / 2 else 1
+    if not _past_far_players(frames[end], x, direction):
+        return None
+    turns = [i for i in range(2, len(pixels) - 4) if pixels[i-1][1][1] < pixels[i][1][1] > pixels[i+1][1][1]]
+    if not turns:
+        return None
+    flight = pixels[turns[-1]:]
+    f, (u, v) = flight[0]
+    if (not left < u < right or not top - 0.2 * height < v < base or (x - u) * direction < 0.20 * width
+            or any(int(b["frame_idx"]) >= f and not _replayed_paddle_turn(b, flight[0], frames, height)
+                   for b in bounces)):
+        return None
+    track_id = frames[f]["ball"].get("track_id")
+    def duration(i, j):
+        elapsed = frames[j].get("timestamp_s", j / fps) - frames[i].get("timestamp_s", i / fps)
+        return min(0.20, max((j - i) / fps, elapsed))
+
+    if (track_id is None or any(frames[j]["ball"].get("track_id") != track_id for j, _ in flight)
+            or any(j - i > max(2, round(0.12 * fps)) or (q[0] - p[0]) * direction <= 0
+                   or dist(p, q) > 3.7 * width * duration(i, j)
+                   for (i, p), (j, q) in zip(flight, flight[1:]))):
+        return None
+    if sum(left < px < right and py < min(top, tr) - 0.12 * height for _, (px, py) in flight) < 2:
+        return None
+
+    capture = cv2.VideoCapture(str(path))
+    try:
+        if not seek_replay_frame(capture, end, frames):
+            return None
+        ok, image = capture.read()
+        color = _ball_color(image, (x, y)) if ok else None
+        if color is None or not 22 <= color[0] <= 75:
+            return None
+        stop = min(max(frames), end + round(0.65 * fps))
+        more = _exit_motion(capture, image, end, (x, y), color, direction, height, fps, stop)
+        if not more:
+            return None
+        hitter = _volley(capture, pixels[:turns[-1]], flight, frames, color, direction, height, fps)
+        if hitter is None:
+            return None
+    finally:
+        capture.release()
+    shot = flight + more
+    sideline = court["corners_px"][2 if direction > 0 else 3][0]
+    if (len(shot) < 9 or sum((px - sideline) * direction > 0.07 * width for _, (px, _) in shot) < 2
+            or (shot[-1][1][0] - sideline) * direction < 0.14 * width):
+        return None
+    # A smooth, single arc rules out an earlier bounce in court. Allow one
+    # last sample to turn upward after a rebound well beyond the sideline.
+    samples = shot[:-1] if shot[-1][1][1] < shot[-2][1][1] else shot
+    xs, ys = np.asarray([p for _, p in samples]).T
+    parabola = np.polyfit(xs, ys, 2)
+    if (parabola[0] <= 0 or max(abs(ys - np.polyval(parabola, xs))) > 0.16 * height
+            or min(ys) > top - 0.4 * height):
+        return None
+    # The receiving half is widest at the net. Timestamp the first clear
+    # crossing of that outside boundary. The later observations beyond even
+    # the near baseline corners prove that the same flight kept going out.
+    post = right if direction > 0 else left
+    crossing = next((k for k, (px, _) in shot if (px - post) * direction > 0.07 * width), None)
+    if crossing is not None:
+        return hitter, crossing, more[-1][0]
+    return None

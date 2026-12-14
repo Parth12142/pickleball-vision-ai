@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate general-clip scoring on verified labels and saved perception telemetry."""
+"""Evaluate general-clip scoring from saved telemetry or freshly tracked video."""
 
 import argparse
 from dataclasses import dataclass
@@ -30,14 +30,34 @@ PREFERRED_CANONICAL_CLIPS = {"upload_f458a9a94af226e322ef588a.mp4"}
 BACKUP_TELEMETRY = Path.home() / "Desktop" / "pb-score-baseline-backup" / "output-JSON"
 
 
-def verified_unique_clips(entries, clips_dir, aliases=None):
-    """Hash every labeled source and select one eligible label per video."""
+def verified_unique_clips(entries, clips_dir, aliases=None, *, source_hashes=None):
+    """Group available sources by content. Never skip a missing verified clip."""
+    @lru_cache(maxsize=None)
+    def checksum(path):
+        with path.open("rb") as source:
+            return file_digest(source, "sha256").hexdigest()
+
     groups = {}
+    sources = {}
     for name in entries:
         if Path(name).name != name:
             raise ValueError(f"Expected a clip filename: {name}")
-        with (clips_dir / name).open("rb") as source:
-            digest = file_digest(source, "sha256").hexdigest()
+        path = clips_dir / name
+        if entries[name].get("verified") is not True and not path.exists():
+            print(f"Skipping missing unverified source: {name}")
+            continue
+        # A filename may have been reused for a different recording since
+        # annotation. Never evaluate those frames with the earlier labels.
+        expected = (source_hashes or {}).get(name) if entries[name].get("verified") else None
+        if expected and (not path.is_file() or checksum(path) != expected):
+            path = next((p for p in sorted(clips_dir.iterdir())
+                         if p.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv"}
+                         and p.is_file() and checksum(p) == expected), None)
+            if path is None:
+                raise ValueError(f"{name}: no exact match for labeled video SHA-256 {expected}")
+            print(f"{name}: found the labeled recording at {path.name} (identical SHA-256).")
+        digest = checksum(path)
+        sources[name] = path.name
         groups.setdefault(digest, []).append(name)
     selected = {}
     for digest, names in groups.items():
@@ -49,13 +69,17 @@ def verified_unique_clips(entries, clips_dir, aliases=None):
             print(f"Duplicate SHA-256 {digest}: {', '.join(names)}. "
                   f"Evaluating {canonical or 'no verified member'}.")
         if canonical:
-            selected[canonical] = entries[canonical]
+            source_name = sources[canonical]
+            selected[source_name] = entries[canonical]
             if aliases is not None:
-                aliases[canonical] = [name for name in dict.fromkeys((*eligible, *sorted(names)))
-                                      if name != canonical and name not in PENDING_LABEL_REVIEW]
+                aliases[source_name] = list(dict.fromkeys(
+                    sources[name] for name in (*eligible, *sorted(names))
+                    if sources[name] != source_name and name not in PENDING_LABEL_REVIEW
+                ))
     for name in entries.keys() & PENDING_LABEL_REVIEW:
         print(f"Excluded pending label confirmation: {name}")
-    print(f"Hashed {len(entries)} clip entries, {len(groups)} unique videos, {len(selected)} eligible for evaluation.")
+    hashed = sum(map(len, groups.values()))
+    print(f"Hashed {hashed} clip entries, {len(groups)} unique videos, {len(selected)} eligible for evaluation.")
     return selected
 
 
@@ -91,6 +115,22 @@ def load_telemetry(name, directories, aliases=()):
                 if data.get("telemetry_stream"):
                     return data, path
     raise ValueError(f"{name}: no saved perception telemetry")
+
+
+def track_fresh_clip(clip):
+    """Exercise Clip Lab perception without pins, reuse, exports or review writes."""
+    from pbbase.pipeline import BasePerceptionPipeline, clip_lab_model_options
+
+    capture = cv2.VideoCapture(str(clip))
+    try:
+        if not capture.isOpened():
+            raise ValueError(f"Could not open {clip}")
+        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+    finally:
+        capture.release()
+    pipeline = BasePerceptionPipeline(**clip_lab_model_options(ROOT, width))
+    telemetry = pipeline.process_video(str(clip), use_saved_calibration=False)
+    return telemetry, pipeline.ball_detector
 
 
 def describe_telemetry(name, telemetry, path):
@@ -354,6 +394,8 @@ def main():
     parser.add_argument("--telemetry-dir", type=Path, action="append")
     parser.add_argument("--clip-lab", action="store_true",
                         help="Replay Clip Lab scoring with verified opening scores and model-backed recovery.")
+    parser.add_argument("--fresh", action="store_true",
+                        help="Run Clip Lab tracking from the original videos without saved pins or telemetry.")
     parser.add_argument("--with-review-feedback", action="store_true",
                         help="Include saved manual rally reviews from other videos in the Clip Lab replay.")
     parser.add_argument("--boundary-seconds", type=float, default=0.5)
@@ -370,10 +412,14 @@ def main():
         parser.error("--boundary-seconds must be nonnegative")
     if args.with_review_feedback and not args.clip_lab:
         parser.error("--with-review-feedback requires --clip-lab")
+    if args.fresh and (not args.clip_lab or args.telemetry_dir):
+        parser.error("--fresh requires --clip-lab and reads videos instead of --telemetry-dir")
     current_telemetry = [ROOT / "output-JSON", ROOT / "outputs"]
     directories = args.telemetry_dir or (current_telemetry if args.clip_lab else [BACKUP_TELEMETRY, *current_telemetry])
     detector = None
-    if args.clip_lab:
+    if args.fresh:
+        print("Fresh Clip Lab tracking with verified opening states and no saved court pins.")
+    elif args.clip_lab:
         from pbbase.models.detector import BallDetector
         detector = BallDetector(conf_thresh=0.08)
         print("Clip Lab scoring from saved telemetry, using verified opening scores and serves.")
@@ -382,7 +428,9 @@ def main():
     overlay_results = {}
     try:
         aliases = {}
-        entries = verified_unique_clips(json.loads(args.ground_truth.read_text())["clips"], ROOT / "clips", aliases)
+        manifest = args.ground_truth.with_suffix(".sources.json")
+        entries = verified_unique_clips(json.loads(args.ground_truth.read_text())["clips"], ROOT / "clips", aliases,
+                                        source_hashes=json.loads(manifest.read_text()) if manifest.is_file() else None)
         overlays = json.loads(args.overlay_probe.read_text()) if args.overlay_probe else None
         results = []
         for name, entry in entries.items():
@@ -390,7 +438,11 @@ def main():
             if overlays is not None:
                 with (ROOT / "clips" / name).open("rb") as source:
                     overlay = overlays[file_digest(source, "sha256").hexdigest()]
-            telem, source = load_telemetry(name, directories, aliases[name])
+            if args.fresh:
+                source = ROOT / "clips" / name
+                telem, detector = track_fresh_clip(source)
+            else:
+                telem, source = load_telemetry(name, directories, aliases[name])
             full_clip = describe_telemetry(name, telem, source)
             results.append(evaluate_clip(name, entry, telem, args.boundary_seconds,
                                          net_probe, overlay, overlay_results, serve_probe,

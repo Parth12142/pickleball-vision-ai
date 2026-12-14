@@ -7,6 +7,7 @@ import numpy as np
 
 from pbbase.court.homography import CourtGeometry
 from pbbase.tracking.bounce_detector import BounceEvent
+from pbbase.tracking.replay import seek_replay_frame
 
 
 def _observed_pixels(stream, start, end):
@@ -75,7 +76,7 @@ def _recheck(capture, detector, stream, seed, radius, fps):
     span = max(3, round(fps * 0.17))
     start, end = max(0, seed - span), min(len(stream) - 1, seed + span)
     original = _observed_pixels(stream, start, end)
-    if not capture.set(cv2.CAP_PROP_POS_FRAMES, start):
+    if not seek_replay_frame(capture, start, stream):
         return []
     samples = {}
     for frame in range(start, end + 1):
@@ -151,10 +152,10 @@ def _moving_ball_colors(crop, previous, color, scale):
             and np.count_nonzero((labels == i) & (motion >= 17)) >= min(3, stat[4])]
 
 
-def _recheck_occlusion(capture, detector, left, right, scale):
+def _recheck_occlusion(capture, detector, stream, left, right, scale):
     first, a = left
     last, b = right
-    if not capture.set(cv2.CAP_PROP_POS_FRAMES, first):
+    if not seek_replay_frame(capture, first, stream):
         return []
     ok, previous = capture.read()
     if not ok:
@@ -247,7 +248,7 @@ def recover_bounces(video_path, detector, stream, existing, calibrator, fps):
         for left, right in occlusions:
             if any(left[0] - min_gap < f < right[0] + min_gap for f in occupied):
                 continue
-            hits = _recheck_occlusion(capture, detector, left, right, scale)
+            hits = _recheck_occlusion(capture, detector, stream, left, right, scale)
             if len(hits) < 2:
                 continue
             span = round(0.25 * fps)

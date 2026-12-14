@@ -103,6 +103,18 @@ def test_wrong_diagonal_serve_sides_out():
     assert frames[-1]["serving_team"] == "B"
 
 
+@pytest.mark.parametrize("lost_at_receiver", [False, True])
+def test_wrong_box_is_not_an_automatic_fault_when_play_continues(lost_at_receiver):
+    clip = _clip([[(0, 15, 44), (25, 15, 9), (30, 15, 7), (45, 11, 17), (57, 9, 34)]],
+                 [(25, 15, 9)])
+    if lost_at_receiver:
+        for row in clip["telemetry_stream"][31:41]:
+            row["ball"] = None
+    _, decisions, frames, _ = _score(clip)
+    assert all(event["winner_team"] is None for event in decisions)
+    assert frames[-1]["score_pending_review"]
+
+
 def test_serve_landing_close_to_centerline_stays_under_review():
     telemetry = _clip([[(0, 15, 44), (25, 10.8, 9), (30, 10.8, 7)]], [(25, 10.8, 9)])
     _, decisions, frames, _ = _score(telemetry)
@@ -237,3 +249,180 @@ def test_serve_with_missing_contact_and_return_keeps_one_rally_window(automatic)
     _, decisions = score_clip_rallies(telemetry, automatic_doubles=automatic, starting_state_known=not automatic)
     assert {tuple(event["rally_window"]) for event in decisions} == {(0, 38), (65, 150)}
     assert all(event.get("serve_frame") == 65 for event in decisions if event["rally_window"][0] == 65)
+
+
+def test_out_landing_does_not_replace_net_projection_between_rallies(monkeypatch):
+    from pbbase.rules import basic_scoring
+
+    clip = _clip([[(0, 15, 43), (9, 15, 39)], [(50, 15, 42), (58, 15, 39)]])
+    clip["bounces"] = [{"frame_idx": 8, "court_ft": (3, -4), "pixel": (260, 60), "occlusion_replay": True}]
+    projection = ([(200, 320), (600, 320)], [(200, 245), (600, 245)])
+    monkeypatch.setattr(basic_scoring, "net_projection", lambda _: projection)
+    received = []
+
+    def observe(track, frames, net, fps):
+        received.append(net)
+
+    def replay(frames, bounce, net, fps, video, detector):
+        received.append(net)
+        return 3
+
+    monkeypatch.setattr(basic_scoring, "observed_net_mesh_stop", observe)
+    monkeypatch.setattr(basic_scoring, "replay_out_shot", replay)
+    _, decisions = basic_doubles_decisions(clip, rally_windows=([(0, 9), (50, 58)], {}, set()))
+    assert received == [projection, projection, projection]
+    assert decisions[0]["replayed_departure_frame"] == 3
+    assert decisions[1]["winner_team"] is None
+
+
+@pytest.mark.parametrize("condition", [
+    "clear", "verified", "interpolated", "no_crossing", "below_tape", "delayed", "track_switch", "short",
+])
+def test_earlier_net_loss_only_cleared_by_continued_play(monkeypatch, condition):
+    from pbbase.rules import basic_scoring
+
+    projection = ([(50, 280), (650, 280)], [(50, 190), (650, 190)])
+    monkeypatch.setattr(basic_scoring, "net_projection", lambda _: projection)
+    hypothesis = {"reason": "NET_FAULT", "winner_team": "A", "frame_idx": 5, "verified": condition == "verified"}
+    ending = {"frame_idx": 60, "winner_team": "B", "fault_type": "NET_FAULT",
+              "net_mesh_contact": True, "net_rebound": True}
+    frames = {}
+    for i in range(9):
+        ball = {"court_ft": (10, 17 + i * 1.25), "pixel": (250 + i * 9, 150), "track_id": 9}
+        if condition == "no_crossing":
+            ball["court_ft"] = (10, 17 + i * 0.4)
+        if condition == "track_switch" and i > 3:
+            ball["track_id"] = 10
+        if condition == "below_tape" or (condition == "short" and i > 1):
+            ball["pixel"] = (240, 215)
+        if condition == "interpolated" and 1 < i < 7:
+            ball["interpolated"] = True
+        frames[i + (31 if condition == "delayed" else 10)] = {"ball": ball}
+    conflict = basic_scoring._conflicting_hypothesis(ending, hypothesis, frames, {}, 30)
+    assert conflict == (condition != "clear")
+
+
+@pytest.mark.parametrize("verified", [False, True])
+def test_out_hypothesis_must_be_on_the_observed_shot_and_unverified(verified):
+    from pbbase.rules.basic_scoring import _conflicting_hypothesis
+
+    ending = {"frame_idx": 120, "winner_team": "B", "fault_type": "OUT_OF_BOUNDS",
+              "replayed_departure_frame": 104, "wide_exit_frame": 122}
+    hypothesis = {"reason": "OUT_OF_BOUNDS", "winner_team": "A", "frame_idx": 109, "verified": verified}
+    assert _conflicting_hypothesis(ending, hypothesis, {}, {}, 30) == verified
+    hypothesis["frame_idx"] = 101
+    assert _conflicting_hypothesis(ending, hypothesis, {}, {}, 30)
+    winner = {"frame_idx": 100, "winner_team": "A", "fault_type": "UNRETURNED_WINNER",
+              "observed_in_bounds": True}
+    assert _conflicting_hypothesis(winner, hypothesis, {}, {}, 30) == verified
+    hypothesis["frame_idx"] = 98
+    assert _conflicting_hypothesis(winner, hypothesis, {}, {}, 30)
+
+
+@pytest.mark.parametrize("case", [
+    "clear", "verified", "far_out", "edge", "no_bounce", "too_soon", "gap", "switched", "stationary", "still_falling",
+])
+def test_only_a_clear_observed_rebound_can_disprove_a_marginal_fitted_out(case):
+    from pbbase.rules.basic_scoring import _conflicting_hypothesis
+
+    clip = _clip([[(0, 15, 44), (25, 10, -0.2), (85, 8, 33)]], [(25, 10, -0.2)])
+    rows = dict(enumerate(clip["telemetry_stream"]))
+    for f, y in enumerate([90, 105, 125, 102, 89], 23):
+        rows[f]["ball"].update(pixel=[290 + 4 * f, y], track_id=1)
+    if case == "far_out":
+        clip["bounces"][0]["court_ft"][1] = -2
+    elif case == "no_bounce":
+        clip["bounces"] = []
+    elif case == "edge":
+        rows[25]["ball"]["pixel"][1] = 101
+    elif case == "gap":
+        rows[24]["ball"]["interpolated"] = True
+    elif case == "switched":
+        rows[26]["ball"]["track_id"] = 2
+    elif case == "stationary":
+        rows[25]["ball"]["pixel"][0] = rows[24]["ball"]["pixel"][0]
+    elif case == "still_falling":
+        rows[26]["ball"]["pixel"][1] = 130
+    ending = {"frame_idx": 31 if case == "too_soon" else 82, "winner_team": "A",
+              "fault_type": "NET_FAULT", "net_mesh_contact": True}
+    guess = {"frame_idx": 25, "winner_team": "B", "reason": "OUT_OF_BOUNDS", "verified": case == "verified"}
+    assert _conflicting_hypothesis(ending, guess, rows, clip, 30) == (case != "clear")
+
+
+@pytest.mark.parametrize("elapsed", [0.34, 0.85])
+def test_continuation_uses_the_actual_duration_of_a_variable_rate_gap(elapsed):
+    from pbbase.rules.basic_scoring import _continued_after_net_guess
+
+    frames = {10: {"timestamp_s": 1.0}}
+    for i in range(8):
+        frames[19+i] = {"timestamp_s": 1 + elapsed + i / 17,
+                        "ball": {"court_ft": (10, 17 + 1.4 * i), "pixel": (120 + i * 4, 145), "track_id": 1}}
+    net = ([(50, 280), (650, 280)], [(50, 190), (650, 190)])
+    assert _continued_after_net_guess(10, 63, frames, net, 17) == (elapsed == 0.34)
+
+
+@pytest.mark.parametrize("case", ["crossing", "baseline", "lost", "coasting", "new_player", "no_crossing"])
+def test_longer_net_loss_needs_both_pairs_at_kitchen_and_an_unbroken_return(case):
+    from pbbase.rules.basic_scoring import _continued_after_net_guess
+
+    frames = {f: {"players": [{"id": i, "court_ft": (6, y)} for i, y in enumerate((31, 32, 13, 14))]}
+              for f in range(35)}
+    if case == "baseline":
+        frames[15]["players"][2]["court_ft"] = (6, 1)
+    if case == "lost":
+        frames[19]["players"].pop()
+    if case == "coasting":
+        frames[11]["players"][1]["is_coasting"] = True
+    if case == "new_player":
+        frames[13]["players"][1]["id"] = 6
+    for i in range(8):
+        frames[25+i]["ball"] = {"court_ft": (10, 16 if case == "no_crossing" else 16 + 1.5 * i),
+                                "pixel": (250 + 8 * i, 150), "track_id": 2}
+    net = ([(50, 280), (650, 280)], [(50, 190), (650, 190)])
+    assert _continued_after_net_guess(10, 62, frames, net, 24) == (case == "crossing")
+
+
+def test_confirmed_end_keeps_post_rally_observations_out_of_play_and_available_for_audit():
+    from pbbase.rules.basic_scoring import _end_rally_windows
+    from pbbase.rules.general_scoring import report_score_decisions
+
+    point = {"rally_window": (0, 110), "winner_team": "B", "frame_idx": 84, "fault_type": "NET_FAULT"}
+    pending = {"rally_window": (161, 241), "winner_team": None, "frame_idx": 186, "fault_type": "REVIEW"}
+    provisional = {"rally_window": (161, 241), "winner_team": "A", "frame_idx": 229,
+                   "same_rally_review_frame": 186, "fault_type": "OUT_OF_BOUNDS"}
+    before = [dict(event, reason=event["fault_type"]) for event in (point, pending, provisional)]
+    decisions = _end_rally_windows([dict(e) for e in before])
+    assert decisions[0]["rally_window"] == (0, 84)
+    assert report_score_decisions(decisions)[0]["tracking_window"] == (0, 110)
+    assert decisions[1:] == before[1:]
+    assert inferred_timeline_events(decisions) == inferred_timeline_events(before)
+
+
+def test_replayed_out_scores_at_observed_exit_without_extending_into_the_next_rally():
+    from pbbase.rules.basic_scoring import _end_rally_windows
+
+    out = {"rally_window": (0, 70), "winner_team": "B", "frame_idx": 70, "fault_type": "OUT_OF_BOUNDS",
+           "sideline_crossing_frame": 76, "wide_exit_frame": 83}
+    block = dict(out, fault_type="UNRETURNED_WINNER", deflected_return=True)
+    following = dict(out, frame_idx=90, rally_window=(75, 90), sideline_crossing_frame=85, wide_exit_frame=96)
+    actual, = _end_rally_windows([out.copy()])
+    assert actual["tracking_window"] == (0, 70)
+    assert actual["rally_window"] == (0, 76)
+    assert actual["frame_idx"] == 76
+    assert _end_rally_windows([block.copy()]) == [block]
+    assert _end_rally_windows([out.copy(), following])[0] == out
+    assert following["frame_idx"] == 85
+
+
+@pytest.mark.parametrize("verified,actionable,frame,conflict", [
+    (False, False, 123, False), (True, False, 123, True),
+    (False, True, 123, True), (False, False, 106, True),
+])
+def test_deflection_only_discounts_a_weak_loss_after_the_exit(verified, actionable, frame, conflict):
+    from pbbase.rules.basic_scoring import _conflicting_hypothesis
+
+    end = {"replayed_departure_frame": 100, "wide_exit_frame": 109, "deflected_return": True,
+           "winner_team": "B", "fault_type": "UNRETURNED_WINNER", "frame_idx": 100}
+    guess = {"winner_team": "A", "reason": "NET_FAULT", "frame_idx": frame,
+             "actionable": actionable, "verified": verified}
+    assert _conflicting_hypothesis(end, guess, {}, {}, 30) is conflict

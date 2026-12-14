@@ -4,6 +4,56 @@ import pytest
 from pbbase.rules import net_recovery
 
 
+@pytest.mark.parametrize("condition", [
+    "trapped", "cleared", "lost", "no_hitter", "both_sides", "track_switch", "interpolated", "static",
+])
+def test_net_rebound_requires_an_observed_hitter_and_confined_tail(condition):
+    # The height fit puts the entire approach on A's side despite a B contact.
+    pixels = [(183, 62), (172, 69), (163, 77), (168, 89), (174, 101), (180, 116),
+              (185, 128), (190, 143), (195, 157), (198, 159), (201, 160),
+              (204, 159), (208, 158), (211, 156), (214, 154), (217, 155), (220, 153), (223, 152)]
+    if condition == "cleared":
+        pixels[-1] = (229, 202)
+    if condition == "lost":
+        pixels = pixels[:12]
+    if condition == "static":
+        pixels[9:] = [(198, 159)] * 9
+    frames = {i: {"ball": {"pixel": p, "track_id": 7}} for i, p in enumerate(pixels)}
+    if condition != "no_hitter":
+        frames[2]["players"] = [{"box": [152, 40, 192, 95], "court_ft": [6, 12]}]
+    if condition == "both_sides":
+        frames[2]["players"].append({"box": [140, 30, 221, 195], "court_ft": [6, 32]})
+    if condition == "track_switch":
+        frames[12]["ball"]["track_id"] = 9
+    if condition == "interpolated":
+        for i in range(10, 16):
+            frames[i]["ball"]["interpolated"] = True
+    track = [(f, [9, 35 - 0.6 * f]) for f in frames]
+    bounces = [{"frame_idx": 9, "pixel": (198, 160), "court_ft": (9, 20.5)}]
+    projection = ([(10, 172), (280, 172)], [(10, 100), (280, 100)])
+    result = net_recovery.observed_net_rebound(track, bounces, frames, projection, 30)
+    assert result == ((9, "B") if condition == "trapped" else None)
+
+
+@pytest.mark.parametrize("condition", ["twice", "over_tape", "one_bounce", "wrong_team"])
+def test_low_near_return_must_rebound_twice_below_the_tape(condition):
+    ys = [197, 185, 178, 175, 177, 180, 171, 162, 151, 139, 125, 119, 122, 129, 140,
+          154, 170, 165, 155, 149, 145]
+    if condition == "over_tape":
+        ys[11] = 92
+    if condition == "one_bounce":
+        ys[16:] = [155, 156, 157, 158, 159]
+    pixels = [(230 - min(i, 5) * 8 - i, y) for i, y in enumerate(ys)]
+    frames = {i: {"ball": {"pixel": p, "track_id": 1}} for i, p in enumerate(pixels)}
+    depth = 12 if condition == "wrong_team" else 36
+    frames[0]["players"] = [{"box": [210, 146, 261, 251], "court_ft": [15, depth]}]
+    track = [(f, [15, 35 - 0.9 * f]) for f in frames]
+    bounces = [{"frame_idx": 5, "pixel": pixels[5], "court_ft": (15, 23)}]
+    projection = ([(10, 172), (280, 172)], [(10, 100), (280, 100)])
+    result = net_recovery.observed_net_rebound(track, bounces, frames, projection, 30)
+    assert result == ((16, "A") if condition == "twice" else None)
+
+
 @pytest.mark.parametrize(("ending", "expected"), [
     ("mesh_stop", (5, "B")),
     ("clears_mesh", None),
@@ -116,3 +166,48 @@ def test_net_retry_requires_observed_drop(monkeypatch, hitter, recoveries, resum
 
     assert net_recovery.recover_net_fault(
         track, frames, projection, 23, "source.mp4", Detector()) == expected
+
+
+@pytest.mark.parametrize("condition", [
+    "roll", "single_jump", "crossed", "unblocked", "no_roll", "wrong_speed",
+    "far_side", "rising", "switched", "no_hitter", "another_shot", "leftward",
+])
+def test_occluded_tape_stall_requires_the_same_roll_on_the_hitters_side(condition):
+    projection = ([(20, 180), (650, 180)], [(20, 100), (650, 100)])
+    approach = [(215, 140), (207, 151), (197, 169), (204, 152), (212, 139), (219, 128),
+                (226, 118), (233, 110), (240, 105), (247, 101), (254, 98)]
+    if condition == "crossed":
+        approach[-1] = (254, 77)
+    flight = approach + [(254 + 3 * i, y) for i, y in enumerate([99, 99, 100, 103, 107, 114, 122, 134], 1)]
+    if condition == "single_jump":
+        flight += [None, (284, 8)]
+    if condition == "another_shot":
+        flight += [(281, 118), (284, 96), (287, 71)]
+    roll = [(278 + (i + 36) * 3, 192 + i) for i in range(12)]
+    if condition == "no_roll":
+        roll = []
+    if condition == "wrong_speed":
+        roll = [(x + 3 * i, y) for i, (x, y) in enumerate(roll)]
+    if condition == "far_side":
+        roll = [(x, y - 30) for x, y in roll]
+    if condition == "rising":
+        roll = [(x, y - 2 * i) for i, (x, y) in enumerate(roll)]
+    frames = {i: {"ball": None, "players": []} for i in range(72)}
+    for start, pixels in [(0, flight), (54, roll)]:
+        for i, p in enumerate(pixels):
+            if not p:
+                continue
+            if condition == "leftward":
+                p = (650 - p[0], p[1])
+            frames[start + i]["ball"] = {"pixel": p, "track_id": 4 if condition == "switched" and i == 6 else 3}
+    if condition != "no_hitter":
+        frames[2]["players"] = [{"court_ft": [11, 34], "box": [170, 120, 480, 290]}]
+    if condition != "unblocked":
+        for i in range(19, 54):
+            x = 278 + 3 * (i - 18)
+            if condition == "leftward":
+                x = 650 - x
+            frames[i]["players"] = [{"court_ft": [12, 33], "box": [x - 25, 104, x + 25, 275]}]
+    track = [(f, [8, 21]) for f in range(len(flight)) if frames[f]["ball"]]
+    result = net_recovery.observed_net_roll(track, frames, projection, 30)
+    assert result == ((18, "A") if condition in {"roll", "single_jump", "leftward"} else None)

@@ -42,6 +42,48 @@ def _solo_practice(stream, observations):
                                    for _, point in observations)
 
 
+def _before_opening_serve(group, following, frames, fps):
+    """A short vertical toss still inside the eventual server's box is setup."""
+    if (not following or group[-1][0] - group[0][0] > 0.7 * fps
+            or following[0][0] - group[-1][0] > 3 * fps):
+        return False
+    near = court_team(group[0][1]) == "A"
+    baseline = CourtGeometry.LENGTH_FT if near else 0
+    holder = None
+    for f, _ in [*group, following[0]]:
+        row = frames[f]
+        pixel = row["ball"].get("pixel")
+        if not pixel:
+            return False
+        players = [p for p in row.get("players", []) if p.get("id") is not None
+                   and not p.get("is_coasting") and p.get("box") and p.get("court_ft")
+                   and abs(p["court_ft"][1] - baseline) <= 4
+                   and p["box"][0] <= pixel[0] <= p["box"][2]
+                   and p["box"][1] <= pixel[1] <= p["box"][3]]
+        if len(players) != 1:
+            return False
+        player = players[0]
+        if holder is None:
+            holder = player
+            x = pixel[0]
+        if (player["id"] != holder["id"] or dist(player["court_ft"], holder["court_ft"]) > 2
+                or abs(pixel[0] - x) > 0.20 * (holder["box"][3] - holder["box"][1])):
+            return False
+
+    # The same server must then launch a continuous flight across the net.
+    direction = -1 if near else 1
+    launch, origin = following[0]
+    if abs(origin[1] - baseline) > 6:
+        return False
+    for (f, p), (g, q) in zip(following, following[1:]):
+        if (g - launch > 1.2 * fps or g - f > max(2, round(0.12 * fps))
+                or (q[1] - p[1]) * direction < -1 or dist(p, q) * fps > MAX_PROJECTED_SPEED_FT_S * (g - f)):
+            return False
+        if (p[1] - CourtGeometry.NET_Y_FT) * direction > 2:
+            return True
+    return False
+
+
 def general_rally_windows(telemetry):
     """Keep short occlusions inside a rally and discard inactive ball fragments."""
     observations = observed_positions(telemetry)
@@ -66,6 +108,8 @@ def general_rally_windows(telemetry):
         crossed = any(court_team(point) != court_team(first) for _, point in group)
         bounced = any(start <= bounce <= end for bounce in bounces)
         if not (crossed or bounced):
+            if group is groups[0] and len(groups) > 1 and _before_opening_serve(group, groups[1], stream, fps):
+                continue
             # A shot that stays on one side may still be a real rally. Look
             # for an observed departure from a tracked player, with motion.
             departed = any(
@@ -520,8 +564,11 @@ def inferred_timeline_events(decisions):
 def report_score_decisions(decisions):
     return [{key: event[key] for key in ("frame_idx", "winner_team", "fault_type", "reason",
                                         "redetected_ball_frames", "serve_frame", "serve_team", "next_serve_frame",
-                                        "rally_window", "net_mesh_contact", "next_serve",
+                                        "rally_window", "tracking_window", "net_mesh_contact", "net_rebound", "next_serve",
                                         "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
-                                        "replayed_departure_frame", "review_feedback")
+                                        "observed_in_bounds", "sideline_crossing_frame", "wide_exit_frame",
+                                        "replayed_departure_frame", "replayed_landing_frame", "rebound_frame",
+                                        "ball_gap", "ball_gaps",
+                                        "deflected_return", "review_feedback")
              if key in event}
             for event in decisions]

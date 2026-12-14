@@ -2,7 +2,7 @@
 
 - **Project names** — PickleViz, PickleBallVisualizer, and Pickleball Vision AI
 - **Main checkout** — `/home/pce118/Desktop/pickleball-vision-ai`
-- **Documented revision** — `fe7e354` on `main`, December 4, 2026
+- **Historical reference** — `fe7e354` on `main`, December 4, 2026. The new-upload scoring notes and checks below cover the December 14 changes based on `87e7b11`.
 - **Training and experiment checkout** — `/home/pce118/Desktop/pickleball-vision-ai-main`
 
 PickleViz tracks the court, players, and ball in pickleball footage from one stationary camera behind a baseline. It uses that evidence to find bounces, separate rallies, and calculate the score from play and an opening state. Its outputs are a normally paced annotated video, per-frame telemetry, and a score-change audit. Broadcast graphics in the source are outside the scoring path.
@@ -196,6 +196,18 @@ The schema ties each player, ball observation, and event to a decoded frame. Run
 
 [Scoring architecture](../docs/SCOREBOARD_SYSTEM.md) · [Basic decisions](../pbbase/rules/basic_scoring.py) · [General scoring](../pbbase/rules/general_scoring.py) · [Rally restart detection](../pbbase/rules/rally_restart.py) · [Timeline](../pbbase/rules/score_timeline.py) · [Rulebook](https://usapickleball.org/rules/)
 
+#### Automatic calls on new uploads
+
+For an ordinary new game leave the starting score blank. Clip Lab infers the opening side from play and starts doubles at `0-0-2`. If the clip opens mid-game, supply the score, serving side and server number. Select **Run without saving pins** to use automatic court calibration on a new upload. A full, blank-start upload of an exact file with a complete saved manual review can restore that review instead. The fresh evaluation in Section 10.4 bypasses reuse.
+
+When the opening view is obstructed, calibration can use two agreeing views during the first second of a landscape recording. Supplied corners keep priority. The normal scoring checks run first. For an unresolved ending, the scorer can check the following evidence.
+
+- A ball that stops at the net can be confirmed by a visible rebound, a drop and pickup, or local tape motion together with the ball's path and an identifiable hitter. [Net observations](../pbbase/rules/net_recovery.py) · [Motion replay](../pbbase/rules/net_motion.py)
+- A landing requires a supported change of direction and a margin from the line. A wide flight can also be followed beyond the outermost sideline. A first bounce inside followed by an escape past both receivers can award an unreturned winner. [Baseline](../pbbase/rules/baseline_recovery.py) · [Sideline](../pbbase/rules/sideline_recovery.py)
+- A pickup, handoff or preparatory bounce can resemble another rally. Player identity, ball motion and the following serve help separate them. A return across the net can contradict an apparent wrong-box serve. [Serve boundaries](../pbbase/rules/rally_restart.py)
+
+The scorer never reads a source scoreboard. Crop replay uses the tracker's presentation timestamps to keep the ball and player observations aligned on variable-rate clips. For a confirmed event, `rally_window` ends at the decision. When that differs from the detector's window, `tracking_window` preserves the original span. The audit can include `net_rebound`, `observed_in_bounds`, `replayed_departure_frame` or `wide_exit_frame`. A gap alone cannot award a rally. Independent conflicting evidence still goes to Review Pending, and a later supported winner may remain provisional.
+
 ### 6.2 Alternatives and why the project took this path
 
 | Approach | What it offers | Project decision |
@@ -235,6 +247,7 @@ The earlier `clip7`, `clip8` and `clip9` uploads corresponded to footage already
 | Clip Lab replay at `fe7e354` | 8 eligible clips, 11 verified rallies, 5 rally windows with both boundaries within 0.5 seconds, **1 correct automatic outcome**, **10 reviewed**, **0 incorrect emitted calls**, and **1 of 6** eligible full clips with a correct finalized score. | The benchmark used saved ball/player telemetry, known opening states, and model-backed crop recovery. Its reported 100% precision corresponds to one emitted call. Automatic coverage was 9.1%. [Evaluator](../scripts/eval_scoring.py) · [Human labels](../tests/ground_truth.json) |
 | Latest net-fault case | Fresh original WebM through the Clip Lab worker produced one non-provisional Team A point at frame 100. Replaying fresh telemetry in automatic doubles returned the same winner. Earlier `dffd` and `c928` outcomes were retained and `match2` stayed in review. | End-to-end evidence for this example, plus targeted regression cases. These examples do not establish a success rate on unseen videos. |
 | Project tests at net-fault milestone | **235 passed, 2 skipped**, with 9 subtests, in `pbbase/tests`. | Includes insufficient crop evidence, competing hitters, ambiguous crossings, below-net continuation, playback length and scoring state. The guide task reran the Clip Lab replay benchmark. |
+| Fresh tracking, December 14 | Across 8 distinct labeled recordings, correct automatic outcomes rose from **2/11 to 8/11**. Incorrect automatic calls stayed at **0**. The new scorer sent the remaining **3** to review. Both rally boundaries were within half a second on **8/11**. Correct finalized scores rose from **2/7 to 5/7**. | Both runs used the same source bytes and known opening states, without saved pins, exact-review reuse or learned feedback. These small development-set counts measure this regression suite. They do not estimate accuracy at a new venue. Two disputed serve openings and one obscured ending remained unresolved. |
 
 To compare future versions, use fresh end-to-end clips grouped by match and recording setup, with verified start state and frame-level rally outcomes. Read coverage and precision together, and track rally-boundary timing, wrong points, side-outs, final score, and review rate. Many successful player and ball frames in the middle of a rally can coexist with a missing frame at the deciding contact. Generalizing to different venues, lighting and camera heights remains the gap between the current verified examples and reliable hands-off scoring for customers.
 
@@ -389,6 +402,7 @@ The eligible artifacts are documented in Section 4. The repo player script copie
 cd /home/pce118/Desktop/pickleball-vision-ai
 python -m pytest -q pbbase/tests
 python scripts/eval_scoring.py --clip-lab --ground-truth tests/ground_truth.json
+python scripts/eval_scoring.py --clip-lab --fresh --fail-on-missing-review
 
 python scripts/validate_rally.py --clip clips/match1.mp4 \
   --out-report /tmp/pickviz-rally-validation.md
@@ -397,6 +411,8 @@ ffprobe -v error -select_streams v:0 -count_frames \
   -show_entries stream=nb_read_frames:format=duration -of json \
   output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4
 ```
+
+Use `--fresh` to rerun the upload models on the original video without loading saved tracks, court pins or corrections. It does not write previews or user reviews. Without `--fresh` the evaluator replays saved telemetry. Both modes compare against the opening states and labels in [ground truth](../tests/ground_truth.json). The optional sibling [source manifest](../tests/ground_truth.sources.json) pins labeled videos by SHA-256. If a filename has been reused, the evaluator looks for the original bytes elsewhere in `clips/` and reports an error when they are absent. Exact copies count once. For example, the current `clip5.mp4` differs from the annotated recording. The original 449-frame file is still present under an upload name.
 
 For a failing new upload, first verify visible court pins and the decoded input and output frame counts. Locate the final-shot frame and inspect neighboring `telemetry_stream` rows for observed versus interpolated ball positions, track ID, player positions and bounces. Then compare the review JSON's starting state, rally window and before/after state. A correct rally winner can yield **no point** if the receiving team won a doubles side-out rally. A persistent wrong score after several rallies can originate in the earliest wrong or unresolved service event.
 

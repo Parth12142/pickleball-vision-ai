@@ -5,6 +5,7 @@ from math import dist, hypot
 import cv2
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.tracking.replay import moving_spots, seek_replay_frame
 
 
 def _pixel(frames, frame):
@@ -19,6 +20,142 @@ def _velocity(a, b):
 
 def _landing_side(point):
     return "A" if point[1] >= CourtGeometry.NET_Y_FT else "B"
+
+
+def direct_pixels(track, frames, *, since=None):
+    """Original ball detections, excluding interpolations and secondary searches."""
+    return [(f, ball["pixel"]) for f, _ in track if since is None or f >= since
+            if (ball := frames[f].get("ball")) and ball.get("pixel")
+            and not ball.get("interpolated") and not ball.get("gap_redetected")]
+
+
+def subsequent_pixels(frames, end, duration):
+    """Look for a resumption after a rally window, within the processed frames."""
+    future = ((f, None) for f in range(end + 1, min(max(frames), end + duration) + 1) if f in frames)
+    return direct_pixels(future, frames)
+
+
+def _follow_high_ball(lead, images, height, fps, step):
+    """Extend one end of a high shot into a tracking gap using visible motion."""
+    anchor, (x, y) = lead[-1]
+    first, (u, v) = lead[0]
+    vx, vy = (x - u) / abs(anchor - first), (y - v) / abs(anchor - first)
+    if not (height < abs(vx) * fps < 10 * height and height < -vy * fps < 12 * height):
+        return None
+    last, hits = anchor, 0
+    for k in range(anchor + step, anchor + step * (round(0.34 * fps) + 1), step):
+        gap = abs(k - last)
+        if k not in images or gap > max(2, round(0.11 * fps)):
+            break
+        expected = x + vx * gap, y + vy * gap
+        a, b = map(round, expected)
+        radius = round(0.42 * height)
+        left, top = max(0, a - radius), max(0, b - radius)
+        if a + radius <= left or b + radius <= top:
+            break
+        crop = images[k][top:b+radius, left:a+radius]
+        if min(crop.shape) < 8:
+            break
+        prior = images[last][top:b+radius, left:a+radius]
+        spots = [(cx + left, cy + top) for cx, cy in moving_spots(crop, prior, height)
+                 if crop[round(cy), round(cx)] >= 145 and 0.2 <= (cx + left - x) / (vx * gap) <= 2.4]
+        point = min(spots, key=lambda p: dist(p, expected), default=None)
+        if point is None or dist(point, expected) > 0.17 * height * gap:
+            continue
+        vx = 0.35 * vx + 0.65 * (point[0] - x) / gap
+        vy = 0.35 * vy + 0.65 * (point[1] - y) / gap
+        x, y = point
+        last = k
+        hits += 1
+    return last if hits >= 2 and abs(x - lead[-1][1][0]) >= 0.25 * height else None
+
+
+def replay_high_exchange(path, frames, end, start, projection, fps):
+    """Check whether the outgoing and returning shots actually continue into a gap.
+
+    Only short, high flights between the posts are eligible. The two visible
+    extensions must bring the remaining gap below the ordinary rally timeout.
+    No replay point is used to infer a landing or award a point.
+    """
+    if not path or not projection or not round(fps) < start - end <= 1.6 * fps:
+        return False
+    ((left, bottom), (right, _)), ((_, top), (_, other)) = projection
+    height = bottom - top
+    if height < 25 or right <= left:
+        return False
+    before, after = frames[end].get("timestamp_s"), frames[start].get("timestamp_s")
+    if before is not None and after is not None and not 0 < after - before <= 1.6:
+        return False
+    # Both near players have come up to the kitchen by the return. They
+    # cannot be setting up for another serve during this exchange.
+    pair = None
+    for k in range(end, start + 1):
+        near = {p.get("id"): p["court_ft"][1] for p in frames.get(k, {}).get("players", [])
+                if p.get("court_ft") and not p.get("is_coasting") and _landing_side(p["court_ft"]) == "A"}
+        if (len(near) != 2 or None in near or (pair is not None and pair != near.keys())
+                or min(near.values()) > 35 or (k == start and max(near.values()) > 36)):
+            return False
+        pair = near.keys()
+
+    def approach(boundary, step):
+        points = []
+        for k in range(boundary, boundary - step * max(5, round(0.3 * fps)), -step):
+            p = _pixel(frames, k)
+            if not p or (frames[k]["ball"].get("gap_redetected")):
+                continue
+            if not left < p[0] < right or p[1] > min(top, other) - 0.2 * height:
+                return None
+            local = p[0] - x0, p[1] - y0
+            if points and dist(local, points[-1][1]) < 1:
+                continue
+            points.append((k, local))
+            if len(points) == 3:
+                return points[::-1]
+        return None
+
+    x0, y0 = max(0, round(left)), max(0, round(top - 2.8 * height))
+    outgoing, returning = approach(end, 1), approach(start, -1)
+    if not outgoing or not returning:
+        return False
+    first, last = outgoing[-1][0], returning[-1][0]
+    capture = cv2.VideoCapture(str(path))
+    images = {}
+    try:
+        if not seek_replay_frame(capture, first, frames):
+            return False
+        for k in range(first, last + 1):
+            ok, image = capture.read()
+            if not ok:
+                return False
+            images[k] = image[y0:round(top), x0:round(right), 1].copy()
+    finally:
+        capture.release()
+    a = _follow_high_ball(outgoing, images, height, fps, 1)
+    b = _follow_high_ball(returning, images, height, fps, -1)
+    return a is not None and b is not None and 0 < b - a <= round(fps)
+
+
+def player_occlusion(a, b, frames, side, *, minimum=0.6):
+    """Check that a player really blocks the sight line during a gap.
+
+    Interpolation here only tests the obstruction. It cannot supply a
+    detection, a landing or the side of the net where the ball ended up.
+    """
+    first, (x, y) = a
+    last, (u, v) = b
+    covered = 0
+    for f in range(first + 1, last):
+        ratio = (f - first) / (last - first)
+        px, py = x + ratio * (u - x), y + ratio * (v - y)
+        for player in frames.get(f, {}).get("players", []):
+            if (not player.get("box") or not player.get("court_ft") or player.get("is_coasting")
+                    or _landing_side(player["court_ft"]) != side):
+                continue
+            left, top, right, bottom = player["box"]
+            if left <= px <= right and top <= py <= bottom:
+                covered += 1
+                break
+    return last > first + 1 and covered >= minimum * (last - first - 1)
 
 
 def _player_departure(frames, flight, projection, receiver, fps, scale):
@@ -83,7 +220,7 @@ def replay_out_shot(frames, bounce, projection, fps, video_path, detector):
     capture = cv2.VideoCapture(str(video_path))
     images = {}
     try:
-        if not capture.set(cv2.CAP_PROP_POS_FRAMES, first):
+        if not seek_replay_frame(capture, first, frames):
             return None
         for f in range(first, anchor):
             ok, image = capture.read()

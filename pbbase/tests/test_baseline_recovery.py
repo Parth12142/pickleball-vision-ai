@@ -1,0 +1,225 @@
+import cv2
+import numpy as np
+import pytest
+
+from pbbase.rules.baseline_recovery import (
+    near_baseline_rebound, observed_deep_winner, observed_far_out, observed_passing_winner,
+)
+
+
+@pytest.mark.parametrize("case", [
+    "left", "right", "short_gap", "wrong_arc", "new_track", "no_rebound", "intercept", "no_approach",
+    "stationary", "missing_player", "not_wide", "truncated", "no_bounce", "two_bounces", "interpolated",
+])
+def test_side_exit_after_an_in_bounds_bounce_past_both_receivers(case):
+    court = {"calibrated": True, "corners_px": [(320, 160), (680, 160), (840, 560), (160, 560)]}
+    projection = ([(245, 270), (755, 270)], [(245, 195), (755, 195)])
+    def mirror(x):
+        return 1000 - x if case == "right" else x
+
+    spots = [(mirror(x), 165 + 0.0038 * (560 - x) ** 2) for x in range(560, 299, -20)]
+    spots += [(mirror(300 - 20 * i), spots[-1][1] - 3 * i + 0.4 * i * i) for i in range(1, 14)]
+    if case == "truncated":
+        spots = spots[:17]
+    elif case == "not_wide":
+        spots = spots[:21]
+    elif case == "wrong_arc":
+        spots[:5] = [(x, y - 69) for x, y in spots[:5]]
+    elif case == "stationary":
+        spots[14:] = [spots[13]] * (len(spots) - 14)
+    elif case == "no_rebound":
+        spots[15] = (spots[15][0], 465)
+    frames, track = {}, []
+    for f, p in enumerate(spots):
+        if (case == "short_gap" and 5 <= f < 8) or (case == "no_approach" and f < 5):
+            continue
+        players = [{"court_ft": [10, 30]}, {"court_ft": [4 if case == "right" else 16, 34]}]
+        if case == "intercept":
+            players[0]["court_ft"] = [3, 36]
+        elif case == "missing_player":
+            players.pop()
+        frames[f] = {"ball": {"pixel": p, "track_id": 2 if case == "new_track" and f >= 14 else 1,
+                              "interpolated": case == "interpolated" and f == 13},
+                     "players": players}
+        track.append((f, (7, 30)))
+    bounces = [] if case == "no_bounce" else [{"frame_idx": 13, "pixel": spots[13]}]
+    if case == "two_bounces":
+        bounces.insert(0, {"frame_idx": 7})
+    winner = observed_deep_winner(track, bounces, frames, court, projection, 30)
+    expected = (26, "B", "UNRETURNED_WINNER")
+    assert winner == (expected if case in ("left", "right", "short_gap") else None)
+
+
+@pytest.mark.parametrize("condition", [
+    "out", "no_blocking_player", "no_departure", "paddle", "line", "no_rise",
+    "lost", "another_bounce", "track_change", "reversal",
+    "replay", "replay_static", "replay_one", "replay_reversal", "replay_two_balls", "replay_missing",
+    "replay_line", "replay_lost", "replay_non_ball", "replay_unblocked", "replay_paddle",
+])
+def test_far_out_requires_a_shot_a_real_occlusion_and_a_clear_rebound(monkeypatch, condition):
+    court = {"calibrated": True, "corners_px": [(250, 160), (750, 160), (1000, 580), (0, 580)]}
+    projection = ([(170, 300), (830, 300)], [(170, 220), (830, 220)])
+    pixels = [(454, 237), (439, 252), (420, 270), (435, 246), (452, 223),
+              (470, 203), (486, 187), (505, 171), (520, 158), (534, 147),
+              None, None, None, None, None,
+              (594, 132), (604, 138), (615, 144), (624, 140), (633, 132), (640, 122), (647, 110)]
+    if condition in {"line", "replay_line"}:
+        pixels[17] = (615, 158)
+    if condition == "no_rise":
+        pixels[18:] = [(624, 143), (633, 143), (640, 144), (647, 145)]
+    if condition == "lost":
+        pixels = pixels[:-3]
+    if condition == "reversal":
+        pixels[19] = (612, 132)
+    path = None
+    if condition.startswith("replay"):
+        path = "video.mp4"
+        pixels[15:17] = [None, None]
+        if condition == "replay_lost":
+            pixels[17] = None
+
+        class Capture:
+            def set(self, _, index):
+                self.f = index
+                return True
+
+            def read(self):
+                f = self.f
+                self.f += 1
+                if condition == "replay_missing":
+                    return False, None
+                image = np.zeros((300, 720, 3), dtype=np.uint8)
+                if f in (15, 16) and not (condition == "replay_one" and f == 16):
+                    color = (240, 120, 20) if condition == "replay_non_ball" else (15, 248, 176)
+                    x = 594 if f == 15 or condition == "replay_static" else 604
+                    y = 132 if f == 15 or condition == "replay_static" else 138
+                    cv2.circle(image, (x, 130 if condition == "replay_reversal" and f == 16 else y), 2, color, -1)
+                    if condition == "replay_two_balls":
+                        cv2.circle(image, (x + 5, y - 5), 2, color, -1)
+                return True, image
+
+            def release(self):
+                pass
+
+        monkeypatch.setattr(cv2, "VideoCapture", lambda _: Capture())
+    frames = {}
+    track = []
+    for f, pixel in enumerate(pixels):
+        right = 650 if condition in {"paddle", "replay_paddle"} else 598
+        players = [{"box": [350, 80, 395, 226], "court_ft": [3, 11]},
+                   {"box": [525, 78, right, 241], "court_ft": [12, 13]}]
+        if condition in {"no_blocking_player", "replay_unblocked"} and not pixel:
+            players = []
+        if f == 2 and condition != "no_departure":
+            players.append({"box": [385, 227, 489, 430], "court_ft": [7, 32]})
+        ball = None
+        if pixel:
+            tid = 3 if condition == "track_change" and f >= 20 else (1 if f < 10 else 2)
+            ball = {"track_id": tid, "pixel": pixel, "court_ft": [11, 35 - 1.4 * f]}
+            if path and f == 9:
+                ball["court_ft"][1] = 19  # The shot has crossed before the receiver obscures it.
+            track.append((f, ball["court_ft"]))
+        frames[f] = {"players": players, "ball": ball}
+    bounces = [{"frame_idx": 12}] if condition == "another_bounce" else []
+    result = observed_far_out(track, bounces, frames, court, projection, 30, path)
+    assert result == ((17, "B", "OUT_OF_BOUNDS") if condition in {"out", "replay"} else None)
+
+
+@pytest.mark.parametrize("condition", ["clear", "close", "no_rebound", "interpolated", "receiver", "second_track"])
+def test_early_smoothed_peak_requires_direct_turn_before_refining_the_landing(condition):
+    court = {"calibrated": True, "corners_px": [(350, 100), (650, 100), (950, 550), (50, 550)]}
+    ys = [383, 433, 490, 556, 606, 593, 581, 570, 565, 580, 606, 634, 666]
+    if condition == "close":
+        ys[3:9] = [540, 553, 549, 537, 530, 529]
+    if condition == "no_rebound":
+        ys[5:9] = [610, 616, 619, 633]
+    players = [{"court_ft": [3, 35]}, {"court_ft": [16, 39]}]
+    if condition == "receiver":
+        players[0]["court_ft"] = [10, 44]
+    frames = {i: {"ball": {"pixel": (500, y), "track_id": 1}, "players": players} for i, y in enumerate(ys)}
+    if condition == "interpolated":
+        frames[4]["ball"]["interpolated"] = True
+    if condition == "second_track":
+        frames[6]["ball"]["track_id"] = 2
+    track = [(i, [10, 35 + i]) for i in frames]
+    bounce = {"frame_idx": 3, "court_ft": [10, 44.2], "pixel": (500, ys[3])}
+    result = near_baseline_rebound(track, [bounce], frames, court, 30)
+    if condition == "clear":
+        assert result["frame_idx"] == 4 and result["court_ft"][1] > 45
+        assert bounce["frame_idx"] == 3
+    else:
+        assert result is None
+
+
+@pytest.mark.parametrize("condition", [
+    "passed", "first_out", "second_in", "near_receiver", "no_hitter", "returned", "missing",
+])
+def test_passing_winner_counts_the_first_bounce_and_requires_a_second_beyond_the_players(condition):
+    court = {"calibrated": True, "corners_px": [(350, 100), (650, 100), (950, 550), (50, 550)]}
+    projection = ([(250, 240), (750, 240)], [(250, 160), (750, 160)])
+    pixels = [(438, 145), (415, 168), (440, 155), (466, 142), (490, 135), (516, 133), (534, 135),
+              (550, 139), (565, 145), (585, 131), (600, 110), (620, 91), (642, 80), (653, 73),
+              (665, 69), (679, 68), (694, 74), (706, 80), (720, 87), (732, 80), (747, 70)]
+    if condition == "first_out":
+        pixels = [(x + 140, y) for x, y in pixels]
+    if condition == "second_in":
+        pixels[18] = (720, 108)
+    if condition == "returned":
+        pixels.extend([(732, 80), (658, 113), (579, 187)])
+    frames, track = {}, []
+    for i, p in enumerate(pixels):
+        if condition == "missing" and 9 <= i <= 13:
+            continue
+        right = 558 if condition == "near_receiver" else 517
+        players = [{"box": [305, 70, 370, 185], "court_ft": [2, 11]},
+                   {"box": [458, 69, right, 186], "court_ft": [10, 12]}]
+        if i == 1 and condition != "no_hitter":
+            players.append({"box": [363, 145, 431, 342], "court_ft": [6, 32]})
+        frames[i] = {"ball": {"pixel": p, "track_id": 5}, "players": players}
+        track.append((i, [8, 22]))
+    result = observed_passing_winner(track, frames, court, projection, 30)
+    assert result == ((18, "A", "UNRETURNED_WINNER") if condition == "passed" else None)
+
+
+@pytest.mark.parametrize("condition", [
+    "escaped", "straight", "close_line", "near_player", "no_receiver", "no_hitter",
+    "missing", "interpolated", "switch", "too_short", "returned", "earlier_landing",
+])
+def test_deep_winner_needs_a_visible_bounce_and_an_unreachable_exit(condition):
+    # The ball is approaching the camera. After the bounce the image path
+    # briefly flattens even though the pixel y never changes direction.
+    corners = [(350, 100), (650, 100), (950, 550), (50, 550)]
+    court = {"calibrated": True, "corners_px": corners}
+    projection = ([(275, 212), (725, 212)], [(275, 150), (725, 150)])
+    ys = [89, 103, 113, 123, 136, 153, 173, 205, 242, 281, 323, 366,
+          411, 459, 479, 499, 519, 544, 578, 631, 685]
+    if condition == "straight":
+        ys[14:] = [459 + 45 * i for i in range(1, 8)]
+    if condition == "close_line":
+        ys = [y + 85 if i >= 10 else y for i, y in enumerate(ys)]
+    if condition == "too_short":
+        ys = ys[:-2]
+    if condition == "returned":
+        ys.extend([660, 611, 531, 467])
+    frames = {}
+    for i, y in enumerate(ys):
+        x = 385 + 9 * i if i >= 2 else 427 - 12 * i
+        players = [{"court_ft": [3, 41]}, {"court_ft": [18, 46]}]
+        if i == 2 and condition != "no_hitter":
+            players.append({"box": [379, 60, 444, 161], "court_ft": [5, 13]})
+        if condition == "near_player" and i == 14:
+            players[0]["court_ft"] = [10, 42]
+        if condition == "no_receiver" and i == 15:
+            players[0]["is_coasting"] = True
+        ball = {"pixel": (x, y), "track_id": 3, "court_ft": [8, 30]}
+        if condition == "interpolated" and i == 13:
+            ball["interpolated"] = True
+        if condition == "switch" and i >= 14:
+            ball["track_id"] = 4
+        if condition == "missing" and i in (12, 13):
+            continue
+        frames[i] = {"ball": ball, "players": players}
+    bounces = [{"frame_idx": 8}] if condition == "earlier_landing" else []
+    track = [(f, row["ball"]["court_ft"]) for f, row in frames.items()]
+    result = observed_deep_winner(track, bounces, frames, court, projection, 30)
+    assert result == ((20, "B", "UNRETURNED_WINNER") if condition == "escaped" else None)
