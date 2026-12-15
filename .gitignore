@@ -39,3 +39,7 @@ data/*.json
 
 /outputs/broadcast-overlay/
 /.score-feedback/
+
+# Local Clip Lab upload links and original filenames
+/website-runs/*
+!/website-runs/README.md

@@ -132,7 +132,19 @@ def _ball_color(frame, point):
         return None
     hsv = cv2.cvtColor(frame[y-2:y+3, x-2:x+3], cv2.COLOR_BGR2HSV)
     pixels = hsv[(hsv[:, :, 1] >= 55) & (hsv[:, :, 2] >= 110)]
-    return np.median(pixels, axis=0) if len(pixels) >= 4 else None
+    if len(pixels) < 4:
+        return None
+    color = np.median(pixels, axis=0)
+    # A small ball can occupy only the middle few pixels of this patch.
+    # Do not use the surrounding blue court as the ball's color when a
+    # brighter yellow-green core is visible at the detection.
+    if color[0] > 75:
+        core = hsv[1:4, 1:4]
+        bright = core[(core[:, :, 0] >= 22) & (core[:, :, 0] <= 75)
+                      & (core[:, :, 1] >= 55) & (core[:, :, 2] > color[2])]
+        if len(bright) >= 4:
+            return np.median(bright, axis=0)
+    return color
 
 
 def _moving_ball_colors(crop, previous, color, scale):
@@ -260,6 +272,13 @@ def recover_bounces(video_path, detector, stream, existing, calibrator, fps):
                 samples, fps, scale, lookaround_s=0.32, approach_samples=3
             ):
                 if frame not in recovered_frames:
+                    continue
+                # A jump from the ball to a player's shirt and back can
+                # mimic a rebound. Check the full gap on both sides of
+                # the proposed contact before treating it as a landing.
+                gap = [left, *hits, right]
+                if any((q[1] - p[1]) * (1 if k < frame else -1) < -3 * scale
+                       for (k, p), (_, q) in zip(gap, gap[1:])):
                     continue
                 event = _replay_event(stream, calibrator, fps, frame, pixel, acceleration)
                 if event:

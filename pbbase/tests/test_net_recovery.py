@@ -211,3 +211,41 @@ def test_occluded_tape_stall_requires_the_same_roll_on_the_hitters_side(conditio
     track = [(f, [8, 21]) for f in range(len(flight)) if frames[f]["ball"]]
     result = net_recovery.observed_net_roll(track, frames, projection, 30)
     assert result == ((18, "A") if condition in {"roll", "single_jump", "leftward"} else None)
+
+
+@pytest.mark.parametrize("condition", [
+    "mesh_drop_far", "dribble_over_to_near", "clears_above_tape", "no_stall", "no_hitter", "later_bounce",
+])
+def test_net_mesh_drop_detects_sharp_stall_and_drop_on_hitters_side(condition):
+    """A fast volley stalling inside the net mesh and dropping dead on the hitter's side is a net fault."""
+    projection = ([(347, 327), (992, 327)], [(343, 237), (996, 237)])
+    pixels = [
+        (900.1, 177.6), (898.9, 176.6), (897.1, 177.1), (895.8, 179.0),
+        (886.8, 187.0), (867.0, 206.6), (845.5, 231.1), (834.8, 247.1),
+        (822.9, 258.1), (819.7, 261.1), (816.7, 263.1), (813.6, 267.7),
+        (807.1, 278.9), (800.0, 294.5), None, None,
+        (790.6, 301.0), (790.4, 295.7), (789.2, 288.6), (786.5, 280.8),
+        (785.0, 278.4), (783.6, 277.7),
+    ]
+    if condition == "dribble_over_to_near":
+        # Drops in front of the net base onto the near kitchen floor -> legal net-cord dribble.
+        pixels[16] = (790.6, 342.0)
+    if condition == "clears_above_tape":
+        pixels[-1] = (783.6, 220.0)
+    if condition == "no_stall":
+        pixels[9] = (805.0, 274.0)
+        pixels[10] = (792.0, 289.0)
+        pixels[11] = (782.0, 304.0)
+    frames = {
+        i: {"ball": ({"pixel": p, "track_id": 3, "interpolated": False} if p else {"pixel": (794, 328), "track_id": 3, "interpolated": True}),
+            "players": []}
+        for i, p in enumerate(pixels)
+    }
+    if condition != "no_hitter":
+        for f in (3, 4, 5):
+            frames[f]["players"] = [{"box": [805, 115, 885, 238], "court_ft": [15, 8.0]}]
+    # Deliberately place drifted 3-D court_ft on the wrong side ("A") to prove image hitter works.
+    track = [(i, [14.0, 35.0]) for i, p in enumerate(pixels) if p is not None]
+    bounces = [{"frame_idx": 16, "court_ft": [13.0, 34.0]}] if condition == "later_bounce" else []
+    result = net_recovery.observed_net_mesh_drop(track, bounces, frames, projection, 30.3)
+    assert result == ((8, "B") if condition == "mesh_drop_far" else None)

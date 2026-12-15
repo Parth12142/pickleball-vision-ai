@@ -26,6 +26,9 @@ COURT_LINE_YELLOW = (65, 232, 248)
 COURT_VERTEX_WHITE = (248, 250, 252)
 BALL_MAGENTA = (232, 32, 242)
 BALL_MAGENTA_GLOW = (205, 18, 195)
+MINIMAP_BALL_GREEN = (55, 255, 165)     # Optic pickleball volt-green matching real ball tracking (BGR)
+MINIMAP_BOUNCE_IN = (70, 235, 95)       # In-bounds bounce ring (Green)
+MINIMAP_BOUNCE_OUT = (38, 86, 245)      # Out-of-bounds bounce ring (Red-Orange)
 BOUNCE_GREEN_FILL = (50, 215, 65)
 BOUNCE_RED_ORANGE = (26, 72, 218)
 
@@ -118,12 +121,14 @@ class BroadcastAnimator:
     rotating player foot rings, bottom-left wireframe minimap, and bottom-right scoreboard.
     """
 
-    def __init__(self, calibrator: CourtCalibrator, trail_len: int = 20, total_frames: int = 300, fps: float = 30.0, clip_name: str = "") -> None:
+    def __init__(self, calibrator: CourtCalibrator, trail_len: int = 20, total_frames: int = 300,
+                 fps: float = 30.0, clip_name: str = "", *, clip_lab: bool = False) -> None:
         self.calibrator = calibrator
         self.trail_len = trail_len
         self.total_frames = total_frames
         self.fps = fps
         self.clip_name = clip_name
+        self.clip_lab = clip_lab
         self.cumulative_bounces = 0
         self.ball_trail_px: List[Optional[Tuple[float, float]]] = []
         self.smoothed_feet: Dict[str, Tuple[float, float]] = {}
@@ -133,6 +138,9 @@ class BroadcastAnimator:
         self._minimap_display_ball: Optional[Tuple[float, float]] = None
         self._minimap_missing: int = 0
         self._minimap_last_tid: Any = None
+        self._minimap_reject_streak: int = 0
+        self._minimap_pending_obs: Optional[Tuple[float, float]] = None
+        self._minimap_player_pos: Dict[str, Tuple[float, float]] = {}
 
     def reset(self) -> None:
         self.cumulative_bounces = 0
@@ -144,6 +152,9 @@ class BroadcastAnimator:
         self._minimap_display_ball = None
         self._minimap_missing = 0
         self._minimap_last_tid = None
+        self._minimap_reject_streak = 0
+        self._minimap_pending_obs = None
+        self._minimap_player_pos.clear()
 
     def _draw_court_wireframe(self, frame: np.ndarray, line_w: int = 2) -> np.ndarray:
         if not self.calibrator.result.calibrated:
@@ -388,13 +399,26 @@ class BroadcastAnimator:
         players: List[Dict[str, Any]],
         ball: Optional[Dict[str, Any]],
         frame_idx: int,
+        bounce_event: Optional[Dict[str, Any]] = None,
     ) -> np.ndarray:
-        """Render clean bottom-left translucent wireframe minimap matching reference style."""
+        """Render clean, larger bottom-left top-down USAP minimap with full apron clipping."""
         fh, fw = frame.shape[:2]
-        scale = 8.4 if fh > fw else max(4.2, min(6.2, fw / 245.0))
+        apron_x_ft = 4.6
+        apron_y_ft = 5.6
+        total_w_ft = CourtGeometry.WIDTH_FT + 2.0 * apron_x_ft
+        total_h_ft = CourtGeometry.LENGTH_FT + 2.0 * apron_y_ft
+
+        base_scale = max(6.4, min(9.4, fw / 112.0)) if fh > fw else max(5.0, min(7.6, fh / 112.0))
+        max_scale_w = (fw * 0.34) / total_w_ft
+        max_scale_h = (fh * 0.54) / total_h_ft
+        scale = min(base_scale, max_scale_w, max_scale_h)
+        if scale < 2.2:
+            return frame
+
         cw = int(round(CourtGeometry.WIDTH_FT * scale))
         ch = int(round(CourtGeometry.LENGTH_FT * scale))
-        pad_x, pad_y = (18, 18) if fh > fw else (14, 14)
+        pad_x = max(12, int(round(apron_x_ft * scale)))
+        pad_y = max(14, int(round(apron_y_ft * scale)))
         mw, mh = cw + 2 * pad_x, ch + 2 * pad_y
 
         mx1 = 14
@@ -402,48 +426,119 @@ class BroadcastAnimator:
         if mx1 + mw > fw or my1 < 0:
             return frame
 
-        def c2m(x_ft: float, y_ft: float) -> Tuple[int, int]:
+        # Safe court-foot bounds kept strictly inside the minimap panel
+        clip_x_lo, clip_x_hi = -(apron_x_ft - 0.9), CourtGeometry.WIDTH_FT + (apron_x_ft - 0.9)
+        clip_y_lo, clip_y_hi = -(apron_y_ft - 0.9), CourtGeometry.LENGTH_FT + (apron_y_ft - 0.9)
+
+        def c2m(x_ft: float, y_ft: float, clamp_margin: int = 4) -> Tuple[int, int]:
             px = int(round(mx1 + pad_x + x_ft * scale))
             py = int(round(my1 + pad_y + y_ft * scale))
+            px = max(mx1 + clamp_margin, min(mx1 + mw - 1 - clamp_margin, px))
+            py = max(my1 + clamp_margin, min(my1 + mh - 1 - clamp_margin, py))
             return px, py
 
+        # Solid-feeling translucent dark slate backdrop (suppresses bright floor logos underneath)
         roi = frame[my1 : my1 + mh, mx1 : mx1 + mw]
-        dark = np.zeros_like(roi)
-        dark[:] = (16, 22, 26)
-        cv2.addWeighted(dark, 0.34, roi, 0.66, 0.0, roi)
+        panel_bg = np.empty_like(roi)
+        panel_bg[:] = (18, 24, 30)
+        cv2.addWeighted(panel_bg, 0.62, roi, 0.38, 0.0, roi)
         frame[my1 : my1 + mh, mx1 : mx1 + mw] = roi
 
+        # Subtle court & kitchen floor tint inside the panel so zones read immediately
+        court_over = frame[my1 : my1 + mh, mx1 : mx1 + mw].copy()
+        c_tl = (pad_x, pad_y)
+        c_br = (pad_x + cw, pad_y + ch)
+        cv2.rectangle(court_over, c_tl, c_br, (68, 52, 40), -1)
+        k_tl = (pad_x, pad_y + int(round(15.0 * scale)))
+        k_br = (pad_x + cw, pad_y + int(round(29.0 * scale)))
+        cv2.rectangle(court_over, k_tl, k_br, (52, 72, 48), -1)
+        cv2.addWeighted(court_over, 0.42, frame[my1 : my1 + mh, mx1 : mx1 + mw], 0.58, 0.0, frame[my1 : my1 + mh, mx1 : mx1 + mw])
+
+        # Active in-bounds bounce subzone flash (strictly inside panel ROI)
         for ev in self.active_bounces:
             age = frame_idx - ev["frame_idx"]
             if 0 <= age < ev["duration"] and ev.get("subzone_ft"):
                 fade = max(0.0, 1.0 - age / float(ev["duration"]))
                 x0, x1, y0, y1 = ev["subzone_ft"]
-                p0, p1 = c2m(x0, y0), c2m(x1, y1)
-                sub_over = frame.copy()
-                cv2.rectangle(sub_over, p0, p1, BOUNCE_GREEN_FILL, -1)
-                cv2.addWeighted(sub_over, 0.45 * fade, frame, 1.0 - 0.45 * fade, 0.0, frame)
+                p0, p1 = c2m(x0, y0, clamp_margin=1), c2m(x1, y1, clamp_margin=1)
+                sub_roi = frame[my1 : my1 + mh, mx1 : mx1 + mw].copy()
+                cv2.rectangle(sub_roi, (p0[0] - mx1, p0[1] - my1), (p1[0] - mx1, p1[1] - my1), BOUNCE_GREEN_FILL, -1)
+                cv2.addWeighted(
+                    sub_roi,
+                    0.42 * fade,
+                    frame[my1 : my1 + mh, mx1 : mx1 + mw],
+                    1.0 - 0.42 * fade,
+                    0.0,
+                    frame[my1 : my1 + mh, mx1 : mx1 + mw],
+                )
 
-        l_col = (228, 232, 238)
+        # Crisp USAP court lines + subtle outer frame border
+        cv2.rectangle(frame, (mx1, my1), (mx1 + mw - 1, my1 + mh - 1), (78, 92, 108), 1, cv2.LINE_AA)
+        l_col = (232, 236, 242)
+        line_w = 2 if scale >= 6.4 else 1
         for (a0, a1) in [
             ((0.0, 0.0), (20.0, 0.0)),
             ((0.0, 44.0), (20.0, 44.0)),
             ((0.0, 0.0), (0.0, 44.0)),
             ((20.0, 0.0), (20.0, 44.0)),
             ((0.0, 15.0), (20.0, 15.0)),
-            ((0.0, 22.0), (20.0, 22.0)),
             ((0.0, 29.0), (20.0, 29.0)),
             ((10.0, 0.0), (10.0, 15.0)),
             ((10.0, 29.0), (10.0, 44.0)),
         ]:
-            cv2.line(frame, c2m(*a0), c2m(*a1), l_col, 1, cv2.LINE_AA)
+            cv2.line(frame, c2m(*a0, clamp_margin=1), c2m(*a1, clamp_margin=1), l_col, line_w, cv2.LINE_AA)
+
+        # Distinct net line + posts at y = 22 ft
+        cv2.line(frame, c2m(-0.7, 22.0, clamp_margin=2), c2m(20.7, 22.0, clamp_margin=2), (245, 248, 252), line_w + 1, cv2.LINE_AA)
+        for post_x in (-0.8, 20.8):
+            cv2.circle(frame, c2m(post_x, 22.0, clamp_margin=3), max(2, int(round(scale * 0.35))), (175, 185, 195), -1, cv2.LINE_AA)
 
         for cx, cy in [(0.0, 0.0), (20.0, 0.0), (0.0, 44.0), (20.0, 44.0)]:
-            cv2.circle(frame, c2m(cx, cy), 2, (230, 150, 40), -1, cv2.LINE_AA)
+            cv2.circle(frame, c2m(cx, cy, clamp_margin=2), 2, (230, 150, 40), -1, cv2.LINE_AA)
 
+        # Bounce impact ripples on minimap (both IN green and OUT red-orange!)
+        for ev in self.active_bounces:
+            age = frame_idx - ev["frame_idx"]
+            c_ft = ev.get("court_ft")
+            if 0 <= age < ev["duration"] and c_ft is not None and len(c_ft) >= 2:
+                bx_ev, by_ev = float(c_ft[0]), float(c_ft[1])
+                if np.isfinite(bx_ev) and np.isfinite(by_ev):
+                    prog = age / float(max(1, ev["duration"]))
+                    fade = max(0.0, 1.0 - prog)
+                    is_in = ev.get("subzone_ft") is not None
+                    ring_col = MINIMAP_BOUNCE_IN if is_in else MINIMAP_BOUNCE_OUT
+                    epx, epy = c2m(
+                        float(np.clip(bx_ev, clip_x_lo, clip_x_hi)),
+                        float(np.clip(by_ev, clip_y_lo, clip_y_hi)),
+                        clamp_margin=8,
+                    )
+                    r_ring = max(5, int(round((5.0 + 13.0 * prog) * (scale / 6.2))))
+                    ring_roi = frame[my1 : my1 + mh, mx1 : mx1 + mw].copy()
+                    cv2.circle(ring_roi, (epx - mx1, epy - my1), r_ring, ring_col, 2, cv2.LINE_AA)
+                    if not is_in:
+                        cv2.circle(ring_roi, (epx - mx1, epy - my1), max(3, r_ring - 4), (255, 235, 220), 1, cv2.LINE_AA)
+                    cv2.circle(ring_roi, (epx - mx1, epy - my1), 3, ring_col, -1, cv2.LINE_AA)
+                    cv2.addWeighted(
+                        ring_roi,
+                        0.85 * fade,
+                        frame[my1 : my1 + mh, mx1 : mx1 + mw],
+                        1.0 - 0.85 * fade,
+                        0.0,
+                        frame[my1 : my1 + mh, mx1 : mx1 + mw],
+                    )
+
+        # Ball observation selection + bounce-anchored anti-glitch filtering
         m_ball_ft = None
         is_3d_ball = False
+        is_bounce_anchor = False
         ball_tid = None
-        if ball is not None:
+        if bounce_event is not None and bounce_event.get("court_ft") is not None:
+            m_ball_ft = bounce_event.get("court_ft")
+            is_3d_ball = True
+            is_bounce_anchor = True
+            if ball is not None:
+                ball_tid = ball.get("track_id")
+        elif ball is not None:
             ball_tid = ball.get("track_id")
             if ball.get("minimap_court_ft") is not None:
                 m_ball_ft = ball.get("minimap_court_ft")
@@ -459,43 +554,74 @@ class BroadcastAnimator:
             and ball_tid is not None
             and ball_tid != self._minimap_last_tid
         )
-        if track_changed:
+        if track_changed and not is_bounce_anchor:
             self._minimap_trail.clear()
             self._minimap_last_obs = None
             self._minimap_display_ball = None
             self._minimap_missing = 0
+            self._minimap_reject_streak = 0
+            self._minimap_pending_obs = None
 
         accepted_pt: Optional[Tuple[float, float]] = None
+        reacquired = False
         if m_ball_ft is not None and len(m_ball_ft) >= 2:
             bx_raw, by_raw = float(m_ball_ft[0]), float(m_ball_ft[1])
             if np.isfinite(bx_raw) and np.isfinite(by_raw):
-                bx_ft = float(np.clip(bx_raw, -4.0, 24.0))
-                by_ft = float(np.clip(by_raw, -4.0, 48.0))
-                if self._minimap_last_obs is not None:
+                bx_ft = float(np.clip(bx_raw, clip_x_lo, clip_x_hi))
+                by_ft = float(np.clip(by_raw, clip_y_lo, clip_y_hi))
+                if is_bounce_anchor or self._minimap_last_obs is None:
+                    accepted_pt = (bx_ft, by_ft)
+                    self._minimap_reject_streak = 0
+                    self._minimap_pending_obs = None
+                else:
                     jump = float(np.hypot(bx_ft - self._minimap_last_obs[0], by_ft - self._minimap_last_obs[1]))
-                    step_limit = (5.2 if is_3d_ball else 3.6) * (self._minimap_missing + 1)
+                    step_limit = (6.5 if is_3d_ball else 4.5) * (self._minimap_missing + 1)
                     if jump <= step_limit:
                         accepted_pt = (bx_ft, by_ft)
-                else:
-                    accepted_pt = (bx_ft, by_ft)
+                        self._minimap_reject_streak = 0
+                        self._minimap_pending_obs = None
+                    else:
+                        # Confirm a genuine track relocation over 2 consistent frames instead of freezing/glitching
+                        if (
+                            self._minimap_pending_obs is not None
+                            and float(np.hypot(bx_ft - self._minimap_pending_obs[0], by_ft - self._minimap_pending_obs[1])) <= 6.0
+                        ):
+                            self._minimap_reject_streak += 1
+                        else:
+                            self._minimap_reject_streak = 1
+                        self._minimap_pending_obs = (bx_ft, by_ft)
+                        if self._minimap_reject_streak >= 2:
+                            accepted_pt = (bx_ft, by_ft)
+                            reacquired = True
+                            self._minimap_reject_streak = 0
+                            self._minimap_pending_obs = None
 
         if accepted_pt is not None:
-            self._minimap_last_obs = accepted_pt
-            self._minimap_missing = 0
-            if ball_tid is not None:
-                self._minimap_last_tid = ball_tid
-            if self._minimap_display_ball is None:
+            if reacquired:
+                self._minimap_trail.clear()
+                self._minimap_display_ball = accepted_pt
+            elif is_bounce_anchor or self._minimap_display_ball is None:
+                # Snap cleanly onto confirmed bounce landing spot; break trail if far away
+                if (
+                    self._minimap_display_ball is not None
+                    and float(np.hypot(accepted_pt[0] - self._minimap_display_ball[0], accepted_pt[1] - self._minimap_display_ball[1])) > 8.5
+                ):
+                    self._minimap_trail.clear()
                 self._minimap_display_ball = accepted_pt
             else:
-                ema = 0.58 if is_3d_ball else 0.34
+                ema = 0.72 if is_3d_ball else 0.45
                 self._minimap_display_ball = (
                     self._minimap_display_ball[0] + ema * (accepted_pt[0] - self._minimap_display_ball[0]),
                     self._minimap_display_ball[1] + ema * (accepted_pt[1] - self._minimap_display_ball[1]),
                 )
+            self._minimap_last_obs = accepted_pt
+            self._minimap_missing = 0
+            if ball_tid is not None:
+                self._minimap_last_tid = ball_tid
             self._minimap_trail.append(self._minimap_display_ball)
         else:
             self._minimap_missing += 1
-            if self._minimap_missing > 8:
+            if self._minimap_missing > 6:
                 self._minimap_display_ball = None
                 self._minimap_last_obs = None
                 self._minimap_trail.append(None)
@@ -505,9 +631,9 @@ class BroadcastAnimator:
                 self._minimap_trail.append(None)
 
         draw_ball_ft = self._minimap_display_ball
-
-        if len(self._minimap_trail) > self.trail_len:
-            self._minimap_trail = self._minimap_trail[-self.trail_len :]
+        max_mm_trail = min(12, self.trail_len)
+        if len(self._minimap_trail) > max_mm_trail:
+            self._minimap_trail = self._minimap_trail[-max_mm_trail:]
 
         valid_m: List[Tuple[float, float]] = []
         for pt in reversed(self._minimap_trail):
@@ -515,36 +641,71 @@ class BroadcastAnimator:
                 if len(valid_m) > 0:
                     break
                 continue
+            if valid_m and float(np.hypot(pt[0] - valid_m[-1][0], pt[1] - valid_m[-1][1])) > 9.0:
+                break
             valid_m.append(pt)
         valid_m.reverse()
 
+        # Fading green trail matching real ball tracking (no cross-court streaks or V-clutter)
         if len(valid_m) >= 2:
-            t_over = frame.copy()
-            for k in range(len(valid_m) - 1):
-                cv2.line(t_over, c2m(*valid_m[k]), c2m(*valid_m[k + 1]), BALL_MAGENTA, 2, cv2.LINE_AA)
-            cv2.addWeighted(t_over, 0.78, frame, 0.22, 0.0, frame)
+            n_seg = len(valid_m) - 1
+            base_roi = frame[my1 : my1 + mh, mx1 : mx1 + mw]
+            for k in range(n_seg):
+                prog = (k + 1) / float(n_seg)
+                p0 = c2m(*valid_m[k], clamp_margin=5)
+                p1 = c2m(*valid_m[k + 1], clamp_margin=5)
+                alpha_seg = 0.18 + 0.68 * prog
+                th_seg = max(1, int(round(1.0 + 2.0 * prog)))
+                seg_over = base_roi.copy()
+                cv2.line(seg_over, (p0[0] - mx1, p0[1] - my1), (p1[0] - mx1, p1[1] - my1), MINIMAP_BALL_GREEN, th_seg, cv2.LINE_AA)
+                cv2.addWeighted(seg_over, alpha_seg, base_roi, 1.0 - alpha_seg, 0.0, base_roi)
 
-        dot_r = 12 if fh > fw else 8
-        ball_r = 9 if fh > fw else 7
-        lbl_sc = 0.44 if fh > fw else 0.34
+        # Smoothed player dots + crisp bounded labels (no buzzing/spilling)
+        dot_r = max(7, int(round(scale * 1.45)))
+        ball_r = max(6, int(round(scale * 1.12)))
+        lbl_sc = 0.44 if scale >= 6.4 else 0.36
+        active_slots = set()
         for p in players:
             cf = p.get("court_ft")
             if not cf or len(cf) < 2:
                 continue
+            px_ft_raw, py_ft_raw = float(cf[0]), float(cf[1])
+            if not (np.isfinite(px_ft_raw) and np.isfinite(py_ft_raw)):
+                continue
             slot = str(p.get("slot") or f"P{p.get('id', '1')}")
+            active_slots.add(slot)
+            px_ft = float(np.clip(px_ft_raw, clip_x_lo, clip_x_hi))
+            py_ft = float(np.clip(py_ft_raw, clip_y_lo, clip_y_hi))
+            prev_p = self._minimap_player_pos.get(slot)
+            if prev_p is None or float(np.hypot(px_ft - prev_p[0], py_ft - prev_p[1])) > 6.5:
+                smooth_p = (px_ft, py_ft)
+            else:
+                p_ema = 0.42
+                smooth_p = (prev_p[0] + p_ema * (px_ft - prev_p[0]), prev_p[1] + p_ema * (py_ft - prev_p[1]))
+            self._minimap_player_pos[slot] = smooth_p
+
             col = BROADCAST_PLAYER_COLORS.get(slot, (245, 215, 35))
-            px, py = c2m(float(np.clip(cf[0], -3.0, 23.0)), float(np.clip(cf[1], -3.0, 47.0)))
+            px, py = c2m(smooth_p[0], smooth_p[1], clamp_margin=dot_r + 3)
             cv2.circle(frame, (px, py), dot_r + 2, (15, 20, 28), -1, cv2.LINE_AA)
             cv2.circle(frame, (px, py), dot_r, col, -1, cv2.LINE_AA)
             cv2.circle(frame, (px, py), dot_r, (255, 255, 255), 1, cv2.LINE_AA)
-            cv2.putText(frame, slot, (px - dot_r, py - dot_r - 3), cv2.FONT_HERSHEY_SIMPLEX, lbl_sc, (15, 20, 28), 2, cv2.LINE_AA)
-            cv2.putText(frame, slot, (px - dot_r, py - dot_r - 3), cv2.FONT_HERSHEY_SIMPLEX, lbl_sc, (255, 255, 255), 1, cv2.LINE_AA)
 
+            (tw, th), _ = cv2.getTextSize(slot, cv2.FONT_HERSHEY_SIMPLEX, lbl_sc, 1)
+            lx = max(mx1 + 3, min(mx1 + mw - tw - 3, px - tw // 2))
+            ly = py - dot_r - 4 if (py - dot_r - 4 - th) >= (my1 + 2) else min(my1 + mh - 3, py + dot_r + th + 4)
+            cv2.putText(frame, slot, (lx, ly), cv2.FONT_HERSHEY_SIMPLEX, lbl_sc, (15, 20, 28), 2, cv2.LINE_AA)
+            cv2.putText(frame, slot, (lx, ly), cv2.FONT_HERSHEY_SIMPLEX, lbl_sc, (255, 255, 255), 1, cv2.LINE_AA)
+
+        # Vibrant pickleball green ball orb matching real ball tracking
         if draw_ball_ft is not None:
-            bpx, bpy = c2m(float(np.clip(draw_ball_ft[0], -4.0, 24.0)), float(np.clip(draw_ball_ft[1], -4.0, 48.0)))
-            cv2.circle(frame, (bpx, bpy), ball_r + 1, (15, 20, 28), -1, cv2.LINE_AA)
-            cv2.circle(frame, (bpx, bpy), ball_r, BALL_MAGENTA, -1, cv2.LINE_AA)
-            cv2.circle(frame, (bpx, bpy), max(2, ball_r // 3), (255, 255, 255), -1, cv2.LINE_AA)
+            bpx, bpy = c2m(
+                float(np.clip(draw_ball_ft[0], clip_x_lo, clip_x_hi)),
+                float(np.clip(draw_ball_ft[1], clip_y_lo, clip_y_hi)),
+                clamp_margin=ball_r + 2,
+            )
+            cv2.circle(frame, (bpx, bpy), ball_r + 2, (14, 24, 18), -1, cv2.LINE_AA)
+            cv2.circle(frame, (bpx, bpy), ball_r, MINIMAP_BALL_GREEN, -1, cv2.LINE_AA)
+            cv2.circle(frame, (bpx, bpy), max(2, ball_r // 3), (250, 255, 250), -1, cv2.LINE_AA)
 
         return frame
 
@@ -554,16 +715,19 @@ class BroadcastAnimator:
         frame_idx: int,
         players: List[Dict[str, Any]],
         ball: Optional[Dict[str, Any]],
+        timestamp_s: Optional[float] = None,
     ) -> np.ndarray:
         """Render a clean, compact Pickleball-themed broadcast telemetry header."""
         fh, fw = frame.shape[:2]
         is_hi_res = max(fw, fh) >= 1800
         sc = 1.65 if is_hi_res else 1.0
+        if self.clip_lab:
+            sc = min(sc, (fw - 42) / 680)
 
         box_w = int(round(335 * sc))
         box_h = int(round(48 * sc))
         # Keep the telemetry header away from these clips' top-left scorebugs.
-        if self.clip_name in ("match2", "match_mlp", "clip1", "screencast"):
+        if not self.clip_lab and self.clip_name in ("match2", "match_mlp", "clip1", "screencast"):
             x1 = max(14, fw - box_w - int(round(14 * sc)))
         else:
             x1 = int(round(14 * sc))
@@ -576,8 +740,9 @@ class BroadcastAnimator:
         cv2.rectangle(frame, (x1, y1), (x2, y2), (230, 240, 232), 1, cv2.LINE_AA)
 
         ball_status = "EST" if (ball and ball.get("interpolated")) else ("LOCK" if (ball and ball.get("pixel")) else "SRCH")
-        sec = frame_idx / max(1.0, self.fps)
-        time_str = f"{int(sec // 60):02d}:{int(sec % 60):02d}.{int((sec % 1) * 100):02d}"
+        sec = timestamp_s if timestamp_s is not None else frame_idx / max(1.0, self.fps)
+        ticks = round(sec * 100)
+        time_str = f"{ticks // 6000:02d}:{ticks // 100 % 60:02d}.{ticks % 100:02d}"
 
         pad_x = int(round(13 * sc))
         th = 2 if is_hi_res else 1
@@ -601,7 +766,8 @@ class BroadcastAnimator:
             th,
             cv2.LINE_AA,
         )
-        line2 = f"F:{frame_idx + 1}/{self.total_frames}  |  {len(players)}/4 PLY  |  BALL:{ball_status}  |  BNC:{self.cumulative_bounces}"
+        counter = f"FRAME {frame_idx}" if self.clip_lab else f"F:{frame_idx + 1}/{self.total_frames}"
+        line2 = f"{counter}  |  {len(players)}/4 PLY  |  BALL:{ball_status}  |  BNC:{self.cumulative_bounces}"
         cv2.putText(
             frame,
             line2,
@@ -615,17 +781,17 @@ class BroadcastAnimator:
         return frame
 
     def _draw_scoreboard_overlay(self, frame: np.ndarray, rule_frame: Dict[str, Any]) -> np.ndarray:
-        """
-        Render a clean, simple 2-row USAP Scoreboard in the bottom-right corner.
-        """
+        """Keep the Clip Lab scoreboard above the video player's pause and seek controls."""
         fh, fw = frame.shape[:2]
         sc = 1.48 if fh > fw else 1.0
+        if self.clip_lab:
+            sc = min((fw - 42) / 680, max(0.7, min(1.65, fw / 1240)))
         box_w = min(int(round(330 * sc)), fw - 28)
         box_h = int(round(88 * sc))
 
         bx2 = fw - 14
         bx1 = bx2 - box_w
-        by2 = fh - 14
+        by2 = 12 + box_h if self.clip_lab else fh - 14
         by1 = by2 - box_h
 
         if rule_frame.get("score_call") == NO_RALLY_LABEL:
@@ -676,6 +842,15 @@ class BroadcastAnimator:
             state_lbl = "SOURCE SCORE"
         if rule_frame.get("score_estimated") and not review_score:
             state_lbl = "ESTIMATED SCORE"
+        if self.clip_lab and has_result and not review_score and rule_frame.get("score_event"):
+            winner, reason = rule_frame["score_event"]
+            names = {"NET_FAULT": "NET FAULT", "OUT_OF_BOUNDS": "OUT",
+                     "DOUBLE_BOUNCE": "DOUBLE BOUNCE", "UNRETURNED_WINNER": "UNRETURNED",
+                     "SERVE_FAULT": "SERVE FAULT", "RETURN_VOLLEY_FAULT": "VOLLEY FAULT",
+                     "SERVE_VOLLEY_FAULT": "VOLLEY FAULT"}
+            label = names.get(reason)
+            prefix = "EST. " if rule_frame.get("score_estimated") else ""
+            state_lbl = f"{prefix}{winner} WINS" + (f" - {label}" if label else "")
         if rule_frame.get("display_server_number") is not None:
             display_num = rule_frame["display_server_number"]
             state_lbl = f"POINT! | {display_num}: DEMO" if is_point else f"SERVER {display_num}: DEMO"
@@ -744,6 +919,7 @@ class BroadcastAnimator:
         ball: Optional[Dict[str, Any]],
         bounce_event: Optional[Dict[str, Any]] = None,
         rule_frame: Optional[Dict[str, Any]] = None,
+        timestamp_s: Optional[float] = None,
     ) -> np.ndarray:
         """Render complete broadcast animation + telemetry HUD + simple Scoreboard onto frame."""
         vis = frame.copy()
@@ -772,8 +948,8 @@ class BroadcastAnimator:
         vis = self._draw_player_halos(vis, players, frame_idx)
         vis = self._draw_bounce_impact_fx(vis, frame_idx)
         vis = self._draw_ball_ribbon(vis, ball, ui_scale=ui_scale)
-        vis = self._draw_wireframe_minimap(vis, players, ball, frame_idx)
-        vis = self._draw_telemetry_header_hud(vis, frame_idx, players, ball)
+        vis = self._draw_wireframe_minimap(vis, players, ball, frame_idx, bounce_event=bounce_event)
+        vis = self._draw_telemetry_header_hud(vis, frame_idx, players, ball, timestamp_s)
         if rule_frame is not None:
             vis = self._draw_scoreboard_overlay(vis, rule_frame)
         return vis

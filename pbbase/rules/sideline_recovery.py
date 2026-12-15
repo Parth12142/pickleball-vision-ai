@@ -27,7 +27,38 @@ def _incoming(lead, frames, contact, fps, height):
     return False
 
 
-def _occluded_reversal(capture, lead, flight, frames, color, direction, height, fps):
+def _replayed_approach(spots, contact, frames, direction, height, fps):
+    """Confirm a visible volley when the main track jumped onto a player."""
+    f, (x, y) = contact
+    if (len(spots.get(f, [])) != 1 or dist(spots[f][0], (x, y)) >= 0.06 * height
+            or _player_sides(frames.get(f, {}), (x, y)) != {"A"}):
+        return False
+    # Three consecutive locations must approach the near paddle from
+    # the far player, reversing both axes of the verified outgoing shot.
+    def approaches(p, q):
+        return (p[0] - q[0]) * direction > 0 and p[1] < q[1]
+
+    for gap in range(1, max(2, round(0.10 * fps)) + 1):
+        start = f - gap - 2
+        approach = []
+        for k in range(start, start + 3):
+            options = [p for p in spots.get(k, []) if approaches(p, (x, y))
+                       and (not approach or approaches(approach[-1][1], p))
+                       and "B" in _player_sides(frames.get(k, {}), p)]
+            if len(options) != 1:
+                break
+            approach.append((k, options[0]))
+        else:
+            (_, a), (_, b), (_, c) = approach
+            if (_player_sides(frames[start], a) == {"B"}
+                    and 0.35 * height < (a[0] - x) * direction < 1.4 * height
+                    and dist(b, np.mean([a, c], axis=0)) < 0.08 * height
+                    and _incoming(approach, frames, contact, fps, height)):
+                return True
+    return False
+
+
+def _occluded_reversal(capture, lead, flight, frames, color, direction, height, fps, contact=None):
     """Resolve a turn hidden by a near player only when the two flights meet there."""
     f, (x, y) = flight[0]
     start = max(min(frames), f - round(0.55 * fps))
@@ -40,7 +71,7 @@ def _occluded_reversal(capture, lead, flight, frames, color, direction, height, 
     roi = np.s_[top:round(y + 0.7 * height), left:round(x + 1.6 * height)]
     if min(previous[roi].shape[:2]) < 10:
         return None
-    observed = {}
+    candidates = {}
     for k in range(start + 1, f):
         ok, image = capture.read()
         if not ok or image.shape != previous.shape:
@@ -49,11 +80,14 @@ def _occluded_reversal(capture, lead, flight, frames, color, direction, height, 
         # Ignore fragments clipped by the border of the search strip.
         spots = [(a, b) for a, b in _moving_ball_colors(crop, previous[roi], color, height / 67)
                  if 1 <= a < crop.shape[1] - 1 and 1 <= b < crop.shape[0] - 1]
-        if len(spots) > 1:
-            return None
         if spots:
-            observed[k] = spots[0][0] + left, spots[0][1] + top
+            candidates[k] = [(a + left, b + top) for a, b in spots]
         previous = image
+    if contact and _replayed_approach(candidates, contact, frames, direction, height, fps):
+        return contact[0]
+    if any(len(points) != 1 for points in candidates.values()):
+        return None
+    observed = {k: points[0] for k, points in candidates.items()}
     if f - 1 not in observed or len(observed) < 4:
         return None
     inbound = list(observed.items())[-4:-1]
@@ -111,6 +145,7 @@ def _volley(capture, lead, flight, frames, color, direction, height, fps):
     g, (ax, ay) = flight[2]
     slope = (ay - y) / (ax - x)
     matches = []
+    turns = []
     for k in range(start + 1, f):
         ok, image = capture.read()
         if not ok or image.shape != previous.shape:
@@ -127,12 +162,14 @@ def _volley(capture, lead, flight, frames, color, direction, height, fps):
                         or abs(p[1] - y - (p[0] - x) * slope) > 0.20 * height
                         or _player_sides(frames[k], p) != {"A"}):
                     continue
+                turns.append((k, p))
                 if _incoming(lead, frames, (k, p), fps, height):
                     matches.append(k)
         previous = image
     if matches:
         return matches[0] if len(matches) == 1 else None
-    return _occluded_reversal(capture, lead, flight, frames, color, direction, height, fps)
+    contact = turns[0] if len(turns) == 1 else None
+    return _occluded_reversal(capture, lead, flight, frames, color, direction, height, fps, contact)
 
 
 def _exit_motion(capture, previous, end, point, color, direction, height, fps, stop):

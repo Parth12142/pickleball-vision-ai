@@ -17,7 +17,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import time
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -73,18 +73,20 @@ def _default_ball_weights() -> str:
     return "weights/ball_colab_dukcv.pt"
 
 
-def clip_lab_model_options(root, width):
+def clip_lab_model_options(root, width, height=None):
     """Model selection and resolution shared by uploads and fresh scoring evaluations."""
     def weights(*names):
         paths = [os.path.join(root, "weights", name) for name in names]
         return next((path for path in paths if os.path.exists(path)), paths[-1])
 
+    dims = [d for d in (width, height) if d is not None]
+    long_edge = max(dims) if dims else None
     return {
         "player_weights": weights("player_yolo26_best.pt", "yolo26n.pt"),
         "player_conf": 0.18,
         "player_imgsz": 1280,
         "ball_weights": weights("ball_yolo26_tuned.pt", "ball_yolo26_best.pt", "ball_colab_dukcv.pt"),
-        "ball_imgsz": 640 if width is not None and width <= 800 else 1312,
+        "ball_imgsz": 640 if long_edge is not None and long_edge <= 800 else 1312,
         "ball_max_coast": 3,
     }
 
@@ -244,6 +246,7 @@ class BasePerceptionPipeline:
         minimap_position: Optional[str] = None,
         *,
         use_saved_calibration: bool = True,
+        on_tracking_progress: Optional[Callable[[int, int], None]] = None,
     ) -> Dict[str, Any]:
         if not os.path.exists(video_path):
             raise FileNotFoundError(f"Input video not found: {video_path}")
@@ -375,6 +378,8 @@ class BasePerceptionPipeline:
             telemetry_stream.append(frame_record)
 
             frame_idx += 1
+            if on_tracking_progress is not None:
+                on_tracking_progress(frame_idx, frames_to_read)
             if frame_idx % 30 == 0:
                 elapsed = time.time() - t0
                 print(f"  Processed {frame_idx}/{frames_to_read} frames ({frame_idx / max(0.01, elapsed):.1f} FPS)...")

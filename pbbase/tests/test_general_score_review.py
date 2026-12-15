@@ -196,3 +196,28 @@ def test_serve_box_uses_diagonal_and_line_margin(origin_x, near, landing, expect
     if landing[1] == 29:
         assert result["nearest_line"] == "kitchen line"
         assert "outside the legal service box" in result["basis"]
+
+
+@pytest.mark.parametrize("case", ["returned_rally", "late_bounce"])
+def test_serve_landing_rejects_bounce_after_rally_exchange(case):
+    """A late bounce after earlier serve/rally bounces were missed is never a serve fault."""
+    corners = [[100, 100], [500, 100], [500, 980], [100, 980]]
+    court = {"calibrated": True, "corners_px": corners}
+    landing = (8.0, 43.0)
+    pixel = CourtCalibrator(corners).court_to_pixel(*landing)
+    # Initial serve from far left (x=6, y=2 -> 34) followed by either a return exchange or >2.5s delay.
+    track = [(i, (6 + i * 0.6, 2 + i * 2.0)) for i in range(16)]
+    if case == "returned_rally":
+        track += [(16 + i, (14 - i * 0.4, 34 - i * 2.0)) for i in range(16)]
+        track += [(32 + i, (8.0, 4 + i * 2.4)) for i in range(17)]
+        bounce_frame = track[-1][0]
+    else:
+        bounce_frame = 120
+        track.append((bounce_frame, landing))
+    player = {"court_ft": [6.0, -1.0]}
+    frames = {f: {"players": [player]} for f, _ in track}
+    result = serve_landing_suggestion(
+        court, {"frame_idx": bounce_frame, "pixel": pixel, "court_ft": landing}, track, frames, 30
+    )
+    assert result["opening_supported"] is False
+    assert result["status"] == "unknown"

@@ -8,6 +8,21 @@ from frontend import clip_score_review as review
 from pbbase.feedback_store import load_review_examples
 
 
+def test_reopening_a_review_keeps_all_replayed_rally_gaps(tmp_path, monkeypatch):
+    (tmp_path / "clips").mkdir()
+    (tmp_path / "clips" / "match.mp4").touch()
+    event = {"frame_idx": 180, "winner_team": None, "source": "inferred", "reason": "REVIEW: ending"}
+    replay = {"rally_window": [0, 180], "ball_gap": [24, 57], "ball_gaps": [[24, 57], [92, 128]]}
+    saved = {"starting_score": [0, 0], "starting_serving_team": "A", "starting_server_number": 2,
+             "score_format": "doubles", "events": [event], "suggested_outcomes": [{**event, **replay}]}
+    telemetry = {"fps": 30, "telemetry_stream": [{"frame_idx": k} for k in range(190)]}
+    monkeypatch.setattr(review, "score_decisions", lambda _: [{**event, "rally_window": [129, 180]}])
+    monkeypatch.setattr(review, "unverified_net_suggestions", lambda *_: {})
+    result = review.result_for(tmp_path, "match.mp4", telemetry, saved, "rev", frames=[{"score_pending_review": True}])
+    assert result["review"]["details"] == {180: replay}
+    assert result["score_pending_review"]
+
+
 def test_solo_practice_shows_no_rally_without_a_review(tmp_path, monkeypatch):
     from pbbase.rules.general_scoring import general_rally_windows, score_decisions
 
@@ -190,3 +205,188 @@ def test_changing_the_starting_server_rechecks_a_side_out_inferred_from_the_next
     final = review.preview_score({**state, "starting_server_number": 2}, edited, 12)
     assert final["score_call"] == "0-0-1"
     assert not final["score_pending_review"]
+
+
+def test_predict_rally_calls_promotes_unopposed_ending_and_guards_long_gaps(monkeypatch):
+    from pbbase.rules.general_scoring import inferred_timeline_events
+    from pbbase.rules.score_timeline import UNKNOWN_START_REASON
+
+    fps = 30
+    telem = {
+        "fps": fps,
+        "telemetry_stream": [{"frame_idx": i, "timestamp_s": i / fps, "ball": None} for i in range(180)],
+    }
+    monkeypatch.setattr(review, "score_decisions", lambda _: [])
+    monkeypatch.setattr(review, "unverified_net_suggestions", lambda *_: {
+        50: {"winner_team": "B", "reason": "NET_FAULT", "verified": False,
+             "evidence_span": (49, 64), "basis": "Track stopped near net."},
+        150: {"winner_team": "B", "reason": "NET_FAULT", "verified": False,
+              "evidence_span": (149, 179), "basis": "Long gap near net."},
+    })
+
+    # 1. Short measured net gap (0.5s <= 1.0s) promotes; long net gap (4.0s via evidence_intervals) stays pending.
+    short_net = {"frame_idx": 50, "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW",
+                 "rally_window": (0, 50)}
+    long_net = {"frame_idx": 150, "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW",
+                "rally_window": (80, 150)}
+    # 149 -> 179 is exactly 1.0s; bump timestamp_s on 179 to 1.2s past 149 to exceed the 1.0s guard.
+    telem["telemetry_stream"][179]["timestamp_s"] = 149 / fps + 1.2
+    out = review.predict_rally_calls(telem, [short_net, long_net])
+    assert (out[0]["winner_team"], out[0]["fault_type"], out[0]["frame_idx"]) == ("B", "NET_FAULT", 50)
+    assert out[0]["prediction_basis"] == "Track stopped near net."
+    assert inferred_timeline_events([out[0]])[0]["source"] == "inferred"
+    assert out[1]["winner_team"] is None
+
+    # 2. Long gap carried only via evidence_intervals (not in net_guesses) also stays unresolved.
+    interval_long = {
+        "frame_idx": 60, "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW",
+        "rally_window": (0, 65), "evidence_intervals": [(60, 110)],
+        "hypotheses": [{"frame_idx": 60, "winner_team": "A", "reason": "NET_FAULT", "basis": "gap"}],
+    }
+    assert review.predict_rally_calls(telem, [interval_long])[0]["winner_team"] is None
+
+    # 3. Unopposed actionable hypothesis near the rally end promotes; mid-rally, low-signal, competing, and unknown-start do not.
+    actionable = {
+        "frame_idx": 64, "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW",
+        "rally_window": (0, 65),
+        "hypotheses": [{"frame_idx": 64, "winner_team": "A", "reason": "OUT_OF_BOUNDS", "basis": "Out bounce"}],
+    }
+    promoted, = review.predict_rally_calls(telem, [actionable])
+    assert (promoted["winner_team"], promoted["fault_type"], promoted["frame_idx"]) == ("A", "OUT_OF_BOUNDS", 64)
+    assert promoted["prediction_basis"] == "Out bounce"
+
+    mid_rally = {**actionable, "frame_idx": 20, "hypotheses": [{**actionable["hypotheses"][0], "frame_idx": 20}]}
+    assert review.predict_rally_calls(telem, [mid_rally])[0]["winner_team"] is None
+    assert review.predict_rally_calls(telem, [{**actionable, "low_signal": True}])[0]["winner_team"] is None
+    competing = {**actionable, "hypotheses": [
+        {"frame_idx": 64, "winner_team": "A", "reason": "OUT_OF_BOUNDS"},
+        {"frame_idx": 64, "winner_team": "B", "reason": "NET_FAULT"},
+    ]}
+    assert review.predict_rally_calls(telem, [competing])[0]["winner_team"] is None
+    unknown_start = {"frame_idx": 0, "winner_team": None, "reason": UNKNOWN_START_REASON}
+    assert review.predict_rally_calls(telem, [unknown_start, actionable])[1]["winner_team"] is None
+
+    # 4. Two adjacent rallies where the first shifts forward cannot collide with the second.
+    first = {
+        "frame_idx": 49, "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW",
+        "rally_window": (0, 49),
+        "hypotheses": [{"frame_idx": 50, "winner_team": "A", "reason": "OUT_OF_BOUNDS"}],
+    }
+    second = {
+        "frame_idx": 51, "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW",
+        "rally_window": (50, 51),
+        "hypotheses": [{"frame_idx": 50, "winner_team": "B", "reason": "OUT_OF_BOUNDS"}],
+    }
+    ordered = review.predict_rally_calls(telem, [first, second])
+    assert ordered[0]["frame_idx"] == 50 and ordered[0]["winner_team"] == "A"
+    assert ordered[1]["frame_idx"] == 51 and ordered[1]["winner_team"] is None
+
+    # 5. Automatic blank-start review at window[1] still finds an unopposed hypothesis inside the same rally window.
+    monkeypatch.setattr(review, "score_decisions", lambda _: [{
+        "frame_idx": 102, "winner_team": None, "rally_window": (0, 104), "low_signal": False,
+        "hypotheses": [{"frame_idx": 102, "winner_team": "A", "reason": "OUT_OF_BOUNDS", "basis": "Near-end out"}],
+    }])
+    auto_row = {"frame_idx": 104, "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW",
+                "rally_window": (0, 104)}
+    matched, = review.predict_rally_calls(telem, [auto_row])
+    assert (matched["winner_team"], matched["fault_type"], matched["frame_idx"]) == ("A", "OUT_OF_BOUNDS", 102)
+
+
+def test_fallback_rally_prediction_covers_terminal_out_exit_net_and_unreturned_while_leaving_live_play(monkeypatch):
+    monkeypatch.setattr(review, "score_decisions", lambda _: [])
+    monkeypatch.setattr(review, "unverified_net_suggestions", lambda *_: {})
+    fps = 30
+
+    def run(stream, bounces, row=None):
+        telem = {"fps": fps, "telemetry_stream": stream, "bounces": bounces}
+        event = row or {"frame_idx": stream[-1]["frame_idx"], "winner_team": None,
+                        "fault_type": "REVIEW", "reason": "REVIEW", "rally_window": (0, stream[-1]["frame_idx"])}
+        return review.predict_rally_calls(telem, [event])[0]
+
+    # 1. Terminal out bounce -> OUT_OF_BOUNDS at bounce frame.
+    stream = [{"frame_idx": i, "timestamp_s": i / fps, "ball": {"court_ft": [6.0, 12.0 - 0.5 * i]}} for i in range(40)]
+    out_pred = run(stream, [{"frame_idx": 25, "court_ft": [6.0, -2.4], "is_ground_bounce": True}])
+    assert (out_pred["winner_team"], out_pred["fault_type"], out_pred["frame_idx"]) == ("B", "OUT_OF_BOUNDS", 25)
+    assert "Ground bounce" in out_pred["prediction_basis"]
+
+    # 2. Second bounce out after in-bounds landing on same side -> UNRETURNED_WINNER (not OUT_OF_BOUNDS!).
+    second_out = run(stream, [
+        {"frame_idx": 12, "court_ft": [6.0, 8.0], "is_ground_bounce": True},
+        {"frame_idx": 25, "court_ft": [6.0, -2.4], "is_ground_bounce": True},
+    ])
+    assert (second_out["winner_team"], second_out["fault_type"], second_out["frame_idx"]) == ("A", "UNRETURNED_WINNER", 25)
+
+    # 3. Terminal out exit without bounce -> OUT_OF_BOUNDS.
+    exit_stream = [{"frame_idx": i, "timestamp_s": i / fps, "ball": {"court_ft": [10.0, 26.0 + 0.8 * i]}} for i in range(30)]
+    exit_pred = run(exit_stream, [])
+    assert (exit_pred["winner_team"], exit_pred["fault_type"], exit_pred["frame_idx"]) == ("A", "OUT_OF_BOUNDS", 29)
+
+    # 4. Terminal near-net stop -> NET_FAULT.
+    net_stream = [{"frame_idx": i, "timestamp_s": i / fps,
+                   "ball": {"court_ft": [10.0, 25.0]} if i <= 20 else None} for i in range(35)]
+    net_pred = run(net_stream, [], row={"frame_idx": 20, "winner_team": None, "fault_type": "REVIEW",
+                                        "reason": "REVIEW", "rally_window": (0, 20)})
+    assert (net_pred["winner_team"], net_pred["fault_type"], net_pred["frame_idx"]) == ("B", "NET_FAULT", 20)
+
+    # 5. Terminal in-bounds bounce with no return -> UNRETURNED_WINNER.
+    in_stream = [{"frame_idx": i, "timestamp_s": i / fps, "ball": {"court_ft": [10.0, 12.0]}} for i in range(35)]
+    in_pred = run(in_stream, [{"frame_idx": 15, "court_ft": [10.0, 12.0], "is_ground_bounce": True}])
+    assert (in_pred["winner_team"], in_pred["fault_type"]) == ("A", "UNRETURNED_WINNER")
+
+    # 6. Mid-flight live ball ending inside court far from net with no bounce -> stays unresolved!
+    live_stream = [{"frame_idx": i, "timestamp_s": i / fps, "ball": {"court_ft": [10.0, 36.0 - 0.5 * i]}} for i in range(45)]
+    live_pred = run(live_stream, [])
+    assert live_pred["winner_team"] is None
+
+
+def test_confirming_one_prediction_keeps_other_predictions_inferred_and_validates_confirm():
+    saved = {"events": [
+        {"frame_idx": 30, "winner_team": "B", "reason": "NET_FAULT", "source": "inferred",
+         "prediction_basis": "Drop at mesh"},
+        {"frame_idx": 90, "winner_team": "A", "reason": "OUT_OF_BOUNDS", "source": "inferred",
+         "prediction_basis": "Rebound past baseline"},
+        {"frame_idx": 120, "winner_team": None, "reason": "REVIEW", "source": "inferred"},
+        {"frame_idx": 140, "winner_team": "A", "reason": "NET_FAULT", "source": "inferred",
+         "state": "RALLY_SUPERSEDED_BY_REVIEW"},
+    ]}
+    confirmed = review.normalize_events([
+        {"frame_idx": 30, "original_frame_idx": 30, "winner_team": "B", "reason": "NET_FAULT", "confirm": True},
+        {"frame_idx": 90, "original_frame_idx": 90, "winner_team": "A", "reason": "OUT_OF_BOUNDS"},
+    ], saved, 0, 150)
+    assert confirmed[0] == {"frame_idx": 30, "winner_team": "B", "reason": "NET_FAULT", "source": "reviewed"}
+    assert confirmed[1] == {"frame_idx": 90, "winner_team": "A", "reason": "OUT_OF_BOUNDS", "source": "inferred",
+                            "prediction_basis": "Rebound past baseline"}
+
+    for bad in (
+        {"frame_idx": 30, "original_frame_idx": 30, "winner_team": "A", "reason": "NET_FAULT", "confirm": True},
+        {"frame_idx": 31, "original_frame_idx": 30, "winner_team": "B", "reason": "NET_FAULT", "confirm": True},
+        {"frame_idx": 120, "original_frame_idx": 120, "winner_team": None, "reason": "REVIEW", "confirm": True},
+        {"frame_idx": 140, "original_frame_idx": 140, "winner_team": "A", "reason": "NET_FAULT", "confirm": True},
+    ):
+        with pytest.raises(ValueError, match="confirmed"):
+            review.normalize_events([bad], saved, 0, 150)
+
+
+def test_result_for_includes_spoken_calls_fault_types_and_vfr_timestamps(tmp_path):
+    clip = "rally.webm"
+    (tmp_path / "clips").mkdir()
+    (tmp_path / "clips" / clip).touch()
+    stream = [{"frame_idx": i, "timestamp_s": round(i * 0.04 + (0.02 if i >= 5 else 0.0), 3), "players": [], "ball": None}
+              for i in range(10)]
+    telemetry = {"fps": 25, "variable_frame_rate": True, "telemetry_stream": stream, "bounces": []}
+    state = {"starting_score": [1, 0], "starting_serving_team": "A", "starting_server_number": 2,
+             "score_format": "doubles"}
+    events = [{"frame_idx": 6, "winner_team": "B", "source": "inferred",
+               "reason": "Near-side volley hit net", "prediction_basis": "Visible mesh rebound"}]
+    saved = {**state, "events": events, "score_review_version": 2,
+             "suggested_outcomes": [{"frame_idx": 6, "winner_team": "B", "fault_type": "NET_FAULT",
+                                     "reason": "Near-side volley hit net"}]}
+    result = review.result_for(tmp_path, clip, telemetry, saved, "rev1")
+    assert result["score_call"] == "0-1-1"
+    assert result["review"]["calls"] == [{
+        "frame_idx": 6, "before": "1-0-2", "after": "0-1-1",
+        "state": "RALLY_ENDED_SIDE_OUT", "serving_team": "B",
+        "provisional": False, "fault_type": "NET_FAULT",
+    }]
+    assert result["review"]["frame_timestamps"] == {r["frame_idx"]: r["timestamp_s"] for r in stream}
+    assert review.result_for(tmp_path, clip, {**telemetry, "variable_frame_rate": False}, saved, "rev1")["review"]["frame_timestamps"] == {}

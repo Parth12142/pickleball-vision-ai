@@ -1,0 +1,70 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_3532837dc7aa472bff062a7b.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 104,
+      "winner_team": "A",
+      "reason": "NET_FAULT",
+      "source": "reviewed",
+      "serve_frame": 24,
+      "serve_team": "B",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 132,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 131,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: rally ending could not be determined",
+    "serve_frame": 24,
+    "serve_team": "B",
+    "rally_window": [
+      24,
+      131
+    ]
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 131,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: rally ending could not be determined",
+      "serve_frame": 24,
+      "serve_team": "B",
+      "rally_window": [
+        24,
+        131
+      ]
+    }
+  ],
+  "manual_reviewed_at_ns": 1797320659883672898
+}

@@ -15,6 +15,8 @@ import cv2
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from frontend.clip_score_review import predict_rally_calls
+from pbbase.review_reuse import matching_review
 from pbbase.rules import MatchScoreTracker
 from pbbase.rules.basic_scoring import score_clip_rallies
 from pbbase.rules.general_scoring import (
@@ -99,8 +101,8 @@ class Result:
     missing_review: int
 
 
-def load_telemetry(name, directories, aliases=()):
-    clip = ROOT / "clips" / name
+def load_telemetry(name, directories, aliases=(), *, clips_dir=None):
+    clip = (clips_dir or (ROOT / "clips")) / name
     stems = dict.fromkeys((clip.stem, clip.resolve().stem, *(Path(alias).stem for alias in aliases)))
     for directory in directories:
         for stem in stems:
@@ -126,15 +128,16 @@ def track_fresh_clip(clip):
         if not capture.isOpened():
             raise ValueError(f"Could not open {clip}")
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
     finally:
         capture.release()
-    pipeline = BasePerceptionPipeline(**clip_lab_model_options(ROOT, width))
+    pipeline = BasePerceptionPipeline(**clip_lab_model_options(ROOT, width, height))
     telemetry = pipeline.process_video(str(clip), use_saved_calibration=False)
     return telemetry, pipeline.ball_detector
 
 
-def describe_telemetry(name, telemetry, path):
-    capture = cv2.VideoCapture(str(ROOT / "clips" / name))
+def describe_telemetry(name, telemetry, path, *, clips_dir=None):
+    capture = cv2.VideoCapture(str((clips_dir or (ROOT / "clips")) / name))
     try:
         total = round(capture.get(cv2.CAP_PROP_FRAME_COUNT))
     finally:
@@ -229,7 +232,8 @@ def measure_overlay(labels, entry, predictions, overlay):
 
 
 def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=None, overlay_results=None,
-                  serve_probe=None, *, clip_lab=False, ball_detector=None, full_clip=True, with_review_feedback=False):
+                  serve_probe=None, *, clip_lab=False, ball_detector=None, full_clip=True, with_review_feedback=False,
+                  website_predictions=True, automatic_doubles=False, clips_dir=None):
     labels = sorted((r for r in entry["rallies"] if r.get("verified") is True),
                     key=lambda rally: rally["end_frame"])
     unverified = [r for r in entry["rallies"] if r.get("verified") is not True]
@@ -240,28 +244,34 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=
     start, fmt = entry["starting_score"], entry["score_format"]
     number = entry["starting_server_number"] if fmt == "doubles" else None
     known_start = start is not None and fmt and confirmed_serve and (fmt != "doubles" or number in (1, 2))
-    if clip_lab and not known_start:
-        raise ValueError(f"{name}: verified starting score and serve are required for the Clip Lab benchmark")
-    result = MatchScoreTracker().analyze_clip_telemetry(
-        telem, assume_serve_start=False, initial_serving_team=serving, enable_nvz_faults=False
-    )
-    frames = result["frame_rules"]
-    if any(not frames[0]["frame_idx"] <= r["start_frame"] <= r["end_frame"] <= frames[-1]["frame_idx"]
-           for r in labels):
-        raise ValueError(f"{name}: saved telemetry does not cover the labeled rally frames")
+    if clip_lab and not automatic_doubles and not known_start:
+        raise ValueError(f"{name}: verified starting score and serve are required for configured Clip Lab benchmark")
+    source = (clips_dir or (ROOT / "clips")) / name
     windows = general_rally_windows(telem)
     if clip_lab:
         from pbbase.feedback_store import ReviewFeedback, load_feedback
-        source = ROOT / "clips" / name
         review_feedback = (load_feedback(ROOT, source, cache_model=False) if with_review_feedback
                            else ReviewFeedback([], {}, {}, 0))
-        _, events = score_clip_rallies(
-            telem, automatic_doubles=False, starting_state_known=True,
+        detected_serving, events = score_clip_rallies(
+            telem, automatic_doubles=automatic_doubles, starting_state_known=not automatic_doubles,
             video_path=source, ball_detector=ball_detector, review_feedback=review_feedback,
         )
+        if website_predictions and (not automatic_doubles or detected_serving):
+            events = predict_rally_calls(telem, events)
+        if automatic_doubles:
+            eff_start, eff_serving, eff_number, eff_fmt = [0, 0], detected_serving or "A", 2, "doubles"
+        else:
+            eff_start, eff_serving, eff_number, eff_fmt = start, serving, number, fmt
+        result = MatchScoreTracker().analyze_clip_telemetry(
+            telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False
+        )
+        frames = result["frame_rules"]
+        if any(not frames[0]["frame_idx"] <= r["start_frame"] <= r["end_frame"] <= frames[-1]["frame_idx"]
+               for r in labels):
+            raise ValueError(f"{name}: saved telemetry does not cover the labeled rally frames")
         windows = sorted({event["rally_window"] for event in events if event.get("rally_window")})
         audit = apply_score_timeline(
-            frames, start, serving, number, fmt, inferred_timeline_events(events),
+            frames, eff_start, eff_serving, eff_number, eff_fmt, inferred_timeline_events(events),
             no_rally=not events and no_rally_detected(telem),
         )
         # Compare the actual score decisions, including serving-order review.
@@ -269,6 +279,13 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=
                    "reason": row["reason"]} for event, row in zip(events, audit)
                   if row["state"] != "RALLY_SUPERSEDED_BY_REVIEW"]
     else:
+        result = MatchScoreTracker().analyze_clip_telemetry(
+            telem, assume_serve_start=False, initial_serving_team=serving, enable_nvz_faults=False
+        )
+        frames = result["frame_rules"]
+        if any(not frames[0]["frame_idx"] <= r["start_frame"] <= r["end_frame"] <= frames[-1]["frame_idx"]
+               for r in labels):
+            raise ValueError(f"{name}: saved telemetry does not cover the labeled rally frames")
         events = score_decisions(telem, windows=windows)
     if serve_probe is not None:
         serve_probe[name] = [(event["frame_idx"], event["serve_landing"], event["debug_only"])
@@ -348,7 +365,7 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=
     reviewed_misses = len(pair_ordered(unresolved, reviews, review_distance))
     score_match = None
     score_finalized = None
-    if start is not None and fmt and (confirmed_serve or fmt == "rally") and (fmt != "doubles" or number):
+    if not automatic_doubles and start is not None and fmt and (confirmed_serve or fmt == "rally") and (fmt != "doubles" or number):
         expected = None if unverified or (clip_lab and not full_clip) else expected_score(
             start, serving, number, fmt, labels
         )
@@ -391,13 +408,23 @@ def summary(results, *, clip_lab=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ground-truth", type=Path, default=ROOT / "tests" / "ground_truth.json")
+    parser.add_argument("--clips-dir", type=Path, default=None,
+                        help="Source clips directory (defaults to clips/; use a separate directory for unseen holdouts).")
     parser.add_argument("--telemetry-dir", type=Path, action="append")
     parser.add_argument("--clip-lab", action="store_true",
-                        help="Replay Clip Lab scoring with verified opening scores and model-backed recovery.")
+                        help="Replay the website Clip Lab scoring pipeline (includes predict_rally_calls).")
+    parser.add_argument("--no-website-predictions", action="store_true",
+                        help="Disable website predict_rally_calls() step to inspect raw score_clip_rallies() only.")
+    parser.add_argument("--automatic-doubles", action="store_true",
+                        help="Evaluate blank-start automatic doubles scoring without supplying verified starting scores.")
     parser.add_argument("--fresh", action="store_true",
                         help="Run Clip Lab tracking from the original videos without saved pins or telemetry.")
     parser.add_argument("--with-review-feedback", action="store_true",
                         help="Include saved manual rally reviews from other videos in the Clip Lab replay.")
+    parser.add_argument("--exclude-reviewed", action="store_true",
+                        help="Exclude clips whose video bytes already have a saved manual review (unseen-video check).")
+    parser.add_argument("--report-review-reuse", action="store_true",
+                        help="Report clips eligible for exact-file review reuse separately (never counted as predicted).")
     parser.add_argument("--boundary-seconds", type=float, default=0.5)
     parser.add_argument("--leave-one-out", action="store_true", help="Report metrics with each clip excluded in turn.")
     parser.add_argument("--probe-net-endings", action="store_true",
@@ -412,46 +439,70 @@ def main():
         parser.error("--boundary-seconds must be nonnegative")
     if args.with_review_feedback and not args.clip_lab:
         parser.error("--with-review-feedback requires --clip-lab")
+    if args.automatic_doubles and not args.clip_lab:
+        parser.error("--automatic-doubles requires --clip-lab")
+    if args.no_website_predictions and not args.clip_lab:
+        parser.error("--no-website-predictions requires --clip-lab")
     if args.fresh and (not args.clip_lab or args.telemetry_dir):
         parser.error("--fresh requires --clip-lab and reads videos instead of --telemetry-dir")
+    clips_dir = args.clips_dir or (ROOT / "clips")
     current_telemetry = [ROOT / "output-JSON", ROOT / "outputs"]
     directories = args.telemetry_dir or (current_telemetry if args.clip_lab else [BACKUP_TELEMETRY, *current_telemetry])
     detector = None
+    website_preds = not args.no_website_predictions
+    mode_desc = "automatic doubles (blank start)" if args.automatic_doubles else "verified opening scores and serves"
+    pred_desc = "with website predict_rally_calls()" if website_preds else "raw score_clip_rallies() only"
     if args.fresh:
-        print("Fresh Clip Lab tracking with verified opening states and no saved court pins.")
+        print(f"Fresh Clip Lab tracking ({mode_desc}, {pred_desc}, no saved court pins).")
     elif args.clip_lab:
         from pbbase.models.detector import BallDetector
         detector = BallDetector(conf_thresh=0.08)
-        print("Clip Lab scoring from saved telemetry, using verified opening scores and serves.")
+        print(f"Clip Lab scoring from saved telemetry ({mode_desc}, {pred_desc}).")
     net_probe = {2.0: [], 4.0: [], 6.0: []} if args.probe_net_endings else None
     serve_probe = {} if args.probe_serve_landings else None
     overlay_results = {}
+    reused_reports = []
     try:
         aliases = {}
         manifest = args.ground_truth.with_suffix(".sources.json")
-        entries = verified_unique_clips(json.loads(args.ground_truth.read_text())["clips"], ROOT / "clips", aliases,
+        entries = verified_unique_clips(json.loads(args.ground_truth.read_text())["clips"], clips_dir, aliases,
                                         source_hashes=json.loads(manifest.read_text()) if manifest.is_file() else None)
         overlays = json.loads(args.overlay_probe.read_text()) if args.overlay_probe else None
         results = []
         for name, entry in entries.items():
+            clip_path = clips_dir / name
+            reused_from = matching_review(ROOT, clip_path) if (args.report_review_reuse or args.exclude_reviewed) else None
+            if reused_from is not None:
+                reused_reports.append((name, reused_from))
+                if args.exclude_reviewed:
+                    print(f"Excluded previously reviewed clip from unseen evaluation: {name} (matches {reused_from})")
+                    continue
             overlay = None
             if overlays is not None:
-                with (ROOT / "clips" / name).open("rb") as source:
+                with clip_path.open("rb") as source:
                     overlay = overlays[file_digest(source, "sha256").hexdigest()]
             if args.fresh:
-                source = ROOT / "clips" / name
-                telem, detector = track_fresh_clip(source)
+                source = clip_path
+                telem, detector = track_fresh_clip(clip_path)
             else:
-                telem, source = load_telemetry(name, directories, aliases[name])
-            full_clip = describe_telemetry(name, telem, source)
+                telem, source = load_telemetry(name, directories, aliases[name], clips_dir=clips_dir)
+            full_clip = describe_telemetry(name, telem, source, clips_dir=clips_dir)
             results.append(evaluate_clip(name, entry, telem, args.boundary_seconds,
                                          net_probe, overlay, overlay_results, serve_probe,
                                          clip_lab=args.clip_lab, ball_detector=detector, full_clip=full_clip,
-                                         with_review_feedback=args.with_review_feedback))
+                                         with_review_feedback=args.with_review_feedback,
+                                         website_predictions=website_preds,
+                                         automatic_doubles=args.automatic_doubles,
+                                         clips_dir=clips_dir))
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     if not results:
         parser.exit(1, "No verified clips to evaluate.\n")
+    if args.report_review_reuse:
+        print(f"Previously reviewed clips eligible for exact-file reuse (tracked separately, never scored as predictions): "
+              f"{len(reused_reports)}/{len(entries)}")
+        for name, matched in reused_reports:
+            print(f"  reuse: {name} -> {matched}")
     print(f"Boundary tolerance: {args.boundary_seconds:g}s. Split F1 lists matched/labeled/predicted windows.")
     print("Outcome counts winner + reason. Timing is mean absolute frame error (paired outcomes).")
     print("Incorrect calls includes incorrect and extra emitted outcomes. REVIEW is not an outcome.")

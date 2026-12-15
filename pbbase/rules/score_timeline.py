@@ -49,6 +49,7 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
     known_start = not any(str(event.get('reason', '')).startswith(UNKNOWN_START_REASON) for event in events)
     estimated = False
     last_state = 'RALLY_LIVE'
+    last_call = None
     last_event_frame: Optional[int] = None
     audit: List[Dict[str, Any]] = []
     resolved_frames = set()
@@ -101,17 +102,22 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
                 last_state = 'RALLY_ENDED_SIDE_OUT'
             if winner is not None and known_start:
                 resolved_frames.add(ev['frame_idx'])
+            last_call = (winner, ev.get('reason')) if winner is not None and known_start else None
             audit.append({**ev, 'before': before, 'after': None if winner is None or not known_start else {
                 'score': score.copy(), 'serving_team': serving, 'server_number': number},
                 'state': last_state, 'provisional': uncertain and known_start and winner is not None})
             event_index += 1
         if known_start and last_event_frame is not None and fi - last_event_frame >= max(1, highlight_frames):
             last_state = 'RALLY_LIVE'
+            last_call = None
         call = f"{score[0 if serving == 'A' else 1]}-{score[1 if serving == 'A' else 0]}"
         if number is not None:
             call += f'-{number}'
         rule.pop('rally_score', None)
         rule.pop('rally_winner', None)
+        rule.pop('score_event', None)
+        if last_call is not None:
+            rule['score_event'] = last_call
         rule.update(score_a=score[0], score_b=score[1], serving_team=serving,
                     receiving_team='B' if serving == 'A' else 'A', server_number=number,
                     score_call=NO_RALLY_LABEL if no_rally else call, score_unverified=uncertain,

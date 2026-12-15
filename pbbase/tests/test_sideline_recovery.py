@@ -6,6 +6,63 @@ from pbbase.rules import sideline_recovery
 
 
 @pytest.mark.parametrize("case", [
+    "clear", "mirrored", "backward_spot", "ambiguous", "missing", "wrong_team",
+    "wrong_color", "overlap", "no_contact", "two_contacts", "bad_path",
+])
+def test_volley_replays_incoming_ball_when_tracker_follows_a_player(case):
+    def side(x):
+        return 640 - x if case == "mirrored" else x
+
+    def player(a, b, depth):
+        lo, hi = sorted((side(a), side(b)))
+        return {"box": (lo, 100, hi, 220), "court_ft": (10, depth)}
+
+    far = player(260, 330, 12)
+    near = player(340, 410, 32)
+    frames = {k: {"players": [far]} for k in range(18)}
+    frames[13]["players"] = [near] if case != "overlap" else [near, player(280, 360, 12)]
+    frames[15]["players"] = [near, far]
+    if case == "wrong_team":
+        frames[9]["players"] = [player(300, 340, 32)]
+    points = {9: (320, 158), 10: (329, 162), 11: (338, 166), 13: (360, 178)}
+    if case == "missing":
+        del points[10]
+    elif case == "bad_path":
+        points[10] = (323, 165)
+    elif case == "no_contact":
+        del points[13]
+    elif case == "two_contacts":
+        frames[12]["players"] = [near]
+        points[12] = (375, 182)
+
+    class Capture:
+        def set(self, _, index):
+            self.index = index
+            return True
+
+        def read(self):
+            k = self.index
+            self.index += 1
+            image = np.zeros((320, 640, 3), np.uint8)
+            if k in points:
+                x, y = points[k]
+                color = (230, 45, 16) if case == "wrong_color" and k == 10 else (0, 240, 180)
+                cv2.circle(image, (side(x), y), 3, color, -1)
+            if k == 10 and case in ("ambiguous", "backward_spot"):
+                x = 343 if case == "ambiguous" else 294
+                cv2.circle(image, (side(x), 163), 3, (0, 240, 180), -1)
+            return True, image
+
+    # The initial track is on the player's cap. Reconstruct both legs from the video.
+    lead = [(k, (side(310), 115)) for k in range(9, 14)]
+    flight = [(15 + i, (side(322 - i * 19), 164 - i * 7)) for i in range(3)]
+    hit = sideline_recovery._volley(
+        Capture(), lead, flight, frames, [38, 240, 245], 1 if case == "mirrored" else -1, 60, 30)
+    expected = 13 if case in ("clear", "mirrored", "backward_spot") else None
+    assert hit == expected
+
+
+@pytest.mark.parametrize("case", [
     "clear", "mirrored", "overlap", "no_screen", "no_approach", "no_anchor", "switched",
     "lost", "wrong_color", "no_turn", "inconsistent", "competing_spot", "truncated",
 ])

@@ -3,7 +3,8 @@
 from math import dist
 
 from pbbase.court.homography import CourtGeometry
-from pbbase.rules.general_scoring import court_team
+from pbbase.rules.exchange_replay import replay_return
+from pbbase.rules.general_scoring import GROUPED_REVIEW_PREFIX, court_team
 from pbbase.rules.net_recovery import _net_section, net_projection
 from pbbase.rules.shot_replay import direct_pixels, replay_high_exchange
 
@@ -15,17 +16,24 @@ def opening_serve_from_reception(track, frames, bounces, fps):
     start = min(frames)
     first = track[0][0]
     landing = int(bounces[0]["frame_idx"])
-    in_flight = abs(track[0][1][1] - CourtGeometry.NET_Y_FT) <= 3
-    if not (first - start <= fps and (in_flight or first - start >= 0.12 * fps)
-            and 2 <= landing - first <= 0.60 * fps
-            and landing - start <= 1.35 * fps):
-        return None
     x, y = bounces[0]["court_ft"]
     width, length = CourtGeometry.WIDTH_FT, CourtGeometry.LENGTH_FT
     middle = width / 2
     if not (0 < x < width and abs(x - middle) >= 1 and 0 < min(y, length - y) < 12):
         return None
     receiver = court_team((x, y))
+    first_depth = track[0][1][1] if receiver == "B" else length - track[0][1][1]
+    landing_depth = y if receiver == "B" else length - y
+    # A clip can begin just after the serve has crossed the net, so an airborne
+    # ball projects well past the net while still travelling deep into the box.
+    in_flight = (
+        abs(track[0][1][1] - CourtGeometry.NET_Y_FT) <= 3
+        or (first_depth >= 8 and first_depth - landing_depth >= 4)
+    )
+    if not (first - start <= fps and (in_flight or first - start >= 0.12 * fps)
+            and 2 <= landing - first <= 0.60 * fps
+            and landing - start <= 1.35 * fps):
+        return None
     if any(court_team(p) != receiver for f, p in track if f <= landing):
         return None
 
@@ -48,6 +56,7 @@ def opening_serve_from_reception(track, frames, bounces, fps):
     # The serving pair waits deep on opposite wings. The receiving partner
     # is already at the kitchen and the receiver is behind the landing.
     roles = None
+    nvz_depth = CourtGeometry.NET_Y_FT - CourtGeometry.NVZ_DEPTH_FT
     for f in (start, (start + landing) // 2, landing):
         if f not in frames:
             return None
@@ -60,7 +69,7 @@ def opening_serve_from_reception(track, frames, bounces, fps):
             depth = v if receiver == "B" else length - v
             if -8 <= depth <= min(4, min(y, length - y)) and abs(u - x) <= 5 and (u - middle) * direction > 0:
                 role = "receiver"
-            elif abs(depth - (CourtGeometry.NET_Y_FT - CourtGeometry.NVZ_DEPTH_FT)) <= 3:
+            elif nvz_depth - 5 <= depth <= nvz_depth + 3:
                 role = "partner"
             elif length - 4 <= depth <= length + 8:
                 role = "left" if u < middle else "right"
@@ -140,32 +149,89 @@ def _replayable_loss(event, window, telemetry, fps):
                and b.get("court_ft") and b.get("is_ground_bounce", True))
 
 
+def _return_candidate(previous, window, event, telemetry, frames, fps):
+    """Keep independent faults, ambiguous serves and earlier decisions intact."""
+    landing = previous.get("serve_landing") or {}
+    if (previous.get("winner_team") or previous.get("next_serve_frame") is not None or previous.get("next_serve")
+            or previous.get("confirmed_out_landing") or previous.get("same_rally_review_frame") is not None
+            or (previous.get("confidence") or 0) > 0.4
+            or (landing and landing.get("status") != "legal"
+                and not (landing.get("status") == "unknown" and not landing.get("opening_supported")))):
+        return False
+    # A weak stall at the loss itself can be disproved by a replay. An
+    # earlier hypothesis or a possible line call is an independent review.
+    if any(h.get("verified") or h.get("actionable") or h.get("reason") != "NET_FAULT"
+           or h.get("frame_idx") != window[1]
+           for h in previous.get("hypotheses", [])):
+        return False
+    if event.get("winner_team") and (not event.get("observed_in_bounds") or previous.get("hypotheses")
+                                     or event.get("fault_type") != "UNRETURNED_WINNER"):
+        return False
+    for bounce in telemetry.get("bounces", []):
+        k = bounce["frame_idx"]
+        if not window[0] <= k <= window[1] or not bounce.get("is_ground_bounce", True):
+            continue
+        point = bounce.get("court_ft")
+        if not point:
+            return False
+        if (0 <= point[0] <= CourtGeometry.WIDTH_FT and 0 <= point[1] <= CourtGeometry.LENGTH_FT
+                and window[1] - k > 0.4 * fps):
+            continue
+        # A drop serve can begin with a bounce behind the near baseline.
+        # Require a direct launch from there, with no preceding cross-net shot.
+        if (window[0] != min(frames) or k - window[0] > fps or not 0 < point[0] < CourtGeometry.WIDTH_FT
+                or abs(point[1] - CourtGeometry.LENGTH_FT) > 3
+                or any((b := frames[f].get("ball")) and b.get("court_ft") and court_team(b["court_ft"]) == "B"
+                       for f in range(window[0], k) if f in frames)):
+            return False
+        launch = direct_pixels(((f, None) for f in range(k, window[1] + 1) if f in frames), frames)
+        if (len(launch) < 5 or launch[0][0] != k or launch[4][0] - k > 0.25 * fps
+                or frames[k]["ball"].get("track_id") is None
+                or any(frames[f]["ball"].get("track_id") != frames[k]["ball"]["track_id"] for f, _ in launch)
+                or not any((depth := frames[f]["ball"].get("court_ft")) and court_team(depth) == "B"
+                           for f, _ in launch)
+                or any(q[1] >= p[1] for (_, p), (_, q) in zip(launch[:4], launch[1:5]))):
+            return False
+    return True
+
+
+def _gaps(event):
+    return event.get("ball_gaps") or ([event["ball_gap"]] if "ball_gap" in event else [])
+
+
 def join_continuous_play(decisions, telemetry, frames, starts, fps, video_path=None):
-    """Keep a mid-exchange loss with its independently verified ending."""
+    """Join an interrupted exchange, retaining its final call or review."""
     if len(decisions) < 2:
         return decisions
     joined = []
     for event in decisions:
         departure = event.get("replayed_departure_frame")
-        while (joined and event["winner_team"] and departure and "serve_frame" not in event
-               and "same_rally_review_frame" not in event):
+        while joined and "serve_frame" not in event and "same_rally_review_frame" not in event:
             previous = joined[-1]
             earlier, window = previous.get("rally_window"), event.get("rally_window")
-            if (not earlier or not window or window[0] in starts or departure - window[0] <= fps
+            if (not earlier or not window or window[0] in starts or previous.get("next_serve")
                     or window[0] - earlier[1] <= round(fps)):
                 break
             projection = net_projection(telemetry)
-            continuous = (_only_in_flight_loss(previous, earlier, telemetry)
-                          and _active_exchange(frames, earlier[1], window[0], projection, fps))
-            if not continuous and not (_replayable_loss(previous, earlier, telemetry, fps)
-                                       and replay_high_exchange(video_path, frames, earlier[1], window[0],
-                                                                projection, fps)):
+            continuous = False
+            if event["winner_team"] and departure and departure - window[0] > fps:
+                continuous = (_only_in_flight_loss(previous, earlier, telemetry)
+                              and _active_exchange(frames, earlier[1], window[0], projection, fps))
+                if not continuous and _replayable_loss(previous, earlier, telemetry, fps):
+                    continuous = replay_high_exchange(video_path, frames, earlier[1], window[0], projection, fps)
+            if not continuous and not (
+                    _return_candidate(previous, earlier, event, telemetry, frames, fps)
+                    and replay_return(video_path, frames, earlier[1], window[0], projection, fps,
+                                      pending=not event["winner_team"])):
                 break
             joined.pop()
-            gap = (earlier[1] + 1, window[0] - 1)
-            if event.get("ball_gap"):
-                event = {**event, "ball_gaps": [gap, *event.get("ball_gaps", [event["ball_gap"]])]}
-            event = {**event, "rally_window": (earlier[0], window[1]), "ball_gap": gap}
+            gaps = [*_gaps(previous), (earlier[1] + 1, window[0] - 1), *_gaps(event)]
+            event = {**event, "rally_window": (earlier[0], window[1]), "ball_gap": gaps[0]}
+            if len(gaps) > 1:
+                event["ball_gaps"] = gaps
+            if event.get("reason", "").startswith(GROUPED_REVIEW_PREFIX):
+                event["reason"] = (f"{GROUPED_REVIEW_PREFIX} f{event['frame_idx']} "
+                                   f"(window f{earlier[0]}–{window[1]})")
             if earlier[0] in starts:
                 event.update(serve_frame=earlier[0], serve_team=starts[earlier[0]])
         joined.append(event)
@@ -252,9 +318,31 @@ def _baseline_dribble(pixels, frames, launch, server, fps):
                     for i, ((f, p), (g, q)) in enumerate(zip(pixels, pixels[1:]))))
 
 
+def _collected_after_pass(previous, pixels, frames, fps):
+    """A short toss back to the defender after a second bounce outside the sideline."""
+    proof = previous.get("rebound_frame")
+    if (not previous.get("observed_in_bounds") or not proof or previous.get("winner_team") != "A"
+            or previous.get("same_rally_review_frame") is not None or len(pixels) < 5
+            or not 0 < pixels[0][0] - proof < 2 * fps or pixels[-1][0] - pixels[0][0] > 0.65 * fps):
+        return False
+    width = CourtGeometry.WIDTH_FT
+    positions = [frames[k]["ball"].get("court_ft") for k, _ in pixels]
+    if not all(p and abs(p[1]) < 6 for p in positions):
+        return False
+    edge = width if positions[0][0] > width else 0
+    direction = 1 if edge == width else -1
+    if (not all((p[0] - edge) * direction > 1 for p in positions)
+            or any((q[0] - p[0]) * direction >= 0 for (_, p), (_, q) in zip(pixels, pixels[1:]))):
+        return False
+    last = frames[pixels[-1][0]]
+    return any(p.get("court_ft") and not p.get("is_coasting") and abs(p["court_ft"][0] - edge) < 3
+               and abs(p["court_ft"][1]) < 4 and _ball_at_player(last, p) for p in last.get("players", []))
+
+
 def without_pickup_reviews(decisions, telemetry, frames, starts, fps, observed_serves=()):
     """Remove unscored handling between rallies only with evidence of a pickup or serve."""
-    if not observed_serves and not any(d.get("net_mesh_contact") for d in decisions[:-1]):
+    if not observed_serves and not any(d.get("net_mesh_contact") or d.get("observed_in_bounds")
+                                       for d in decisions[:-1]):
         return decisions
     projection = net_projection(telemetry)
     result = []
@@ -271,6 +359,8 @@ def without_pickup_reviews(decisions, telemetry, frames, starts, fps, observed_s
                 continue
             if (result and result[-1].get("net_mesh_contact") and result[-1]["winner_team"]
                     and _dead_ball_toss(result[-1], pixels, frames, projection, fps)):
+                continue
+            if result and not event.get("hypotheses") and _collected_after_pass(result[-1], pixels, frames, fps):
                 continue
         result.append(event)
     return result

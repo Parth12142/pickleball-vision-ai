@@ -378,19 +378,25 @@ def _infer_window_outcome(
     )
 
     # 1. Out-of-bounds ground bounce
+    previous_landing = win_start - 1
     for bounce in ground_bounces:
         point = bounce.get("court_ft")
         if point is None:
             continue
+        frame = int(bounce["frame_idx"])
+        shot_start = previous_landing
+        previous_landing = frame
         x, y = float(point[0]), float(point[1])
         if not (0.0 <= x <= CourtGeometry.WIDTH_FT and 0.0 <= y <= CourtGeometry.LENGTH_FT):
-            frame = int(bounce["frame_idx"])
             landing_is_far = y < CourtGeometry.NET_Y_FT
             lookback = max(1, int(round(fps * 1.5)))
             origin_seen = False
+            # Only the first landing of a shot can be out. A ball which
+            # bounced in and then skipped wide cannot borrow the crossing
+            # from before that in-bounds bounce.
             for fr in stream:
                 fi = int(fr.get("frame_idx", -1))
-                if not max(win_start, frame - lookback) <= fi < frame:
+                if not max(win_start, shot_start, frame - lookback) <= fi < frame:
                     continue
                 ball = fr.get("ball") or {}
                 court = ball.get("court_ft")

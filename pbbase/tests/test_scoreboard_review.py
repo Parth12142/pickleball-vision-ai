@@ -70,6 +70,43 @@ class ScoreboardReviewTests(unittest.TestCase):
                 self.assertIn(label, self.labels({'rally_state': state}))
                 self.assertIn('SCORE REVIEW', self.labels({'rally_state': state, 'score_unverified': True}))
 
+    def test_clip_lab_scoreboard_labels_predicted_vs_confirmed_calls_and_clears_controls(self):
+        frames = [{'frame_idx': i} for i in range(6)]
+        apply_score_timeline(frames, [1, 0], 'A', 2, 'doubles',
+                             [{'frame_idx': 2, 'winner_team': 'B', 'source': 'inferred', 'reason': 'NET_FAULT'}],
+                             highlight_frames=2)
+        self.assertNotIn('score_event', frames[1])
+        self.assertEqual(frames[2]['score_event'], ('B', 'NET_FAULT'))
+        self.assertEqual(frames[3]['score_event'], ('B', 'NET_FAULT'))
+        self.assertNotIn('score_event', frames[4])
+
+        animator = BroadcastAnimator(calibrator=None, fps=25.0, clip_lab=True)
+        canvas = np.zeros((720, 1280, 3), dtype=np.uint8)
+        with (patch('pbbase.court.broadcast_fx.cv2.putText', return_value=canvas) as put_text,
+              patch('pbbase.court.broadcast_fx.cv2.rectangle', return_value=canvas) as rect):
+            animator._draw_scoreboard_overlay(canvas, frames[2])
+            est_labels = [call.args[1] for call in put_text.call_args_list]
+            top_y = min(call.args[1][1] for call in rect.call_args_list)
+        self.assertIn('EST. B WINS - NET FAULT', est_labels)
+        self.assertIn('0-1-1', est_labels)
+        self.assertEqual(top_y, 12)
+
+        confirmed_frames = [{'frame_idx': i} for i in range(4)]
+        apply_score_timeline(confirmed_frames, [0, 0], 'A', 2, 'doubles',
+                             [{'frame_idx': 1, 'winner_team': 'A', 'source': 'reviewed', 'reason': 'UNRETURNED_WINNER'}],
+                             highlight_frames=2)
+        with patch('pbbase.court.broadcast_fx.cv2.putText', return_value=canvas) as put_text:
+            animator._draw_scoreboard_overlay(canvas, confirmed_frames[1])
+            confirmed_labels = [call.args[1] for call in put_text.call_args_list]
+        self.assertIn('A WINS - UNRETURNED', confirmed_labels)
+        self.assertIn('1-0-2', confirmed_labels)
+
+        with patch('pbbase.court.broadcast_fx.cv2.putText', return_value=canvas) as put_text:
+            animator._draw_telemetry_header_hud(canvas, 164, [], None, timestamp_s=6.56)
+            hud_labels = [call.args[1] for call in put_text.call_args_list]
+        self.assertTrue(any('00:06.56' in label for label in hud_labels))
+        self.assertTrue(any('FRAME 164' in label for label in hud_labels))
+
 
 if __name__ == '__main__':
     unittest.main()

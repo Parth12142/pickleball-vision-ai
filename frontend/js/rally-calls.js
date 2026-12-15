@@ -1,0 +1,281 @@
+// Frame numbers match the zero-based tracking stream, including variable-rate WebM uploads.
+const video = document.getElementById('clip-output');
+const back = document.getElementById('clip-step-back');
+const next = document.getElementById('clip-step-next');
+const readout = document.getElementById('clip-frame-readout');
+const list = document.getElementById('clip-calls');
+let timeline;
+let pendingFrame = null;
+
+function timeAt(frame) {
+  return timeline.frame_timestamps?.[frame] ?? frame / timeline.fps;
+}
+
+function frameAtPlayhead() {
+  let lo = timeline.first_frame;
+  let hi = timeline.last_frame;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (timeAt(mid) <= video.currentTime + 0.0005) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+function updateReadout() {
+  back.disabled = next.disabled = !timeline || !video.readyState;
+  if (!timeline || !video.readyState) {
+    readout.textContent = '';
+    return;
+  }
+  const frame = frameAtPlayhead();
+  readout.textContent = 'Frame ' + frame + ' · ' + timeAt(frame).toFixed(2) + ' s';
+  back.disabled = frame <= timeline.first_frame;
+  next.disabled = frame >= timeline.last_frame;
+}
+
+function applyJump(frame) {
+  if (!timeline || !Number.isInteger(frame) || frame < timeline.first_frame || frame > timeline.last_frame) return;
+  video.pause();
+  // Seek inside the frame to tolerate rounding to the encoder's time base.
+  const t = timeAt(frame);
+  const duration = frame < timeline.last_frame ? timeAt(frame + 1) - t : 1 / timeline.fps;
+  video.currentTime = t + Math.max(0, duration) * 0.4;
+}
+
+export function jumpToCall(frame) {
+  if (!timeline || !Number.isInteger(frame) || frame < timeline.first_frame || frame > timeline.last_frame) return;
+  if (video.readyState < 1) {
+    pendingFrame = frame;
+    return;
+  }
+  pendingFrame = null;
+  applyJump(frame);
+}
+
+video.addEventListener('loadedmetadata', () => {
+  if (pendingFrame !== null) {
+    const frame = pendingFrame;
+    pendingFrame = null;
+    applyJump(frame);
+  }
+  updateReadout();
+});
+for (const type of ['loadeddata', 'timeupdate', 'seeked', 'emptied']) video.addEventListener(type, updateReadout);
+back.addEventListener('click', () => jumpToCall(frameAtPlayhead() - 1));
+next.addEventListener('click', () => jumpToCall(frameAtPlayhead() + 1));
+
+function element(tag, text, className) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+
+function button(text, action, primary = false) {
+  const el = element('button', text, primary ? 'clip-submit' : 'clip-secondary');
+  el.type = 'button';
+  el.addEventListener('click', action);
+  return el;
+}
+
+function field(label, input) {
+  const el = element('label', label);
+  el.append(input);
+  return el;
+}
+
+function reasonText(reason) {
+  if (!reason) return '';
+  if (!/^[A-Z_]+$/.test(reason)) return reason;
+  const text = reason.replaceAll('_', ' ').toLowerCase();
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+function correctionForm(event, call, onSave, cancel) {
+  const form = element('form', '', 'clip-score-grid');
+  const winner = element('select');
+  winner.append(new Option('Select the winner', ''), new Option('Team A (Near)', 'A'),
+    new Option('Team B (Far)', 'B'), new Option('No rally at this frame', 'none'));
+  winner.value = event.winner_team || '';
+  winner.required = true;
+  const reason = element('select');
+  reason.append(new Option('Select reason', ''));
+  for (const name of timeline.reasons) reason.append(new Option(reasonText(name), name));
+  reason.value = call?.fault_type || event.reason || '';
+  reason.required = true;
+  const frame = element('input');
+  frame.type = 'number';
+  frame.min = timeline.first_frame;
+  frame.max = timeline.last_frame;
+  frame.step = 1;
+  frame.required = true;
+  frame.value = event.frame_idx;
+  frame.addEventListener('change', () => jumpToCall(frame.valueAsNumber));
+  winner.addEventListener('change', () => {
+    frame.disabled = reason.disabled = winner.value === 'none';
+  });
+  const actions = element('div', '', 'clip-call-actions');
+  const save = element('button', 'Update scoreboard', 'clip-submit');
+  save.type = 'submit';
+  actions.append(save, button('Use current frame', () => {
+    if (!frame.disabled && video.readyState) frame.value = frameAtPlayhead();
+  }),
+    button('Cancel', cancel));
+  const warning = element('p');
+  warning.setAttribute('role', 'alert');
+  form.append(field('Who won this rally?', winner), field('Reason', reason), field('Decision frame', frame),
+    actions, warning);
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (winner.value === 'none') return onSave(event, null);
+    if (winner.value === event.winner_team && frame.valueAsNumber === event.frame_idx
+        && reason.value === (call?.fault_type || event.reason)) {
+      warning.textContent = 'Choose a different winner, reason or frame to make a correction.';
+      return;
+    }
+    onSave(event, {frame_idx: frame.valueAsNumber, winner_team: winner.value, reason: reason.value});
+  });
+  return form;
+}
+
+export function showRallyCalls(review, teamName, onSave) {
+  timeline = review;
+  pendingFrame = null;
+  updateReadout();
+  list.replaceChildren();
+  list.hidden = true;
+  if (!review?.calls || !review.starting_state.starting_score || !review.starting_state.starting_serving_team) return;
+  const calls = new Map(review.calls.map(c => [c.frame_idx, c]));
+  const events = review.events.filter(e => e.state !== 'RALLY_SUPERSEDED_BY_REVIEW');
+  // Group a pending serve review and its linked provisional ending into one rally card.
+  const pendingFrames = new Set(events.filter(e => !e.winner_team).map(e => e.frame_idx));
+  const linkedByReview = new Map();
+  const groupedEndings = new Set();
+  for (const event of events) {
+    if (Number.isInteger(event.same_rally_review_frame) && pendingFrames.has(event.same_rally_review_frame)) {
+      linkedByReview.set(event.same_rally_review_frame, event);
+      groupedEndings.add(event.frame_idx);
+    }
+  }
+  const rallyEntries = events.filter(e => !groupedEndings.has(e.frame_idx));
+  const firstPrediction = events.find(e => e.source !== 'reviewed' && calls.has(e.frame_idx));
+  if (firstPrediction) jumpToCall(firstPrediction.frame_idx);
+  for (const [index, event] of rallyEntries.entries()) {
+    const linkedEnding = linkedByReview.get(event.frame_idx) || null;
+    const call = calls.get(event.frame_idx);
+    const linkedCall = linkedEnding ? calls.get(linkedEnding.frame_idx) : null;
+    const confirmed = event.source === 'reviewed' && call;
+    const card = element('article', '', 'clip-call');
+    const head = element('div', '', 'clip-call-head');
+    const time = timeAt(event.frame_idx).toFixed(2);
+    if (linkedEnding) {
+      const endTime = timeAt(linkedEnding.frame_idx).toFixed(2);
+      head.append(element('span',
+        'Linked rally · Rally ' + (index + 1) + ' · Serve Frame ' + event.frame_idx + ' (' + time + ' s)'
+        + ' + Ending Frame ' + linkedEnding.frame_idx + ' (' + endTime + ' s)'));
+      if (linkedCall) head.append(element('strong', linkedCall.before + ' → ' + linkedCall.after + ' (provisional)'));
+      card.append(head);
+      card.append(
+        element('h3', 'Serve review pending · Linked provisional ending'),
+        element('p', (event.reason?.replace(/^REVIEW: /, '') || 'Possible serve fault near the service line.')
+          + ' Confirming a serve fault supersedes the provisional rally ending below.')
+      );
+      const endingReason = reasonText(linkedCall?.fault_type || linkedEnding.reason);
+      const endingSummary = teamName(linkedEnding.winner_team) + ' wins'
+        + (endingReason ? ' · ' + endingReason : '') + ' (Frame ' + linkedEnding.frame_idx + ')';
+      card.append(element('p', 'Provisional ending if serve was legal: ' + endingSummary));
+      if (linkedEnding.prediction_basis) {
+        const evidence = element('details');
+        evidence.open = true;
+        evidence.append(element('summary', 'Why this provisional ending?'), element('p', linkedEnding.prediction_basis));
+        card.append(evidence);
+      }
+      const actions = element('div', '', 'clip-call-actions');
+      const openEditor = (targetEvent, targetCall, trigger) => {
+        jumpToCall(targetEvent.frame_idx);
+        const otherCards = [...list.children].filter(el => el !== card);
+        for (const other of otherCards) other.inert = true;
+        const form = correctionForm(targetEvent, targetCall, onSave, () => {
+          for (const other of otherCards) other.inert = false;
+          form.remove();
+          actions.hidden = false;
+          trigger.focus();
+        });
+        actions.hidden = true;
+        card.append(form);
+        form.querySelector('select').focus({preventScroll: true});
+      };
+      actions.append(button('Serve legal (keep ending)', () => onSave(event, null), true));
+      const editServe = button('Resolve serve', () => openEditor(event, call, editServe));
+      const editEnding = button('Fix ending', () => openEditor(linkedEnding, linkedCall, editEnding));
+      actions.append(
+        editServe,
+        editEnding,
+        button('View serve', () => jumpToCall(event.frame_idx)),
+        button('View ending', () => jumpToCall(linkedEnding.frame_idx)),
+        button('Replay ending', () => {
+          pendingFrame = null;
+          video.currentTime = Math.max(0, timeAt(linkedEnding.frame_idx) - 1.6);
+          video.play().catch(() => video.pause());
+        })
+      );
+      card.append(actions);
+      list.append(card);
+      continue;
+    }
+    const status = confirmed ? 'Confirmed' : call ? 'Predicted' : 'Unresolved';
+    head.append(element('span', status + ' · Rally ' + (index + 1) + ' · Frame ' + event.frame_idx + ' · ' + time + ' s'));
+    if (call) head.append(element('strong', call.before + ' → ' + call.after));
+    card.append(head);
+    if (call) {
+      const result = {RALLY_ENDED_POINT:'Point', RALLY_ENDED_SIDE_OUT:'Side-out',
+        RALLY_ENDED_SECOND_SERVER:'Second server'}[call.state];
+      const reason = reasonText(call.fault_type || event.reason);
+      card.append(element('h3', teamName(event.winner_team) + ' wins' + (reason ? ' · ' + reason : '')));
+      const summary = (result ? result + ' · ' : '') + teamName(call.serving_team) + ' serving';
+      card.append(element('p', summary + (call.provisional ? ' · Earlier call unresolved' : '')));
+      if (event.prediction_basis) {
+        const evidence = element('details');
+        if (!confirmed) evidence.open = true;
+        evidence.append(element('summary', 'Why this call?'), element('p', event.prediction_basis));
+        card.append(evidence);
+      }
+      if (!confirmed) {
+        const prompt = 'Scoreboard updated at Frame ' + event.frame_idx
+          + (reason ? ' (' + reason + ')' : '') + '. Is this call right?';
+        card.append(element('p', prompt));
+      }
+    } else {
+      card.append(element('h3', 'Winner unclear'), element('p', event.reason?.replace(/^REVIEW: /, '')));
+    }
+    const actions = element('div', '', 'clip-call-actions');
+    if (call && !confirmed) {
+      actions.append(button('Yes, correct', () => onSave(event, {confirm: true}), true));
+    }
+    const edit = button(!call ? 'Choose winner' : confirmed ? 'Change call' : 'No, fix call', () => {
+      jumpToCall(event.frame_idx);
+      // Saving one rally refreshes the full timeline. Keep other actions
+      // disabled while the user has a correction open.
+      const otherCards = [...list.children].filter(el => el !== card);
+      for (const other of otherCards) other.inert = true;
+      const form = correctionForm(event, call, onSave, () => {
+        for (const other of otherCards) other.inert = false;
+        form.remove();
+        actions.hidden = false;
+        edit.focus();
+      });
+      actions.hidden = true;
+      card.append(form);
+      form.querySelector('select').focus({preventScroll: true});
+    });
+    actions.append(edit, button('View frame', () => jumpToCall(event.frame_idx)), button('Replay', () => {
+      pendingFrame = null;
+      video.currentTime = Math.max(0, timeAt(event.frame_idx) - 1.6);
+      video.play().catch(() => video.pause());
+    }));
+    card.append(actions);
+    list.append(card);
+  }
+  list.hidden = !rallyEntries.length;
+}

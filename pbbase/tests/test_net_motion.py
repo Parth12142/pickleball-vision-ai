@@ -114,6 +114,8 @@ def _net_video(monkeypatch, contact, positions, condition, *, from_near=False, v
             image = scene.copy()
             phase = f - contact
             shift = 0.35 if 0 <= phase < 3 else -0.35 if 4 <= phase < 6 else 0
+            if condition == "delayed":
+                shift = 0.08 if 2 <= phase <= 4 else -0.16 if 5 <= phase <= 7 else 0
             if condition in ("brief", "one_frame_noise"):
                 shift = 0.35 if phase == 0 else -0.22 if 2 <= phase <= 4 and condition == "brief" else 0
             if condition == "still" or (condition == "no_recoil" and shift < 0):
@@ -126,7 +128,14 @@ def _net_video(monkeypatch, contact, positions, condition, *, from_near=False, v
                                                (540, rows), borderMode=cv2.BORDER_REPLICATE)
             if f in positions:
                 x, y = positions[f]
-                if visible or condition == "in_front" or y > 135:
+                if condition.startswith("mesh_") and f >= contact:
+                    # Partial color mixed with blue mesh no longer matches
+                    # the saturated yellow ball approaching the post.
+                    color = (176, 208, 148) if condition != "mesh_gray" else (157, 157, 157)
+                    cv2.circle(image, (x, y), 3, color, -1)
+                    if condition == "mesh_ambiguous":
+                        cv2.circle(image, (x - 11, y), 3, color, -1)
+                elif visible or condition == "in_front" or y > 135:
                     cv2.circle(image, (x, y), 3, (7, 248, 209), -1)
                 elif f != contact:
                     # Keep the net texture visible over the ball.
@@ -138,6 +147,98 @@ def _net_video(monkeypatch, contact, positions, condition, *, from_near=False, v
             pass
 
     monkeypatch.setattr(net_motion.cv2, "VideoCapture", lambda _: Capture())
+
+
+@pytest.mark.parametrize("case", [
+    "caught", "mirror", "irregular", "still", "camera", "no_recoil", "truncated",
+    "near_hitter", "ambiguous", "no_hitter", "straight", "no_slowdown", "no_rise",
+    "through", "cleared", "resumed", "landing", "switched", "predicted", "gap", "no_video",
+])
+def test_sideways_mesh_rebound_requires_far_volley_recoil_and_confinement(monkeypatch, case):
+    projection = ([(5, 190), (535, 190)], [(5, 110), (535, 110)])
+    def side(x):
+        return 540 - x if case == "mirror" else x
+
+    # The fitted depth crosses to Team A. Only the video and the measured
+    # image path show that the ball actually bounced on the far side.
+    positions = {5: (210, 62), 6: (197, 69), 9: (166, 81), 10: (181, 90),
+                 11: (196, 100), 12: (211, 112), 13: (226, 125)}
+    if case == "straight":
+        positions.update({5: (106, 37), 6: (121, 48)})
+    for k, y in enumerate([129, 133, 140, 150, 161, 169, 165, 160, 155, 150, 147, 146], 14):
+        if case == "no_rise" and k > 19:
+            y = 168
+        positions[k] = (226 + (k - 13) * (15 if case == "no_slowdown" else 7), y)
+    if case in {"through", "cleared"}:
+        positions[25] = (310, 210 if case == "through" else 85)
+    frames = {f: {"ball": None, "players": []} for f in range(42)}
+    for f, (x, y) in positions.items():
+        if case == "irregular":
+            frames[f]["timestamp_s"] = f / 23 + 0.003 * (f % 2)
+        if case == "gap" and 16 <= f <= 21:
+            continue
+        frames[f]["ball"] = {"pixel": (side(x), y), "track_id": 2 if case == "switched" and f >= 18 else 1,
+                             "interpolated": f in (7, 8, 19, 20) or (case == "predicted" and f > 18)}
+    for depth in ([] if case == "no_hitter" else [10, 35] if case == "ambiguous"
+                  else [35] if case == "near_hitter" else [10]):
+        frames[9]["players"].append({"id": depth, "court_ft": [6, depth],
+                                     "box": [side(166) - 25, 30, side(166) + 25, 148]})
+    track = [(f, [6, 14 if f < 12 else 35]) for f in positions]
+    if case == "resumed":
+        frames[30]["ball"] = {"pixel": (400, 245), "track_id": 2}
+    _net_video(monkeypatch, 13, {f: (side(x), y) for f, (x, y) in positions.items()}, case, visible=True)
+    bounces = [{"frame_idx": 19, "court_ft": (9, 31)}] if case == "landing" else []
+    result = net_motion.replay_far_mesh_rebound(
+        track, bounces, frames, projection, 30 if case == "irregular" else 25,
+        None if case == "no_video" else "play.mp4")
+    assert result == ((13, "B") if case in {"caught", "mirror", "irregular"} else None)
+
+
+@pytest.mark.parametrize("case", [
+    "drive", "delayed", "volley", "mirror", "new_id", "hint", "wrong_hint", "wrong_direction",
+    "still", "camera", "no_recoil", "one_frame_noise", "truncated", "no_player", "uncovered",
+    "id_jump", "no_rise", "crossed", "continued", "out", "predicted", "bad_time",
+])
+def test_near_window_checks_origin_recoil_and_second_drop(monkeypatch, case):
+    projection = ([(5, 190), (535, 190)], [(5, 110), (535, 110)])
+    contact = 20
+    volley = case in {"volley", "uncovered"}
+    if volley:
+        # Near volley behind the player's head, then another short occlusion.
+        ys = [69, 83, 96, 108, 122, None, None, None, 118, 112, 108]
+        box = [180, 100, 300, 230]
+    else:
+        ys = [196, 206, 223, 199, 168, 139, 118, 98, 92, 99, 113]
+        box = [180, 150, 300, 250]
+    ys += [None, None, None] if volley else [116, 119, 124]
+    ys += [130, 144, 160, 177, 189, 178, 163, 154, 151, 155, 164, 175, 188, 183]
+    if case == "no_rise":
+        ys[-9:] = [187] * 9
+    if case == "crossed":
+        ys[-2:] = [134, 95]
+    frames = {k: {"timestamp_s": k / 25, "players": [], "ball": None} for k in range(51)}
+    positions = {}
+    for f, y in enumerate(ys, 10):
+        if case != "no_player" and not (case == "uncovered" and 14 < f < 18):
+            frames[f]["players"] = [{"id": 2, "box": box, "court_ft": [7, 31]}]
+        x = 240 + (f - contact) * (2 if case == "mirror" else -2)
+        if case == "id_jump" and f >= 37:
+            x += 30
+        if y is not None:
+            positions[f] = (x, y)
+        frames[f]["ball"] = {"pixel": (x, y or 120), "track_id": 2 if case in {"new_id", "id_jump"} and f >= 37 else 1,
+                             "interpolated": y is None or (case == "predicted" and f >= 28)}
+    track = [(f, [9, 52 if f >= 33 else 15]) for f in positions]
+    if case == "continued":
+        frames[41]["ball"] = {"pixel": (300, 76), "track_id": 2}
+    if case == "bad_time":
+        frames[26]["timestamp_s"] = 0
+    bounces = [{"frame_idx": 28, "court_ft": (8, 47), "pixel": (245, 255)}] if case == "out" else []
+    _net_video(monkeypatch, contact, positions, case, from_near=case != "wrong_direction", visible=True)
+    hint = {"hint": contact - 1, "wrong_hint": contact + 12}.get(case)
+    result = net_motion.replay_near_mesh_rebound(
+        track, bounces, frames, projection, 30, "play.mp4", candidate_frame=hint)
+    assert result == ((contact, "A") if case in {"drive", "delayed", "volley", "mirror", "new_id", "hint"} else None)
 
 
 @pytest.mark.parametrize("case", [
@@ -236,6 +337,7 @@ def test_hidden_stroke_needs_a_visible_stop_and_far_side_pickup(monkeypatch, con
 @pytest.mark.parametrize("case", [
     "post", "other_post", "no_far_hit", "another_shot", "still", "camera", "no_recoil",
     "missing_drop", "forward", "truncated", "below", "partial", "too_far",
+    "mesh_blue", "mesh_gray", "mesh_ambiguous", "mesh_short", "mesh_forward",
 ])
 def test_post_rebound_requires_a_local_jolt_reversal_and_drop(monkeypatch, case):
     projection = ([(5, 190), (535, 190)], [(5, 110), (535, 110)])
@@ -255,15 +357,15 @@ def test_post_rebound_requires_a_local_jolt_reversal_and_drop(monkeypatch, case)
     track = [(f, [12, 14]) for f in range(len(pixels))]
     replay = dict(enumerate(pixels))
     replay.update({10: (519, 115), 11: (512, 116), 12: (507, 117), 14: (499, 127), 16: (487, 146)})
-    if case == "missing_drop":
+    if case in {"missing_drop", "mesh_short"}:
         del replay[14]
-    if case == "forward":
+    if case in {"forward", "mesh_forward"}:
         replay[12] = (525, 117)
     if case == "below":
         replay[10] = (519, 135)
     _net_video(monkeypatch, 9, {f: (side(x), y) for f, (x, y) in replay.items()}, case, visible=True)
     outcome = net_motion.recover_net_drop(track, [], frames, projection, 25, "play.mp4")
-    assert outcome == ((8, "B") if case in {"post", "other_post"} else None)
+    assert outcome == ((8, "B") if case in {"post", "other_post", "mesh_blue"} else None)
 
 
 @pytest.mark.parametrize("case", [

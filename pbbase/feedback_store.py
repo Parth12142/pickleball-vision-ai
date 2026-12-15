@@ -29,10 +29,32 @@ def _directory(root):
     return Path(root) / ".score-feedback"
 
 
+def _superseded_frames(events):
+    """Return frames of rally endings overturned by an earlier linked review."""
+    resolved = {
+        event.get("frame_idx")
+        for event in events
+        if type(event.get("frame_idx")) is int
+        and event.get("winner_team") in ("A", "B")
+        and event.get("state") != "RALLY_SUPERSEDED_BY_REVIEW"
+    }
+    superseded = set()
+    for event in events:
+        frame = event.get("frame_idx")
+        if type(frame) is not int:
+            continue
+        if (event.get("state") == "RALLY_SUPERSEDED_BY_REVIEW"
+                or event.get("same_rally_review_frame") in resolved):
+            superseded.add(frame)
+    return superseded
+
+
 def _reviewed_events(events):
+    superseded = _superseded_frames(events)
     return [{key: event[key] for key in ("frame_idx", "winner_team", "reason")}
             for event in events if event.get("source") == "reviewed" and event.get("winner_team") in ("A", "B")
-            and type(event.get("frame_idx")) is int and isinstance(event.get("reason"), str)]
+            and type(event.get("frame_idx")) is int and isinstance(event.get("reason"), str)
+            and event["frame_idx"] not in superseded]
 
 
 def _video_hash(source):
@@ -90,9 +112,31 @@ def _import_review(root, report, records):
             return
         name = f"{source.name}.json"
         previous = records.get(name)
-        if previous and previous["reviewed_at_ns"] >= modified:
-            return
+        superseded = _superseded_frames(saved.get("events", []))
         labels = _reviewed_events(saved.get("events", []))
+        if previous and previous["reviewed_at_ns"] >= modified:
+            # Safely repair old cached feedback if the corresponding saved review
+            # establishes that one or more cached labels were superseded.
+            cached_labels = previous.get("labels", [])
+            has_stale_superseded = any(lbl.get("frame_idx") in superseded for lbl in cached_labels)
+            if not has_stale_superseded:
+                return
+            telemetry = report.with_name(f"{source.stem}_base_telemetry.json")
+            telemetry_matches = (
+                telemetry.is_file()
+                and telemetry.stat().st_mtime_ns == previous.get("telemetry_updated_ns")
+            )
+            if telemetry_matches:
+                records[name] = _remember_review(
+                    root, source, json.loads(telemetry.read_text(encoding="utf-8")),
+                    labels, previous["reviewed_at_ns"], previous["telemetry_updated_ns"],
+                )
+            else:
+                cleaned = [lbl for lbl in cached_labels if lbl.get("frame_idx") not in superseded]
+                updated_rec = {**previous, "labels": cleaned}
+                _replace_json(_directory(root) / "reviews" / name, updated_rec)
+                records[name] = updated_rec
+            return
         if not labels and previous is None:
             return
         telemetry = report.with_name(f"{source.stem}_base_telemetry.json")

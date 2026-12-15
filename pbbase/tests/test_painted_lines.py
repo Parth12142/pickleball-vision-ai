@@ -57,6 +57,30 @@ def test_low_view_uses_both_kitchen_lines_to_disambiguate_bright_net_tape():
     assert abs(refined[2][1] - 590) < 6
 
 
+@pytest.mark.parametrize("missing", [None, 0, 15, 29])
+def test_thin_paint_requires_both_kitchens_and_far_baseline(missing):
+    frame = np.full((360, 640, 3), (150, 75, 37), np.uint8)
+    actual = [(248, 88), (398, 88), (625, 318), (17, 318)]
+    cal = CourtCalibrator(actual)
+
+    def paint(a, b, color, thickness):
+        endpoints = [tuple(round(v) for v in cal.court_to_pixel(*p)) for p in (a, b)]
+        cv2.line(frame, *endpoints, color, thickness)
+
+    for a, b in [((0, 0), (0, 44)), ((20, 0), (20, 44)), ((0, 44), (20, 44))]:
+        paint(a, b, (236, 236, 236), 2)
+    cv2.line(frame, (250, 64), (385, 64), (240, 240, 240), 2)  # Bright rear wall marking.
+    for depth in (0, 15, 29):
+        if depth != missing:
+            paint((0, depth), (20, depth), (163, 145, 97), 1)
+    initial = CourtCalibrator.get_recommended_corners(640, 360)
+    refined = CourtCalibrator.refine_corners_with_court_lines(frame, initial)
+    if missing is None:
+        assert np.max(np.abs(np.asarray(refined) - actual)) < 4
+    else:
+        assert abs(refined[0][1] - 88) > 10
+
+
 def test_refines_interior_lines_from_paint_and_preserves_corners_without_paint():
     actual = [(245, 125), (553, 128), (718, 545), (88, 541)]
     pins = [(240, 127), (549, 129), (712, 544), (83, 541)]

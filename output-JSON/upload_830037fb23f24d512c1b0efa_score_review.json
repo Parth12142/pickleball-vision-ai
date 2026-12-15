@@ -1,0 +1,66 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_830037fb23f24d512c1b0efa.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 192,
+      "winner_team": "B",
+      "source": "inferred",
+      "reason": "UNRETURNED_WINNER",
+      "prediction_basis": "Ball bounced in bounds at frame 181 and exited unreturned on Team A's side at frame 192.",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          1
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_POINT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 205,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 192,
+    "winner_team": "B",
+    "fault_type": "UNRETURNED_WINNER",
+    "reason": "UNRETURNED_WINNER",
+    "rally_window": [
+      0,
+      192
+    ],
+    "prediction_basis": "Ball bounced in bounds at frame 181 and exited unreturned on Team A's side at frame 192."
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 192,
+      "winner_team": "B",
+      "fault_type": "UNRETURNED_WINNER",
+      "reason": "UNRETURNED_WINNER",
+      "rally_window": [
+        0,
+        192
+      ],
+      "prediction_basis": "Ball bounced in bounds at frame 181 and exited unreturned on Team A's side at frame 192."
+    }
+  ]
+}

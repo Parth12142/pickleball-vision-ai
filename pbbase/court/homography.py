@@ -540,14 +540,14 @@ class CourtCalibrator:
             def _x_at_y(line_param: Tuple[float, float], y: float) -> float:
                 return line_param[0] + (y - mid_h) * line_param[1]
 
-            def _best_row_coverage(y_lo: int, y_hi: int, min_cov: float = 0.25) -> Optional[float]:
+            def _best_row_coverage(y_lo: int, y_hi: int, min_cov: float = 0.25, *, band=white_band) -> Optional[float]:
                 best_cov = -1.0
                 best_y = None
                 for y_row in range(max(0, y_lo), min(h, y_hi)):
                     xl = max(0, int(round(_x_at_y(left_line, float(y_row)))))
                     xr = min(w - 1, int(round(_x_at_y(right_line, float(y_row)))))
                     if xr > xl + 40:
-                        cov = float(white_band[y_row, xl:xr].mean())
+                        cov = float(band[y_row, xl:xr].mean())
                         if cov > best_cov:
                             best_cov = cov
                             best_y = float(y_row)
@@ -566,8 +566,19 @@ class CourtCalibrator:
             # and the net tape can be brighter than the far baseline. Only use
             # the wider search when other painted lines confirm the geometry.
             low_view = nk_y is None and near_paint is not None and w >= h
+            contrast_band = None
             if low_view:
                 nk_y = _best_row_coverage(int(0.35 * h), int(0.44 * h), min_cov=0.60)
+                if nk_y is None and left_segs and right_segs:
+                    # Thin paint mixed with the court color can fail the white
+                    # mask. Look for a stripe brighter than *both* sides, then
+                    # require matching stripes at the far kitchen and baseline.
+                    pad = max(2, round(0.008 * h))
+                    contrast_band = np.zeros_like(white_mask, dtype=bool)
+                    neighbors = np.maximum(gray[:-2 * pad], gray[2 * pad:])
+                    center = gray[pad:-pad]
+                    contrast_band[pad:-pad] = (center >= 115) & (cv2.subtract(center, neighbors) >= 17)
+                    nk_y = _best_row_coverage(int(0.35 * h), int(0.62 * h), min_cov=0.65, band=contrast_band)
 
             if nk_y is not None and near_y > nk_y + 0.12 * h:
                 best_far = far_y
@@ -602,16 +613,19 @@ class CourtCalibrator:
                     if 0 < wf < wn:
                         fk_y = best_far + (near_y - best_far) * 15 * wf / (29 * wn + 15 * wf)
                         radius = max(3, round(0.012 * h))
-                        def supported(y, coverage):
+                        def supported(y, coverage, band=white_band):
                             return _best_row_coverage(round(y) - radius, round(y) + radius + 1,
-                                                      min_cov=coverage) is not None
+                                                      min_cov=coverage, band=band) is not None
 
                         # In low-resolution footage the far baseline may be
                         # subpixel. Three full-width court lines also suffice
                         # when both sidelines were independently detected.
                         strong_interior = (left_segs and right_segs and supported(fk_y, 0.70)
                                            and supported(nk_y, 0.70) and supported(near_y, 0.70))
-                        if strong_interior or (supported(best_far, 0.30) and supported(fk_y, 0.30)):
+                        if contrast_band is not None:
+                            if supported(best_far, 0.35, contrast_band) and supported(fk_y, 0.45, contrast_band):
+                                far_y = best_far
+                        elif strong_interior or (supported(best_far, 0.30) and supported(fk_y, 0.30)):
                             far_y = best_far
                 elif not low_view and best_far is not None and best_err < 0.04 * h:
                     far_y = best_far

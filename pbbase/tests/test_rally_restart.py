@@ -5,6 +5,40 @@ from pbbase.rules.general_scoring import general_rally_windows
 
 
 @pytest.mark.parametrize("case", [
+    "right", "left", "went_in", "new_serve", "crossed", "no_collector", "unseen", "provisional",
+    "no_rebound", "competing", "bounce", "distant", "too_late",
+])
+def test_collecting_a_second_bounce_outside_the_court_does_not_start_a_rally(case):
+    front = {"frame_idx": 20, "rally_window": (0, 20), "winner_team": "A",
+             "observed_in_bounds": True, "rebound_frame": 26}
+    if case == "no_rebound":
+        front.pop("rebound_frame")
+    if case == "provisional":
+        front["same_rally_review_frame"] = 10
+    first = 89 if case == "too_late" else 53
+    pending = {"frame_idx": first + 8, "rally_window": (first, first + 8), "winner_team": None}
+    if case == "competing":
+        pending["hypotheses"] = [{"verified": True}]
+    frames = {}
+    for i in range(9):
+        x = -3 + i / 6 if case == "left" else 23 - i / 6
+        player = {"id": 4, "court_ft": [0 if case == "left" else 20, 1], "box": [120, 35, 166, 130],
+                  "is_coasting": case == "unseen"}
+        if case == "distant":
+            player["court_ft"][0] = 14
+        frames[first+i] = {
+            "ball": {"pixel": (120 + i * 4 if case == "left" else 186 - i * 4, 70 + abs(i - 4)),
+                     "court_ft": (x if case != "went_in" else 18, 32 if case == "crossed" else 2)},
+            "players": [] if case == "no_collector" else [player],
+        }
+    clip = {"bounces": [{"frame_idx": first + 2}] if case == "bounce" else []}
+    starts = {first: "B"} if case == "new_serve" else {}
+    events = [front, pending]
+    result = rally_restart.without_pickup_reviews(events, clip, frames, starts, 25)
+    assert result == ([front] if case in {"right", "left"} else events)
+
+
+@pytest.mark.parametrize("case", [
     "near", "far", "early_peak", "no_partner", "two_deep_pairs", "wrong_lane", "ambiguous", "no_landing",
     "no_rebound", "toss", "late", "prior_flight", "moving_player", "interpolated", "coasting", "no_track",
 ])
@@ -41,6 +75,32 @@ def test_missed_opening_launch_requires_receiver_formation_and_incoming_bounce(c
     actual = rally_restart.opening_serve_from_reception(
         [] if case == "no_track" else track, frames, [] if case == "no_landing" else bounces, 25)
     assert actual == {"near": "A", "early_peak": "A", "far": "B"}.get(case)
+
+
+@pytest.mark.parametrize("case", ["near_midflight", "far_midflight", "stationary_baseline"])
+def test_midflight_opening_serve_at_frame_zero_identifies_serving_team(case):
+    """A clip starting right after the serve crosses the net must identify the server."""
+    far = case == "far_midflight"
+
+    def xy(x, y):
+        return (20 - x, 44 - y) if far else (x, y)
+
+    # Partner stands at kitchen line (depth ~11.1 ft when net occludes feet slightly).
+    players = [(3.3, 46.8), (14.4, 48.7), (5.9, 11.1), (17.1, -6.2)]
+    frames = {f: {"players": [{"id": i + 1, "court_ft": xy(x, y)} for i, (x, y) in enumerate(players)]}
+              for f in range(25)}
+    direction = -1 if far else 1
+    ys_px = (182, 171, 168, 168, 171, 173, 179, 184, 191, 197, 208, 204, 174, 163)
+    ys_ft = (10.6, 9.0, 7.6, 6.4, 5.5, 4.6, 3.8, 3.1, 2.6, 2.3, 1.9, 1.8, 1.5, 0.8)
+    if case == "stationary_baseline":
+        ys_ft = (2.5,) * len(ys_px)
+    track = []
+    for f, (py, yft) in enumerate(zip(ys_px, ys_ft)):
+        frames[f]["ball"] = {"pixel": (655 + 10 * f * direction, py)}
+        track.append((f, xy(9.5 + 0.45 * f, yft)))
+    bounces = [{"frame_idx": 10, "court_ft": xy(13.7, 1.9)}]
+    actual = rally_restart.opening_serve_from_reception(track, frames, bounces, 30.0)
+    assert actual == {"near_midflight": "A", "far_midflight": "B"}.get(case)
 
 
 @pytest.mark.parametrize("case", ["return", "separate", "backwards", "ended"])

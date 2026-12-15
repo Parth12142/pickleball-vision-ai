@@ -1,0 +1,86 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_08cc9b58893b21a278ba4ea6.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    1,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 78,
+      "winner_team": "B",
+      "reason": "NET_FAULT",
+      "source": "reviewed",
+      "before": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": false
+    }
+  ],
+  "score_source": "rally_events",
+  "score_review_version": 2,
+  "timeline_frames": 94,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 17,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: Rally ending f17 (window f0\u201375)",
+    "rally_window": [
+      0,
+      75
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "low",
+      "line_margin_ft": 1.07,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 17
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 17,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: Rally ending f17 (window f0\u201375)",
+      "rally_window": [
+        0,
+        75
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "low",
+        "line_margin_ft": 1.07,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 17
+      }
+    }
+  ],
+  "manual_reviewed_at_ns": 1797317972596449304
+}

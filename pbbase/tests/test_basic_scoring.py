@@ -61,6 +61,26 @@ def test_receivers_out_return_awards_point_to_serving_team():
     assert frames[62]["score_call"] == "1-0-2"
 
 
+def test_frame_check_does_not_force_a_call_or_truncate_a_return():
+    from scripts.check_fault_frame import check_frame
+
+    clip = _clip(
+        [[(0, 15, 44), (27, 5, 7), (28, 5, 6), (62, 16, 47), (66, 16, 48)]],
+        [(27, 5, 7), (62, 16, 47)],
+    )
+    call = check_frame(clip, None, 61)
+    assert (call["fault_type"], call["frame_idx"], call["faulting_side"]) == ("OUT_OF_BOUNDS", 62, "far")
+    assert check_frame(clip, None, 27)["fault_type"] == "REVIEW"
+    with pytest.raises(ValueError, match="outside"):
+        check_frame(clip, None, -1)
+
+    continued = _clip(
+        [[(0, 15, 44), (32, 5, -6), (38, 5, -2), (55, 10, 27), (62, 13, 34)]],
+        [(32, 5, -6)],
+    )
+    assert check_frame(continued, None, 32)["fault_type"] == "REVIEW"
+
+
 def test_projected_out_bounce_stays_under_review_when_play_continues():
     telemetry = _clip(
         [[(0, 15, 44), (32, 5, -6), (38, 5, -2), (55, 10, 27), (62, 13, 34)]],
@@ -414,6 +434,24 @@ def test_replayed_out_scores_at_observed_exit_without_extending_into_the_next_ra
     assert following["frame_idx"] == 85
 
 
+def test_replayed_second_bounce_preserves_verified_faults_and_records_actual_end():
+    from pbbase.rules.basic_scoring import _conflicting_hypothesis, _end_rally_windows
+    from pbbase.rules.general_scoring import report_score_decisions
+
+    winner = {"rally_window": (10, 50), "frame_idx": 50, "winner_team": "A", "observed_in_bounds": True,
+              "fault_type": "UNRETURNED_WINNER", "replayed_departure_frame": 25,
+              "replayed_landing_frame": 53, "rebound_frame": 55}
+    guess = {"frame_idx": 44, "reason": "OUT_OF_BOUNDS", "winner_team": "B"}
+    assert not _conflicting_hypothesis(winner, guess, {}, {}, 25)
+    assert _conflicting_hypothesis(winner, dict(guess, verified=True), {}, {}, 25)
+    assert _conflicting_hypothesis(winner, dict(guess, frame_idx=24), {}, {}, 25)
+    result, = report_score_decisions(_end_rally_windows([winner]))
+    assert result["frame_idx"] == result["replayed_landing_frame"] == 53
+    assert result["rebound_frame"] == 55
+    assert result["rally_window"] == (10, 53)
+    assert result["tracking_window"] == (10, 50)
+
+
 @pytest.mark.parametrize("verified,actionable,frame,conflict", [
     (False, False, 123, False), (True, False, 123, True),
     (False, True, 123, True), (False, False, 106, True),
@@ -426,3 +464,37 @@ def test_deflection_only_discounts_a_weak_loss_after_the_exit(verified, actionab
     guess = {"winner_team": "A", "reason": "NET_FAULT", "frame_idx": frame,
              "actionable": actionable, "verified": verified}
     assert _conflicting_hypothesis(end, guess, {}, {}, 30) is conflict
+
+
+def test_marginal_inbounds_rebound_two_seconds_before_mesh_fault_is_not_a_conflict():
+    from pbbase.rules.basic_scoring import _conflicting_hypothesis
+
+    court = {"calibrated": True, "reprojection_rmse_ft": 0,
+             "corners_px": [(440, 195), (896, 195), (1094, 646), (247, 647)]}
+    pixels = [(775, 184), (785, 187), (802, 198), (810, 189), (815, 178)]
+    frames = {93 + i: {"ball": {"pixel": pt, "track_id": 2}} for i, pt in enumerate(pixels)}
+    telemetry = {"court": court, "bounces": [{"frame_idx": 95, "court_ft": [15.5, -0.19], "is_ground_bounce": True}]}
+    guess = {"frame_idx": 95, "winner_team": "B", "reason": "OUT_OF_BOUNDS", "verified": False}
+
+    # Over 2s later to verified mesh contact -> cleared; under 2s or raw pixel outside -> still conflicts.
+    assert not _conflicting_hypothesis({"frame_idx": 170, "winner_team": "B", "fault_type": "NET_FAULT", "net_mesh_contact": True},
+                                       guess, frames, telemetry, 30)
+    assert _conflicting_hypothesis({"frame_idx": 140, "winner_team": "B", "fault_type": "NET_FAULT", "net_mesh_contact": True},
+                                   guess, frames, telemetry, 30)
+    outside_frames = {**frames, 95: {"ball": {"pixel": (802, 193), "track_id": 2}}}
+    assert _conflicting_hypothesis({"frame_idx": 170, "winner_team": "B", "fault_type": "NET_FAULT", "net_mesh_contact": True},
+                                   guess, outside_frames, telemetry, 30)
+
+
+def test_airborne_tape_dip_does_not_suppress_net_tail_hypothesis():
+    from pbbase.rules.general_scoring import lost_ball_reviews
+
+    # Airborne near-side ball projects slightly past net (21.0 < 22.0) before dropping at 25.5.
+    dip = [(70, (6.5, 21.0)), (71, (6.2, 21.5)), (73, (6.0, 22.5)), (75, (5.7, 25.5))]
+    rev, = lost_ball_reviews(dip, [(0, 75)], [], 93, 30)
+    assert rev["hypothesis"] == {"frame_idx": 76, "winner_team": "B", "reason": "NET_FAULT"}
+
+    # Genuine crossing from >= 2.5 ft on far side (18.5) within 0.2s still suppresses net_tail guess.
+    real_cross = [(70, (6.5, 18.5)), (71, (6.2, 20.5)), (73, (6.0, 23.0)), (75, (5.7, 25.5))]
+    rev2, = lost_ball_reviews(real_cross, [(0, 75)], [], 93, 30)
+    assert rev2["hypothesis"] is None

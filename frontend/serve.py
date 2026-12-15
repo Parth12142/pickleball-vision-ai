@@ -16,6 +16,7 @@ PostgreSQL Connection:
 """
 import base64
 import binascii
+from collections import deque
 import hashlib
 import hmac
 import http.server
@@ -39,10 +40,12 @@ if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 import cv2
+import numpy as np
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import BasePerceptionPipeline, clip_lab_model_options
 from pbbase.review_reuse import matching_review
 from frontend import clip_score_review
+from frontend.website_runs import index_upload
 import pbbase.patch_env
 
 from sqlalchemy import Column, DateTime, Integer, String, create_engine, text
@@ -200,9 +203,16 @@ def verify_token(token: str):
 # ============================================================================
 
 PIPELINE_LOCK = threading.Lock()
+PIPELINE_COND = threading.Condition(PIPELINE_LOCK)
 PIPELINE_RESULTS = {}
+PIPELINE_QUEUE = deque()
+_ACTIVE_JOB_CLIP = None
+_QUEUE_WORKER_THREAD = None
+MAX_QUEUED_JOBS = 16
 PIPELINE_STATUS = {
     "running": False,
+    "queued": False,
+    "queue_position": 0,
     "clip": None,
     "progress_pct": 0,
     "current_frame": 0,
@@ -211,6 +221,212 @@ PIPELINE_STATUS = {
     "result": None,
     "error": None,
 }
+
+
+def _prune_pipeline_results_locked():
+    """Keep completed job history bounded without ever dropping active or queued jobs."""
+    if len(PIPELINE_RESULTS) <= 100:
+        return
+    removable = [k for k, v in PIPELINE_RESULTS.items() if not v.get("running")]
+    for key in removable[: max(0, len(PIPELINE_RESULTS) - 100)]:
+        PIPELINE_RESULTS.pop(key, None)
+
+
+def _update_job_status(clip: str, **updates):
+    """Update isolated per-clip status and mirror the active job to PIPELINE_STATUS."""
+    with PIPELINE_LOCK:
+        prev = PIPELINE_RESULTS.get(clip) or {
+            "running": True,
+            "queued": False,
+            "queue_position": 0,
+            "clip": clip,
+            "progress_pct": 0,
+            "current_frame": 0,
+            "total_frames": 0,
+            "status": "Starting...",
+            "result": None,
+            "error": None,
+        }
+        entry = {**prev, **updates, "clip": clip}
+        PIPELINE_RESULTS[clip] = entry
+        if _ACTIVE_JOB_CLIP in (None, clip):
+            PIPELINE_STATUS.update(entry)
+        _prune_pipeline_results_locked()
+
+
+def _refresh_queue_positions_locked():
+    for pos, (q_clip, _, _) in enumerate(PIPELINE_QUEUE, start=1):
+        entry = PIPELINE_RESULTS.get(q_clip)
+        if entry is not None:
+            entry.update(
+                running=True,
+                queued=True,
+                queue_position=pos,
+                progress_pct=2,
+                status=f"Queued (#{pos} in line) — waiting for current analysis to finish...",
+            )
+
+
+def _queue_worker_loop():
+    global _ACTIVE_JOB_CLIP
+    while True:
+        with PIPELINE_COND:
+            while not PIPELINE_QUEUE:
+                _ACTIVE_JOB_CLIP = None
+                PIPELINE_STATUS["running"] = False
+                PIPELINE_STATUS["queued"] = False
+                PIPELINE_STATUS["queue_position"] = 0
+                PIPELINE_COND.wait()
+            clip, fn, args = PIPELINE_QUEUE.popleft()
+            _ACTIVE_JOB_CLIP = clip
+            entry = PIPELINE_RESULTS.get(clip)
+            if entry is not None:
+                entry.update(running=True, queued=False, queue_position=0)
+                PIPELINE_STATUS.update(entry)
+            _refresh_queue_positions_locked()
+        try:
+            fn(*args)
+        except Exception as exc:
+            _update_job_status(clip, running=False, queued=False, queue_position=0,
+                               progress_pct=0, status="error", result=None, error=str(exc))
+        finally:
+            with PIPELINE_COND:
+                entry = PIPELINE_RESULTS.get(clip)
+                if entry is not None and entry.get("running"):
+                    entry.update(running=False, queued=False, queue_position=0)
+                if _ACTIVE_JOB_CLIP == clip:
+                    if entry is not None:
+                        PIPELINE_STATUS.update(entry)
+                    _ACTIVE_JOB_CLIP = None
+                _prune_pipeline_results_locked()
+
+
+def _ensure_queue_worker_locked():
+    global _QUEUE_WORKER_THREAD
+    if _QUEUE_WORKER_THREAD is None or not _QUEUE_WORKER_THREAD.is_alive():
+        _QUEUE_WORKER_THREAD = threading.Thread(target=_queue_worker_loop, name="pickviz-job-queue", daemon=True)
+        _QUEUE_WORKER_THREAD.start()
+
+
+def _enqueue_pipeline_job(clip: str, fn, args, *, initial_status: str, initial_pct: int = 0):
+    """Queue a perception or re-render job on the single FIFO worker (multi-user safe)."""
+    with PIPELINE_COND:
+        if clip == _ACTIVE_JOB_CLIP or any(q_clip == clip for q_clip, _, _ in PIPELINE_QUEUE):
+            return False, 409, {
+                "ok": False,
+                "error": f"'{clip}' is already queued or being analyzed. Please wait for it to finish.",
+                "status": dict(PIPELINE_RESULTS.get(clip) or PIPELINE_STATUS),
+            }
+        if len(PIPELINE_QUEUE) >= MAX_QUEUED_JOBS:
+            return False, 429, {
+                "ok": False,
+                "error": "The analysis queue is currently full. Please retry in a minute.",
+            }
+        is_queued = (_ACTIVE_JOB_CLIP is not None) or bool(PIPELINE_QUEUE)
+        queue_pos = len(PIPELINE_QUEUE) + 1 if is_queued else 0
+        entry = {
+            "running": True,
+            "queued": is_queued,
+            "queue_position": queue_pos,
+            "clip": clip,
+            "progress_pct": 2 if is_queued else initial_pct,
+            "current_frame": 0,
+            "total_frames": 0,
+            "status": (f"Queued (#{queue_pos} in line) — waiting for current analysis to finish..."
+                       if is_queued else initial_status),
+            "result": None,
+            "error": None,
+        }
+        PIPELINE_RESULTS[clip] = entry
+        if not is_queued:
+            PIPELINE_STATUS.update(entry)
+        PIPELINE_QUEUE.append((clip, fn, args))
+        _ensure_queue_worker_locked()
+        PIPELINE_COND.notify()
+        return True, 202, {"ok": True, "clip": clip, "queued": is_queued, "queue_position": queue_pos}
+
+
+def assess_clip_framing(clip_path: str, corners_px, meta: dict, calibrator: CourtCalibrator) -> dict:
+    """Fast (<100 ms) pre-flight check for camera steadiness, court visibility, and resolution."""
+    warnings = []
+    tips = []
+    w = int((meta or {}).get("width") or 0)
+    h = int((meta or {}).get("height") or 0)
+
+    corners_in_frame = True
+    if corners_px and len(corners_px) == 4 and w > 0 and h > 0:
+        margin_x, margin_y = 0.05 * w, 0.05 * h
+        for x, y in corners_px:
+            if x < -margin_x or x > w + margin_x or y < -margin_y or y > h + margin_y:
+                corners_in_frame = False
+                break
+        if not corners_in_frame:
+            warnings.append(
+                "Part of the court baseline or sideline extends outside the frame — adjust P1–P4 or film with all four corners visible."
+            )
+
+    if not calibrator.result.calibrated or calibrator.result.reprojection_rmse_ft > 0.5:
+        warnings.append(
+            "Suggested court corners have low geometric confidence — drag P1–P4 onto the four outer court corners before running."
+        )
+
+    if max(w, h) > 0 and max(w, h) < 720:
+        warnings.append(
+            "Low video resolution detected — 720p or 1080p footage improves far-court ball detection."
+        )
+
+    if (meta or {}).get("is_portrait"):
+        tips.append(
+            "Portrait video detected — full-resolution ball tracking is enabled, though landscape behind the baseline keeps both sidelines wider in view."
+        )
+
+    camera_steady = True
+    try:
+        cap = cv2.VideoCapture(clip_path)
+        if cap.isOpened():
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+            total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            step = max(5, min(24, int(round(fps * 0.7))))
+            if total >= 8:
+                step = min(step, max(2, (total - 1) // 3))
+            samples = []
+            idx = 0
+            target_indices = {0, step, 2 * step, 3 * step}
+            max_idx = 3 * step
+            while idx <= max_idx and len(samples) < 4:
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                if idx in target_indices:
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    sw = 160
+                    sh = max(60, int(round(gray.shape[0] * (sw / max(1, gray.shape[1])))))
+                    small = cv2.resize(gray, (sw, sh), interpolation=cv2.INTER_AREA).astype(np.float32)
+                    samples.append(small)
+                idx += 1
+            cap.release()
+            if len(samples) >= 3:
+                large_shifts = 0
+                for prev_img, curr_img in zip(samples, samples[1:]):
+                    (dx, dy), response = cv2.phaseCorrelate(prev_img, curr_img)
+                    shift = float(np.hypot(dx, dy))
+                    if response > 0.15 and shift > 7.5:
+                        large_shifts += 1
+                if large_shifts >= 2:
+                    camera_steady = False
+                    warnings.append(
+                        "Camera movement detected — a steady tripod or fence mount behind the baseline gives much more accurate line calls and scores."
+                    )
+    except Exception:
+        pass
+
+    return {
+        "status": "warn" if warnings else "ok",
+        "warnings": warnings,
+        "tips": tips,
+        "camera_steady": camera_steady,
+        "corners_in_frame": corners_in_frame,
+    }
 
 
 def get_clip_metadata(clip_path: str) -> dict:
@@ -336,6 +552,20 @@ def _restore_reviewed_result(clip, reviewed_clip):
             "review": {**result["review"], "revision": hashlib.sha256(raw).hexdigest()}}
 
 
+def _render_progress(clip, start):
+    def update(done, total):
+        status = (f"Rendering scoreboard · {done} of {total} frames" if done < total
+                  else f"Encoding video · {total} frames rendered")
+        _update_job_status(
+            clip,
+            current_frame=done,
+            total_frames=total,
+            status=status,
+            progress_pct=start + (96 - start) * done // total,
+        )
+    return update
+
+
 def run_pipeline_worker(
     clip_name: str,
     max_frames: int | None = None,
@@ -349,7 +579,7 @@ def run_pipeline_worker(
     from pbbase.rules.basic_scoring import score_clip_rallies
     from pbbase.rules.match_tracker import MatchScoreTracker
     from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions
-    from pbbase.rules.score_timeline import apply_score_timeline, visible_score_call
+    from pbbase.rules.score_timeline import apply_score_timeline
     from run_base import verify_and_refine_telemetry
 
     serving_team_ab = _normalize_serving_team(serving_team)
@@ -368,16 +598,30 @@ def run_pipeline_worker(
     score_report_path = os.path.join(json_dir, f"{stem}_score_review.json")
     out_video = os.path.join(out_dir, f"{stem}.mp4")
 
-    with PIPELINE_LOCK:
-        PIPELINE_STATUS.update({
-            "running": True,
-            "clip": base,
-            "progress_pct": 10,
-            "status": f"Stage 1/4: Initializing perception & ball models for {base}...",
-            "result": None,
-            "error": None,
-        })
-        PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+    def tracking_progress(done, total):
+        # WebM containers can omit the frame count or underestimate it.
+        # Report decoded frames even when a percentage is unavailable.
+        count = f"{done} of {total}" if total >= done else str(done)
+        _update_job_status(
+            base,
+            current_frame=done,
+            total_frames=max(0, total),
+            progress_pct=30 + min(35, 35 * done // total) if total > 0 else 30,
+            status=f"Stage 2/4: Tracking players and ball · {count} frames",
+        )
+
+    _update_job_status(
+        base,
+        running=True,
+        queued=False,
+        queue_position=0,
+        current_frame=0,
+        total_frames=0,
+        progress_pct=10,
+        status=f"Stage 1/4: Initializing perception & ball models for {base}...",
+        result=None,
+        error=None,
+    )
 
     try:
         if max_frames is None and not multiscale:
@@ -394,26 +638,38 @@ def run_pipeline_worker(
                 except (OSError, AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
                     print(f"[Clip Lab] Could not reuse score review for {reviewed_clip}: {error}")
                 else:
-                    with PIPELINE_LOCK:
-                        PIPELINE_STATUS.update(running=False, progress_pct=100, status="completed",
-                                               error=None, result=result)
-                        PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
-                        if len(PIPELINE_RESULTS) > 100:
-                            PIPELINE_RESULTS.pop(next(iter(PIPELINE_RESULTS)))
+                    index_upload(ROOT_DIR, base, completed=True)
+                    _update_job_status(
+                        base,
+                        running=False,
+                        queued=False,
+                        queue_position=0,
+                        progress_pct=100,
+                        status="completed",
+                        current_frame=result["frames_processed"],
+                        total_frames=result["frames_processed"],
+                        error=None,
+                        result=result,
+                    )
                     return
 
         meta = get_clip_metadata(clip_path)
         saved_corners = CourtCalibrator.load_calibration_for_clip(base)
         pipeline = BasePerceptionPipeline(
-            **clip_lab_model_options(ROOT_DIR, meta["width"] if meta else None),
+            **clip_lab_model_options(
+                ROOT_DIR,
+                meta["width"] if meta else None,
+                meta["height"] if meta else None,
+            ),
             multiscale=multiscale,
             render_minimap=True,
         )
 
-        with PIPELINE_LOCK:
-            PIPELINE_STATUS["progress_pct"] = 30
-            PIPELINE_STATUS["status"] = f"Stage 2/4: Tracking players, 3D ball & court bounces for {base}..."
-            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+        _update_job_status(
+            base,
+            progress_pct=30,
+            status=f"Stage 2/4: Tracking players, 3D ball & court bounces for {base}...",
+        )
 
         summary = pipeline.process_video(
             video_path=clip_path,
@@ -421,12 +677,16 @@ def run_pipeline_worker(
             out_json=out_json,
             out_preview=None,
             court_corners=saved_corners,
+            on_tracking_progress=tracking_progress,
         )
 
-        with PIPELINE_LOCK:
-            PIPELINE_STATUS["progress_pct"] = 68
-            PIPELINE_STATUS["status"] = f"Stage 3/4: Running Pass-2 verification & USAP scoreboard rules..."
-            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+        _update_job_status(
+            base,
+            current_frame=summary["total_frames_processed"],
+            total_frames=summary["total_frames_processed"],
+            progress_pct=68,
+            status="Stage 3/4: Running Pass-2 verification & USAP scoreboard rules...",
+        )
 
         with open(out_json, "r", encoding="utf-8") as f:
             telem = json.load(f)
@@ -442,6 +702,8 @@ def run_pipeline_worker(
         detected_serving, decisions = score_clip_rallies(
             telem, automatic_doubles=automatic_doubles, starting_state_known=rally_score is not None,
             video_path=clip_path, ball_detector=getattr(pipeline, "ball_detector", None))
+        if rally_score is not None or (automatic_doubles and detected_serving):
+            decisions = clip_score_review.predict_rally_calls(telem, decisions)
         if automatic_doubles:
             serving_team_ab = detected_serving or "A"
             srv_num = 2
@@ -485,58 +747,53 @@ def run_pipeline_worker(
                 "suggested_outcomes": suggestions,
             }, dst, indent=2)
 
-        with PIPELINE_LOCK:
-            PIPELINE_STATUS["progress_pct"] = 82
-            PIPELINE_STATUS["status"] = f"Stage 4/4: Rendering broadcast scoreboard, 2D minimap & bounce FX..."
-            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
+        _update_job_status(
+            base,
+            progress_pct=82,
+            status="Stage 4/4: Rendering broadcast scoreboard, 2D minimap & bounce FX...",
+        )
 
-        clip_score_review.render_telemetry_video(clip_path, out_video, telem, frame_rules)
+        clip_score_review.render_telemetry_video(clip_path, out_video, telem, frame_rules,
+                                                 on_progress=_render_progress(base, 82))
+        index_upload(ROOT_DIR, base, completed=True)
 
-        ground_bounces = [b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)]
         nvz_sum = rule_res.get("nvz_summary", {})
-        final_score = frame_rules[-1] if frame_rules else {}
+        raw = Path(score_report_path).read_bytes()
+        result = clip_score_review.result_for(ROOT_DIR, base, telem, json.loads(raw),
+                                               hashlib.sha256(raw).hexdigest(), frame_rules)
 
-        with PIPELINE_LOCK:
-            PIPELINE_STATUS.update({
-                "running": False,
-                "progress_pct": 100,
-                "status": "completed",
-                "result": {
-                    "clip": base,
-                    "frames_processed": summary["total_frames_processed"],
-                    "max_frames": summary["max_frames"],
-                    "truncated": summary["truncated"],
-                    "processing_fps": summary["processing_fps"],
-                    "ball_detect_pct": summary["ball_detection_rate_pct"],
-                    "mean_players": summary["mean_players_per_frame"],
-                    "court_rmse_ft": summary["court_reprojection_rmse_ft"],
-                    "bounces_detected": len(ground_bounces),
-                    "nvz_fault": bool(nvz_sum.get("fault_detected")),
-                    "score_call": visible_score_call(final_score),
-                    "score_pending_review": bool(final_score.get("score_pending_review")),
-                    "suggested_outcome": suggestions[0] if suggestions else None,
-                    "suggested_outcomes": suggestions,
-                    "preview_url": f"/outputs/{stem}.mp4",
-                    "telemetry_url": f"/output-JSON/{stem}_base_telemetry.json",
-                    "score_review_url": f"/output-JSON/{stem}_score_review.json",
-                },
-                "error": None,
-            })
-            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
-            if len(PIPELINE_RESULTS) > 100:
-                PIPELINE_RESULTS.pop(next(iter(PIPELINE_RESULTS)))
+        _update_job_status(
+            base,
+            running=False,
+            queued=False,
+            queue_position=0,
+            progress_pct=100,
+            status="completed",
+            result={
+                **result,
+                "max_frames": summary["max_frames"],
+                "truncated": summary["truncated"],
+                "processing_fps": summary["processing_fps"],
+                "ball_detect_pct": summary["ball_detection_rate_pct"],
+                "mean_players": summary["mean_players_per_frame"],
+                "court_rmse_ft": summary["court_reprojection_rmse_ft"],
+                "nvz_fault": bool(nvz_sum.get("fault_detected")),
+                "suggested_outcome": suggestions[0] if suggestions else None,
+                "suggested_outcomes": suggestions,
+            },
+            error=None,
+        )
     except Exception as e:
-        with PIPELINE_LOCK:
-            PIPELINE_STATUS.update({
-                "running": False,
-                "progress_pct": 0,
-                "status": "error",
-                "result": None,
-                "error": str(e),
-            })
-            PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
-            if len(PIPELINE_RESULTS) > 100:
-                PIPELINE_RESULTS.pop(next(iter(PIPELINE_RESULTS)))
+        _update_job_status(
+            base,
+            running=False,
+            queued=False,
+            queue_position=0,
+            progress_pct=0,
+            status="error",
+            result=None,
+            error=str(e),
+        )
 
 
 # ============================================================================
@@ -560,17 +817,27 @@ _REAL_FRONTEND_DIR = os.path.realpath(FRONTEND_DIR)
 
 
 def rerender_score_worker(clip, telem, saved, state, frames, audit):
+    _update_job_status(
+        clip,
+        running=True,
+        queued=False,
+        queue_position=0,
+        progress_pct=25,
+        status="Re-rendering scoreboard from saved telemetry…",
+        result=None,
+        error=None,
+    )
     try:
         saved = {**saved, "manual_reviewed_at_ns": time.time_ns()}
         saved.pop("reused_review_from", None)
-        result = clip_score_review.rerender_review(ROOT_DIR, clip, telem, saved, state, frames, audit)
+        result = clip_score_review.rerender_review(ROOT_DIR, clip, telem, saved, state, frames, audit,
+                                                  on_progress=_render_progress(clip, 25))
+        index_upload(ROOT_DIR, clip, completed=True)
     except Exception as exc:
         updates = {"status": "error", "error": str(exc), "result": None, "progress_pct": 0}
     else:
         updates = {"status": "completed", "error": None, "result": result, "progress_pct": 100}
-    with PIPELINE_LOCK:
-        PIPELINE_STATUS.update(running=False, **updates)
-        PIPELINE_RESULTS[clip] = dict(PIPELINE_STATUS)
+    _update_job_status(clip, running=False, queued=False, queue_position=0, **updates)
 
 
 def _is_within(path: str, allowed_roots) -> bool:
@@ -815,6 +1082,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 is_saved = False
 
             calibrator = CourtCalibrator(corners)
+            preflight = assess_clip_framing(clip_path, corners, meta, calibrator)
             return self.send_json(200, {
                 "ok": True,
                 "clip": base,
@@ -824,6 +1092,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "is_saved": is_saved,
                 "corners_px": corners,
                 "rmse_ft": round(calibrator.result.reprojection_rmse_ft, 4),
+                "preflight": preflight,
                 "court_dimensions": {
                     "width_ft": 20.0,
                     "length_ft": 44.0,
@@ -836,10 +1105,15 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
         if parsed == "/api/pipeline-status":
             clip = query_params.get("clip", [None])[0]
             with PIPELINE_LOCK:
-                status = PIPELINE_STATUS if not clip or PIPELINE_STATUS.get("clip") == clip else PIPELINE_RESULTS.get(clip)
+                if clip:
+                    status = PIPELINE_RESULTS.get(clip)
+                    if status is None and PIPELINE_STATUS.get("clip") == clip:
+                        status = PIPELINE_STATUS
+                else:
+                    status = PIPELINE_STATUS
                 if status is None:
                     return self.send_json(404, {"ok": False, "error": "Analysis not found."})
-                return self.send_json(200, {"ok": True, **status})
+                return self.send_json(200, {"ok": True, **dict(status)})
 
         if parsed == "/api/db-status":
             with SessionLocal() as db:
@@ -924,37 +1198,35 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                     raise ValueError("Expected a score review object.")
             except ValueError as exc:
                 return self.send_json(400, {"ok": False, "error": str(exc)})
-            with PIPELINE_LOCK:
-                if not preview and PIPELINE_STATUS.get("running"):
-                    return self.send_json(409, {"ok": False, "error": "A clip is already being processed."})
-                try:
-                    clip = data.get("clip")
-                    telem, saved, revision = clip_score_review.load_review(ROOT_DIR, clip)
-                    if revision != data.get("revision"):
-                        return self.send_json(409, {"ok": False, "error": "The saved review changed. Reopen it before saving."})
-                    state = data.get("starting_state")
-                    if not isinstance(state, dict) or set(state) != set(clip_score_review.starting_state(saved)):
-                        raise ValueError("Provide the starting score, format, and serve.")
-                    stream = telem["telemetry_stream"]
-                    events = clip_score_review.normalize_events(data.get("events"), saved,
-                                                                stream[0]["frame_idx"], stream[-1]["frame_idx"])
-                    if preview:
-                        final = clip_score_review.preview_score(state, events, stream[-1]["frame_idx"])
-                        return self.send_json(200, {"ok": True, "final": {
-                            key: final[key] for key in ("score_call", "score_unverified", "serving_team")
-                        }})
-                    frames, audit = clip_score_review.review_frames(telem, state, events)
-                except FileNotFoundError as exc:
-                    return self.send_json(404, {"ok": False, "error": str(exc)})
-                except (ValueError, KeyError, IndexError) as exc:
-                    return self.send_json(400, {"ok": False, "error": str(exc)})
-                PIPELINE_STATUS.update({"running": True, "clip": clip, "progress_pct": 25,
-                                        "status": "Re-rendering scoreboard from saved telemetry…",
-                                        "result": None, "error": None})
-                PIPELINE_RESULTS[clip] = dict(PIPELINE_STATUS)
-            threading.Thread(target=rerender_score_worker,
-                             args=(clip, telem, saved, state, frames, audit), daemon=True).start()
-            return self.send_json(202, {"ok": True, "clip": clip})
+            try:
+                clip = data.get("clip")
+                telem, saved, revision = clip_score_review.load_review(ROOT_DIR, clip)
+                if revision != data.get("revision"):
+                    return self.send_json(409, {"ok": False, "error": "The saved review changed. Reopen it before saving."})
+                state = data.get("starting_state")
+                if not isinstance(state, dict) or set(state) != set(clip_score_review.starting_state(saved)):
+                    raise ValueError("Provide the starting score, format, and serve.")
+                stream = telem["telemetry_stream"]
+                events = clip_score_review.normalize_events(data.get("events"), saved,
+                                                            stream[0]["frame_idx"], stream[-1]["frame_idx"])
+                if preview:
+                    final = clip_score_review.preview_score(state, events, stream[-1]["frame_idx"])
+                    return self.send_json(200, {"ok": True, "final": {
+                        key: final[key] for key in ("score_call", "score_unverified", "serving_team")
+                    }})
+                frames, audit = clip_score_review.review_frames(telem, state, events)
+            except FileNotFoundError as exc:
+                return self.send_json(404, {"ok": False, "error": str(exc)})
+            except (ValueError, KeyError, IndexError) as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
+            accepted, code, payload = _enqueue_pipeline_job(
+                clip,
+                rerender_score_worker,
+                (clip, telem, saved, state, frames, audit),
+                initial_status="Re-rendering scoreboard from saved telemetry…",
+                initial_pct=25,
+            )
+            return self.send_json(code, payload)
 
         if parsed == "/api/clips/upload":
             try:
@@ -970,11 +1242,6 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             auto_run = (self.headers.get("X-Auto-Run", "true") or "true").strip().lower() != "false"
             base = f"upload_{secrets.token_hex(12)}{ext}"
             path = os.path.join(ROOT_DIR, "clips", base)
-            if auto_run:
-                with PIPELINE_LOCK:
-                    if PIPELINE_STATUS.get("running"):
-                        return self.send_json(409, {"ok": False, "error": "Another clip is being analyzed. Please try again when it finishes."})
-                    PIPELINE_STATUS.update({"running": True, "clip": base, "progress_pct": 0, "status": "Receiving video...", "result": None, "error": None})
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 remaining = length
@@ -989,16 +1256,20 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 if not meta:
                     raise ValueError("We could not read that video. Please try another file.")
                 extract_frame0_path(base)
+                index_upload(ROOT_DIR, base, original_name=decoded_fname)
                 if not auto_run:
                     return self.send_json(201, {"ok": True, "clip": base, "staged_only": True, "metadata": meta})
-                threading.Thread(target=run_pipeline_worker, args=(base,), daemon=True).start()
-                return self.send_json(202, {"ok": True, "clip": base, "metadata": meta})
+                accepted, code, payload = _enqueue_pipeline_job(
+                    base,
+                    run_pipeline_worker,
+                    (base,),
+                    initial_status="Starting analysis...",
+                    initial_pct=5,
+                )
+                return self.send_json(code, {**payload, "metadata": meta})
             except Exception as exc:
                 if os.path.exists(path):
                     os.remove(path)
-                if auto_run:
-                    with PIPELINE_LOCK:
-                        PIPELINE_STATUS.update({"running": False, "status": "error", "error": str(exc)})
                 return self.send_json(400, {"ok": False, "error": str(exc)})
 
         if parsed == "/api/coach/analyze":
@@ -1302,29 +1573,23 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 else None
             )
 
-            with PIPELINE_LOCK:
-                if PIPELINE_STATUS.get("running"):
-                    return self.send_json(409, {
-                        "ok": False,
-                        "error": f"A pipeline run is already in progress for '{PIPELINE_STATUS.get('clip')}'. Please wait.",
-                        "status": PIPELINE_STATUS,
-                    })
-
-                PIPELINE_STATUS.update({"running": True, "clip": base, "status": "Starting analysis...", "result": None, "error": None})
-                PIPELINE_RESULTS[base] = dict(PIPELINE_STATUS)
-
-            # Launch background runner
-            worker_t = threading.Thread(
-                target=run_pipeline_worker,
-                args=(base, max_frames, multiscale, rally_score, serving_team, server_number, score_format),
-                daemon=True,
+            accepted, code, payload = _enqueue_pipeline_job(
+                base,
+                run_pipeline_worker,
+                (base, max_frames, multiscale, rally_score, serving_team, server_number, score_format),
+                initial_status="Starting analysis...",
+                initial_pct=5,
             )
-            worker_t.start()
+            if not accepted:
+                return self.send_json(code, payload)
 
             return self.send_json(202, {
-                "ok": True,
-                "message": f"AI Perception Pipeline analysis started for {base}.",
-                "clip": base,
+                **payload,
+                "message": (
+                    f"Queued (#{payload['queue_position']} in line) for {base}."
+                    if payload.get("queued")
+                    else f"AI Perception Pipeline analysis started for {base}."
+                ),
                 "max_frames": max_frames,
             })
 

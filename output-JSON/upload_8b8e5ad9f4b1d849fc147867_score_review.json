@@ -1,0 +1,65 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_8b8e5ad9f4b1d849fc147867.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 128,
+      "winner_team": "A",
+      "source": "inferred",
+      "reason": "NET_FAULT",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 161,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 128,
+    "winner_team": "A",
+    "fault_type": "NET_FAULT",
+    "reason": "NET_FAULT",
+    "rally_window": [
+      27,
+      128
+    ],
+    "net_mesh_contact": true
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 128,
+      "winner_team": "A",
+      "fault_type": "NET_FAULT",
+      "reason": "NET_FAULT",
+      "rally_window": [
+        27,
+        128
+      ],
+      "net_mesh_contact": true
+    }
+  ]
+}

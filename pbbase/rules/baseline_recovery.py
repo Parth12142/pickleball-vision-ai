@@ -1,5 +1,6 @@
 """Recover terminal baseline rebounds missed by the smoothed court trajectory."""
 
+from collections import deque
 from math import dist
 
 import cv2
@@ -10,6 +11,7 @@ from pbbase.rules.general_scoring import outside_distance
 from pbbase.rules.net_recovery import _player_sides, mesh_approach_hitter
 from pbbase.rules.serve_landing import _landing_projection
 from pbbase.rules.shot_replay import _player_departure, direct_pixels, player_occlusion, subsequent_pixels
+from pbbase.tracking.bounce_replay import _ball_color, _moving_ball_colors
 from pbbase.tracking.replay import moving_spots, seek_replay_frame
 
 
@@ -97,6 +99,23 @@ def _descent_before_landing(path, frames, before, landing, after, fps, scale):
                     for (i, p), (j, q) in zip(hits, hits[1:] + [landing])))
 
 
+def _clear_far_landing(pixel, row, court, scale):
+    """A far out call must clear the line uncertainty and both receivers."""
+    x, y = pixel
+    if y >= max(corner[1] for corner in court["corners_px"][:2]):
+        return False
+    landing = _landing_projection(court, pixel)
+    if (landing is None or not -7 <= landing[0][1] < -max(0.75, landing[1])
+            or not 0 <= landing[0][0] <= CourtGeometry.WIDTH_FT):
+        return False
+    receivers = [p for p in row.get("players", []) if p.get("box") and p.get("court_ft")
+                 and not p.get("is_coasting") and p["court_ft"][1] < CourtGeometry.NET_Y_FT]
+    return len(receivers) == 2 and all(
+        dist(p["court_ft"], landing[0]) >= 6
+        and not (p["box"][0] - 10 * scale <= x <= p["box"][2] + 10 * scale
+                 and p["box"][1] <= y <= p["box"][3]) for p in receivers)
+
+
 def observed_far_out(track, bounces, frames, court, projection, fps, video_path=None):
     """A far-baseline out call needs an actual rising ball, not a projection."""
     if not track or projection is None or len(court.get("corners_px") or []) != 4:
@@ -114,18 +133,7 @@ def observed_far_out(track, bounces, frames, court, projection, fps, video_path=
         prev, rise = samples[i - 1][1], samples[i + 1:]
         if y - rise[0][1][1] < 2 * scale or y - rise[-1][1][1] < 20 * scale:
             continue
-        if y >= max(corner[1] for corner in court["corners_px"][:2]):
-            continue
-        landing = _landing_projection(court, (x, y))
-        if (landing is None or not -7 <= landing[0][1] < -max(0.75, landing[1])
-                or not 0 <= landing[0][0] <= CourtGeometry.WIDTH_FT):
-            continue
-        receivers = [p for p in frames[f].get("players", []) if p.get("box") and p.get("court_ft")
-                     and not p.get("is_coasting") and p["court_ft"][1] < CourtGeometry.NET_Y_FT]
-        if len(receivers) != 2 or any(
-                dist(p["court_ft"], landing[0]) < 6
-                or (p["box"][0] - 10 * scale <= x <= p["box"][2] + 10 * scale
-                    and p["box"][1] <= y <= p["box"][3]) for p in receivers):
+        if not _clear_far_landing((x, y), frames[f], court, scale):
             continue
         track_id = frames[f]["ball"].get("track_id")
         if track_id is None or any(frames[g]["ball"].get("track_id") != track_id for g, _ in rise):
@@ -148,6 +156,225 @@ def observed_far_out(track, bounces, frames, court, projection, fps, video_path=
                 break
             if _outgoing_drive(flight, frames, projection, fps, scale, replayed=replayed):
                 return f, "B", "OUT_OF_BOUNDS"
+    return None
+
+
+def _near_lob_launch_at(frame, pixel):
+    """A near-side player launching a high defensive lob (including above head/shoulders)."""
+    if "B" in _player_sides(frame, pixel):
+        return False
+    x, y = pixel
+    for player in frame.get("players", []):
+        if not player.get("box") or not player.get("court_ft") or player.get("is_coasting"):
+            continue
+        if player["court_ft"][1] <= CourtGeometry.NET_Y_FT:
+            continue
+        left, top, right, bottom = player["box"]
+        bh = bottom - top
+        if left - 0.25 * bh <= x <= right + 0.25 * bh and top - 0.35 * bh <= y <= bottom:
+            return True
+    return False
+
+
+def observed_far_lob_out(track, bounces, frames, court, projection, fps):
+    """Confirm a high near-side lob (even exiting the top of frame) that bounces out behind the far baseline."""
+    if not track or not bounces or projection is None or len(court.get("corners_px") or []) != 4:
+        return None
+    end = track[-1][0]
+    if subsequent_pixels(frames, end, round(0.4 * fps)):
+        return None
+    samples = _direct_pixels(track, frames, fps, seconds=2.8)
+    if len(samples) < 15 or end - samples[-1][0] > max(2, round(0.08 * fps)):
+        return None
+    scale = max(0.5, dist(*projection[0]) / 600)
+    tape = min(p[1] for p in projection[1])
+    base = max(p[1] for p in projection[0])
+    net_height = base - tape
+    if net_height < 24:
+        return None
+
+    def seconds(a, b):
+        ta, tb = frames[a].get("timestamp_s"), frames[b].get("timestamp_s")
+        return tb - ta if ta is not None and tb is not None else (b - a) / fps
+
+    for i in range(len(samples) - 5, 8, -1):
+        f, (x, y) = samples[i]
+        if end - f > round(1.2 * fps):
+            break
+        if not any(abs(int(b["frame_idx"]) - f) <= 1 for b in bounces):
+            continue
+        if not _clear_far_landing((x, y), frames[f], court, scale):
+            continue
+        track_id = frames[f]["ball"].get("track_id")
+        if track_id is None:
+            continue
+        # Confirm a clean initial upward rebound staying well above the net tape (no return).
+        post = samples[i+1:]
+        if (len(post) < 4
+                or any(frames[g]["ball"].get("track_id") != track_id for g, _ in post[:5])
+                or any(not 0 < seconds(h, g) <= 0.14 for (h, _), (g, _) in zip(samples[i:i+5], post[:5]))
+                or any(q[1] >= p[1] for (_, p), (_, q) in zip(samples[i:i+4], post[:4]))):
+            continue
+        peak_y = min(p[1] for _, p in post)
+        if y - peak_y < 25 * scale or any(p[1] >= tape - 0.30 * net_height for _, p in post):
+            continue
+        # Walk back along the continuous high descent on the same track.
+        d = i
+        while d > 0:
+            pf, (px, py) = samples[d - 1]
+            nf, (nx, ny) = samples[d]
+            if (frames[pf]["ball"].get("track_id") != track_id
+                    or not 0 < seconds(pf, nf) <= 0.14
+                    or ny <= py):
+                break
+            d -= 1
+        desc = samples[d:i+1]
+        if (len(desc) < 5 or y - desc[0][1][1] < 1.1 * net_height
+                or desc[0][1][1] >= tape - 0.80 * net_height):
+            continue
+        dx = x - desc[0][1][0]
+        direction = 1 if dx > 0 else -1
+        if abs(dx) >= 0.25 * net_height and any(
+            (q[0] - p[0]) * direction < -3 * scale for (_, p), (_, q) in zip(samples[i:], post)
+        ):
+            continue
+        # Trace the steep upward lob launch from Team A before the top-of-frame gap.
+        if d < 5:
+            continue
+        g = d - 1
+        dt_gap = seconds(samples[g][0], desc[0][0])
+        if not 0.15 <= dt_gap <= 1.35 or samples[g][1][1] >= tape - 0.50 * net_height:
+            continue
+        launch_tid = frames[samples[g][0]]["ball"].get("track_id")
+        if launch_tid is None:
+            continue
+        u = g
+        while u > 0:
+            pf, (px, py) = samples[u - 1]
+            nf, (nx, ny) = samples[u]
+            if (frames[pf]["ball"].get("track_id") != launch_tid
+                    or not 0 < seconds(pf, nf) <= 0.14
+                    or ny >= py):
+                break
+            u -= 1
+        launch = samples[u:g+1]
+        if len(launch) < 4:
+            continue
+        dt_launch = seconds(launch[0][0], launch[-1][0])
+        if not 0.08 <= dt_launch <= 0.60:
+            continue
+        vy_launch = (launch[-1][1][1] - launch[0][1][1]) / dt_launch
+        if vy_launch > -3.5 * net_height or launch[0][1][1] < tape - 0.15 * net_height:
+            continue
+        launch_dx = launch[-1][1][0] - launch[0][1][0]
+        if abs(launch_dx) >= 0.35 * net_height:
+            l_dir = 1 if launch_dx > 0 else -1
+            if (desc[0][1][0] - launch[-1][1][0]) * l_dir < -0.35 * net_height:
+                continue
+            if abs(dx) >= 0.25 * net_height and l_dir != direction:
+                continue
+        if any(launch[0][0] < int(b["frame_idx"]) < f - 1 for b in bounces):
+            continue
+        if (_near_lob_launch_at(frames[launch[0][0]], launch[0][1])
+                or _near_lob_launch_at(frames[launch[1][0]], launch[1][1])):
+            return f, "B", "OUT_OF_BOUNDS"
+    return None
+
+
+def _behind_receiver(path, frames, shot, stop, baseline, scale, fps):
+    """Follow the tracked ball's color as it emerges behind the far player."""
+    end, (x, _) = shot[-1]
+    direction = 1 if x > shot[0][1][0] else -1
+    edge = x + direction * 240 * scale
+    x0, y0 = max(0, round(min(edge, x))), max(0, round(baseline - 95 * scale))
+    roi = np.s_[y0:round(baseline + 15 * scale), x0:round(max(edge, x))]
+    history = deque(maxlen=max(1, round(0.1 * fps)))
+    anchors = dict(shot)
+    colors, hits = [], []
+    previous_time = None
+    capture = cv2.VideoCapture(str(path))
+    try:
+        if not seek_replay_frame(capture, shot[0][0], frames):
+            return []
+        for k in range(shot[0][0], stop + 1):
+            ok, image = capture.read()
+            if not ok or k not in frames:
+                return []
+            now = frames[k].get("timestamp_s", k / fps)
+            if now is None or (previous_time is not None and not 0 < now - previous_time <= 3 / fps):
+                return []
+            previous_time = now
+            crop = image[roi]
+            if (min(crop.shape[:2]) < 10 or crop.nbytes * history.maxlen > 64 * 1024**2
+                    or (history and (crop.shape != history[-1].shape
+                    or cv2.absdiff(crop, history[-1]).mean() > 25))):
+                return []
+            if k <= end:
+                if k in anchors:
+                    color = _ball_color(image, anchors[k])
+                    if color is not None and 22 <= color[0] <= 75:
+                        colors.append(color)
+                if k == end:
+                    if len(colors) < 3:
+                        return []
+                    reference = np.median(colors, axis=0)
+            else:
+                points = [(u + x0, v + y0) for u, v in _moving_ball_colors(crop, history[0], reference, scale)
+                          if (u + x0 - x) * direction > 10 * scale]
+                if len(points) > 1:
+                    return []
+                if points and (not hits or dist(hits[-1][1], points[0]) > scale):
+                    hits.append((k, points[0]))
+            history.append(crop.copy())
+    finally:
+        capture.release()
+    return hits
+
+
+def replay_far_out(track, bounces, frames, court, projection, fps, video_path):
+    """Check an otherwise lost drive for a visible rebound beyond the far baseline."""
+    corners = court.get("corners_px")
+    if (not video_path or not track or not projection or not court.get("calibrated")
+            or len(corners or []) != 4 or not 10 <= fps <= 120):
+        return None
+    end = track[-1][0]
+    stop = min(max(frames), end + round(0.75 * fps))
+    samples = _direct_pixels(track, frames, fps, seconds=0.55)
+    if (len(samples) < 6 or samples[-1][0] != end or stop - end < 8
+            or _player_sides(frames[end], samples[-1][1]) != {"B"}
+            or subsequent_pixels(frames, end, stop - end)):
+        return None
+    scale = max(0.5, dist(*projection[0]) / 600)
+    direction = 1 if samples[-1][1][0] > samples[-2][1][0] else -1
+    for i in range(len(samples) - 5):
+        shot = samples[i:]
+        first = shot[0][0]
+        if (any(b["frame_idx"] >= first for b in bounces)
+                or any((q[0] - p[0]) * direction <= 0 or q[1] >= p[1] for (_, p), (_, q) in zip(shot, shot[1:]))
+                or not _outgoing_drive(shot, frames, projection, fps, scale)):
+            continue
+        hits = _behind_receiver(video_path, frames, shot, stop, max(p[1] for p in corners[:2]), scale, fps)
+        if len(hits) < 8:
+            return None
+        peak = max(range(len(hits)), key=lambda j: hits[j][1][1])
+        f, landing = hits[peak]
+        if (peak < 2 or len(hits) - peak < 6 or not 0.16 * fps <= f - end <= 0.45 * fps
+                or not player_occlusion(shot[-1], hits[peak], frames, "B")
+                or not _clear_far_landing(landing, frames[f], court, scale)
+                or landing[1] - hits[peak-2][1][1] < 8 * scale
+                or landing[1] - hits[-1][1][1] < 20 * scale):
+            return None
+        # A continuous lateral flight distinguishes a floor rebound from a
+        # paddle reversal. Repeated source frames are not separate hits.
+        for j, ((a, p), (b, q)) in enumerate(zip(hits, hits[1:])):
+            if (b - a > max(2, round(0.11 * fps)) or (q[0] - p[0]) * direction <= 0
+                    or (q[1] - p[1]) * (1 if j < peak else -1) < scale
+                    or dist(p, q) * fps > 900 * scale * (b - a)):
+                return None
+        xs, ys = np.asarray([p for _, p in shot + hits[:peak+1]]).T
+        fit = np.polyfit(xs, ys, 2)
+        if fit[0] > 0 and max(abs(ys - np.polyval(fit, xs))) < 5 * scale:
+            return first, f, hits[-1][0]
     return None
 
 
@@ -261,7 +488,8 @@ def observed_passing_winner(track, frames, court, projection, fps):
     if not track or projection is None or len(court.get("corners_px") or []) != 4:
         return None
     samples = _direct_pixels(track, frames, fps, seconds=2.4)
-    return _passing_bounces(samples, frames, court, projection, fps)
+    result = _passing_bounces(samples, frames, court, projection, fps)
+    return (result[1], "A", "UNRETURNED_WINNER") if result else None
 
 
 def _passing_bounces(samples, frames, court, projection, fps, replay=()):
@@ -317,12 +545,9 @@ def _passing_bounces(samples, frames, court, projection, fps, replay=()):
                 or sum(left < px < right and py < min(top, top_right) - 0.15 * height
                        for _, (px, py) in samples[start:first]) < 2):
             continue
-        if replay:
-            if (f not in replay and hit < f < g and g in replay
-                    and all(k in replay for k, _ in samples[second:second + 3])):
-                return hit, g, samples[second + 2][0]
+        if replay and (f in replay or any(k not in replay for k, _ in samples[second:second + 3])):
             continue
-        return g, "A", "UNRETURNED_WINNER"
+        return hit, g, samples[second + 2][0]
     return None
 
 
@@ -370,7 +595,7 @@ def replay_passing_winner(track, frames, court, projection, fps, path):
     # Recheck only a missing paddle turn and the short continuation at
     # the edge. Require the same in-bounds first bounce as a direct call.
     regions = [(end + 1, stop, (x + direction * 0.5 * height, y))]
-    if first - hit > 1 and _player_sides(frames[hit], point) != {"A"}:
+    if 1 < first - hit <= max(3, round(0.2 * fps)) and _player_sides(frames[hit], point) != {"A"}:
         regions.insert(0, (hit + 1, first - 1, point))
     capture = cv2.VideoCapture(str(path))
     replay = {}
@@ -378,15 +603,20 @@ def replay_passing_winner(track, frames, court, projection, fps, path):
         for begin, finish, (u, v) in regions:
             if not seek_replay_frame(capture, begin - 5, frames):
                 return None
-            x0, y0 = max(0, round(u - 0.65 * height)), max(0, round(v - 0.55 * height))
+            # At a missing volley the ball is coming down to the paddle.
+            # Exclude the far players' upper bodies above the incoming ball.
+            above = 0.12 if begin < end else 0.55
+            x0, y0 = max(0, round(u - 0.65 * height)), max(0, round(v - above * height))
             roi = np.s_[y0:round(v + 0.55 * height), x0:round(u + 0.65 * height)]
             history = []
-            last = point if begin <= hit + 1 else (x, y)
+            last = point if begin < end else (x, y)
             for k in range(begin - 5, finish + 1):
                 ok, image = capture.read()
                 if not ok or min(image[roi].shape[:2]) < 8:
                     return None
                 crop = image[roi]
+                if history and crop.shape[:2] != history[0].shape:
+                    return None
                 if k >= begin:
                     background = np.median(history[-5:], axis=0).astype(np.uint8)
                     p = _moving_ball(crop, background, (x0, y0), height)
@@ -395,7 +625,7 @@ def replay_passing_winner(track, frames, court, projection, fps, path):
                 history.append(crop[:, :, 1].copy())
     finally:
         capture.release()
-    if len([k for k in replay if k > end]) < 3:
+    if sum(k > end for k in replay) < 3:
         return None
     return _passing_bounces(sorted(samples + list(replay.items())), frames, court, projection, fps, replay)
 

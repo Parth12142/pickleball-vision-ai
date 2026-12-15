@@ -469,6 +469,125 @@ class TestWeek3MinimapAndBounce(unittest.TestCase):
         minimap.reset()
         np.testing.assert_array_equal(minimap.render(), minimap._static_base)
 
+    def test_3d_reconstructor_splits_high_lob_descent_after_gap(self):
+        """High lob exiting top of frame should still fit a 3D gravity descent into a far OUT bounce."""
+        from pbbase.tracking.ball_3d_tracker import Ball3DReconstructor
+
+        corners = [(375.0, 185.0), (960.0, 185.0), (1100.0, 650.0), (240.0, 650.0)]
+        cal = CourtCalibrator(corners, image_size=(1344, 756))
+        self.assertTrue(cal.result.pose_calibrated)
+
+        fps = 24.0
+        g = 32.17
+        stream = []
+        # Leading rising run f0..f6, out-of-frame gap f7..f22, descending run f23..f32 -> OUT bounce at (6.0, -2.5)
+        for k in range(36):
+            t = k / fps
+            ball = None
+            if k <= 6:
+                frac = k / 6.0
+                x, y, z = 14.0 - 1.5 * frac, 16.0 - 2.0 * frac, 1.5 + 8.0 * frac
+                uv = cal.court_3d_to_pixel(x, y, z)
+                if uv is not None:
+                    ball = {
+                        "frame_idx": k,
+                        "timestamp_s": t,
+                        "pixel": [float(uv[0]), float(uv[1])],
+                        "box": [uv[0] - 5, uv[1] - 5, uv[0] + 5, uv[1] + 5],
+                        "conf": 0.8,
+                        "court_ft": [x, y],
+                        "interpolated": False,
+                        "track_id": 1,
+                    }
+            elif 23 <= k <= 32:
+                dt = (32 - k) / fps  # time remaining until bounce at f32
+                x = 6.0 + 0.8 * dt
+                y = -2.5 + 9.0 * dt
+                z = 16.0 * dt + 0.5 * g * (dt ** 2)
+                uv = cal.court_3d_to_pixel(x, y, z)
+                if uv is not None:
+                    ball = {
+                        "frame_idx": k,
+                        "timestamp_s": t,
+                        "pixel": [float(uv[0]), float(uv[1])],
+                        "box": [uv[0] - 5, uv[1] - 5, uv[0] + 5, uv[1] + 5],
+                        "conf": 0.85,
+                        "court_ft": [x, y],
+                        "interpolated": False,
+                        "track_id": 2,
+                    }
+            stream.append({"frame_idx": k, "timestamp_s": t, "players": [], "ball": ball, "bounce": None})
+
+        bounces = [{
+            "frame_idx": 32,
+            "timestamp_s": 32 / fps,
+            "pixel": stream[32]["ball"]["pixel"],
+            "court_ft": [6.0, -2.5],
+            "is_ground_bounce": True,
+            "confidence": 0.9,
+        }]
+        rec = Ball3DReconstructor()
+        out_stream, _ = rec.reconstruct_stream(stream, bounces, cal)
+
+        # Untracked gap stays empty (no fabricated balls)
+        self.assertIsNone(out_stream[14]["ball"])
+        # Re-entry descent fits a true elevated 3D descent ending cleanly at the OUT bounce (no z=2.5 jump inside court)
+        b_top = out_stream[23]["ball"]
+        b_pre = out_stream[31]["ball"]
+        b_bnc = out_stream[32]["ball"]
+        self.assertGreater(b_top["height_ft"], 4.0)
+        self.assertLess(b_pre["minimap_court_ft"][1], 1.5)
+        self.assertLess(b_bnc["minimap_court_ft"][1], -1.0)
+        self.assertAlmostEqual(b_bnc["height_ft"], 0.0, delta=0.15)
+
+    def test_broadcast_minimap_green_ball_bounce_anchor_and_clipping(self):
+        """Broadcast minimap should stay strictly clipped, draw green ball, anchor bounces, and re-acquire cleanly."""
+        from pbbase.court.broadcast_fx import BroadcastAnimator, MINIMAP_BALL_GREEN
+
+        cal = CourtCalibrator([(375.0, 185.0), (960.0, 185.0), (1100.0, 650.0), (240.0, 650.0)], image_size=(1344, 756))
+        anim = BroadcastAnimator(cal, trail_len=20, total_frames=30, fps=24.0, clip_lab=True)
+        blank = np.zeros((756, 1344, 3), dtype=np.uint8)
+
+        # Frame 0: interior ball + far out-of-bounds players (must not spill outside bottom-left panel)
+        players = [
+            {"slot": "P1", "court_ft": [-15.0, 60.0]},
+            {"slot": "P4", "court_ft": [35.0, -15.0]},
+        ]
+        vis0 = anim._draw_wireframe_minimap(
+            blank.copy(), players, {"minimap_court_ft": [6.2, 5.2], "track_id": 1}, frame_idx=0
+        )
+        # Pixels well above/right of the minimap panel remain untouched black
+        self.assertEqual(int(vis0[:320, :].sum()), 0)
+        self.assertEqual(int(vis0[:, 260:].sum()), 0)
+
+        # Frame 1: confirmed OUT bounce > 7 ft away must bypass jump filter and snap display ball directly
+        bounce_ev = {"frame_idx": 1, "court_ft": [5.77, -2.57], "subzone_ft": None, "duration": 16}
+        anim.active_bounces.append(bounce_ev)
+        vis1 = anim._draw_wireframe_minimap(
+            blank.copy(),
+            players,
+            {"minimap_court_ft": [5.77, -2.57], "track_id": 1},
+            frame_idx=1,
+            bounce_event=bounce_ev,
+        )
+        self.assertIsNotNone(anim._minimap_display_ball)
+        self.assertAlmostEqual(anim._minimap_display_ball[0], 5.77, places=2)
+        self.assertAlmostEqual(anim._minimap_display_ball[1], -2.57, places=2)
+
+        # Verify green ball pixels are actually painted (matching MINIMAP_BALL_GREEN)
+        green_mask = (
+            (vis1[:, :, 1] >= MINIMAP_BALL_GREEN[1] - 15)
+            & (vis1[:, :, 2] <= MINIMAP_BALL_GREEN[2] + 20)
+            & (vis1[:, :, 0] <= MINIMAP_BALL_GREEN[0] + 20)
+        )
+        self.assertGreater(int(green_mask.sum()), 25)
+
+        # Frame 2-3: consistent relocation > step_limit re-acquires cleanly on 2nd frame instead of freezing
+        anim._draw_wireframe_minimap(blank.copy(), players, {"minimap_court_ft": [15.0, 32.0], "track_id": 1}, frame_idx=2)
+        anim._draw_wireframe_minimap(blank.copy(), players, {"minimap_court_ft": [15.2, 32.5], "track_id": 1}, frame_idx=3)
+        self.assertAlmostEqual(anim._minimap_display_ball[0], 15.2, delta=0.1)
+        self.assertAlmostEqual(anim._minimap_display_ball[1], 32.5, delta=0.1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,15 +43,22 @@ def video_stats(path):
     ({"max_frames": 306}, 306, False),
 ])
 def test_clip_lab_video_length(tmp_path, monkeypatch, options, expected_frames, truncated):
+    updates = []
+
+    class Results(dict):
+        def __setitem__(self, name, status):
+            updates.append(status.copy())
+            super().__setitem__(name, status)
+
     monkeypatch.setattr(serve, "ROOT_DIR", str(tmp_path))
-    monkeypatch.setattr(serve, "PIPELINE_STATUS", {})
-    monkeypatch.setattr(serve, "PIPELINE_RESULTS", {})
+    monkeypatch.setattr(serve, "PIPELINE_STATUS", {"current_frame": 500, "total_frames": 500})
+    monkeypatch.setattr(serve, "PIPELINE_RESULTS", Results())
     monkeypatch.setattr("pbbase.pipeline.PlayerDetector", EmptyDetector)
     monkeypatch.setattr("pbbase.pipeline.BallDetector", EmptyDetector)
     corners = [(71, 42), (249, 42), (295, 157), (25, 157)]
     monkeypatch.setattr(serve.CourtCalibrator, "load_calibration_for_clip", lambda _: corners)
 
-    clip = "synthetic.mp4"
+    clip = "upload_0123456789abcdef01234567.mp4"
     source = tmp_path / "clips" / clip
     source.parent.mkdir()
     frame = np.zeros((180, 320, 3), dtype=np.uint8)
@@ -65,9 +72,18 @@ def test_clip_lab_video_length(tmp_path, monkeypatch, options, expected_frames, 
 
     serve.run_pipeline_worker(clip, **options)
     assert serve.PIPELINE_STATUS["status"] == "completed", serve.PIPELINE_STATUS["error"]
+    assert updates[0]["current_frame"] == updates[0]["total_frames"] == 0
+    assert updates[-1]["current_frame"] == updates[-1]["total_frames"] == expected_frames
+    percentages = [s["progress_pct"] for s in updates]
+    assert percentages == sorted(percentages)
+    assert any(30 < s["progress_pct"] < 65 and 0 < s["current_frame"] < s["total_frames"] == expected_frames
+               for s in updates)
     result = serve.PIPELINE_STATUS["result"]
     input_count, input_decoded, input_fps = video_stats(source)
     output_count, output_decoded, output_fps = video_stats(tmp_path / "outputs" / clip)
+    folder = tmp_path / "website-runs" / "latest-completed"
+    assert (folder / "input.mp4").samefile(source)
+    assert (folder / "output.mp4").samefile(tmp_path / "outputs" / clip)
     assert input_count == input_decoded == 306
     assert output_count == output_decoded == expected_frames
     assert output_fps == pytest.approx(input_fps, abs=0.001)
@@ -121,7 +137,10 @@ def test_broadcast_preserves_variable_webm_timestamps(tmp_path, monkeypatch):
     corners = [(71, 42), (249, 42), (295, 157), (25, 157)]
     BasePerceptionPipeline().process_video(str(source), out_json=str(telemetry_path), court_corners=corners)
     telemetry = json.loads(telemetry_path.read_text())
-    render_telemetry_video(source, output, telemetry, [{} for _ in range(12)])
+    progress = []
+    render_telemetry_video(source, output, telemetry, [{} for _ in range(12)],
+                           on_progress=lambda done, total: progress.append((done, total)))
+    assert progress == [(n, 12) for n in range(1, 13)]
     expected = [f * 0.04 for f in range(6)] + [0.24 + f * 0.08 for f in range(6)]
     assert telemetry["variable_frame_rate"]
     assert telemetry["fps"] == pytest.approx(video_stats(source)[2], abs=0.005)

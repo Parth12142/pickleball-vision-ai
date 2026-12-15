@@ -402,24 +402,30 @@ class Ball3DReconstructor:
         z2_init = float(a2.height_ft)
         g_eff = self.gravity_ft_s2
         k_d = 0.25
+        optimized = False
+        scale_px = calibrator.get_court_pixel_scale() if calibrator is not None else 1.0
+        norm_px = max(0.45, scale_px)
 
         if calibrator.result.pose_calibrated and len(obs_k) >= 3:
             n_obs = len(obs_k)
-            w_end1 = max(5.5, 0.35 * n_obs) if a1.kind == "ground_bounce" else max(4.2, 0.28 * n_obs)
-            w_end2 = max(5.5, 0.35 * n_obs) if a2.kind == "ground_bounce" else max(4.2, 0.28 * n_obs)
+            is_gap1 = a1.kind == "airborne_gap"
+            is_gap2 = a2.kind == "airborne_gap"
+            w_end1 = 0.8 if is_gap1 else (max(5.5, 0.35 * n_obs) if a1.kind == "ground_bounce" else max(4.2, 0.28 * n_obs))
+            w_end2 = 0.8 if is_gap2 else (max(5.5, 0.35 * n_obs) if a2.kind == "ground_bounce" else max(4.2, 0.28 * n_obs))
             if use_prev:
                 w_end1 += 4.0
-            wz1 = 12.0 if a1.kind == "ground_bounce" else (7.0 if use_prev else 5.0)
-            wz2 = 12.0 if a2.kind == "ground_bounce" else 5.0
-            z1_min = 0.0 if a1.kind == "ground_bounce" else (0.5 if use_prev else (1.2 if a1.height_ft >= 1.5 else 0.5))
-            z1_max = 0.05 if a1.kind == "ground_bounce" else 7.2
-            z2_min = 0.0 if a2.kind == "ground_bounce" else (1.2 if a2.height_ft >= 1.5 else 0.5)
-            z2_max = 0.05 if a2.kind == "ground_bounce" else 7.2
+            wz1 = 0.4 if is_gap1 else (12.0 if a1.kind == "ground_bounce" else (7.0 if use_prev else 5.0))
+            wz2 = 0.4 if is_gap2 else (12.0 if a2.kind == "ground_bounce" else 5.0)
+            z1_min = 0.0 if a1.kind == "ground_bounce" else (0.5 if (use_prev or is_gap1) else (1.2 if a1.height_ft >= 1.5 else 0.5))
+            z1_max = 0.05 if a1.kind == "ground_bounce" else (22.0 if is_gap1 else 7.2)
+            z2_min = 0.0 if a2.kind == "ground_bounce" else (0.5 if is_gap2 else (1.2 if a2.height_ft >= 1.5 else 0.5))
+            z2_max = 0.05 if a2.kind == "ground_bounce" else (22.0 if is_gap2 else 7.2)
 
-            dx1_tol = 3.5 if a1.kind == "ground_bounce" else 6.0
-            dy1_tol = 4.5 if a1.kind == "ground_bounce" else 8.5
-            dx2_tol = 3.5 if a2.kind == "ground_bounce" else 6.0
-            dy2_tol = 4.5 if a2.kind == "ground_bounce" else 8.5
+            dx1_tol = 12.0 if is_gap1 else (3.5 if a1.kind == "ground_bounce" else 6.0)
+            dy1_tol = 18.0 if is_gap1 else (4.5 if a1.kind == "ground_bounce" else 8.5)
+            dx2_tol = 12.0 if is_gap2 else (3.5 if a2.kind == "ground_bounce" else 6.0)
+            dy2_tol = 18.0 if is_gap2 else (4.5 if a2.kind == "ground_bounce" else 8.5)
+            z_peak_cap = 22.0 if (is_gap1 or is_gap2) else 11.5
 
             def residuals(params):
                 px1, py1, pz1, px2, py2, pz2, kd, g = params
@@ -441,7 +447,7 @@ class Ball3DReconstructor:
                     else:
                         proj_u[idx], proj_v[idx] = obs_u_arr[idx], obs_v_arr[idx]
 
-                z_peak_excess = max(0.0, float(np.max(Z)) - 11.5)
+                z_peak_excess = max(0.0, float(np.max(Z)) - z_peak_cap)
                 res_px = np.concatenate([proj_u - obs_u_arr, proj_v - obs_v_arr])
                 priors = np.array([
                     (px1 - x1_init) * w_end1,
@@ -493,9 +499,24 @@ class Ball3DReconstructor:
 
             try:
                 opt = least_squares(residuals, x0, bounds=(lb, ub), max_nfev=80)
-                x1_init, y1_init, z1_init, x2_init, y2_init, z2_init, k_d, g_eff = opt.x
+                if np.all(np.isfinite(opt.x)):
+                    cand_x1, cand_y1, cand_z1, cand_x2, cand_y2, cand_z2, cand_kd, cand_g = opt.x
+                    res_vec = residuals(opt.x)
+                    n_px = len(obs_k)
+                    px_errs = np.hypot(res_vec[:n_px], res_vec[n_px : 2 * n_px])
+                    med_err = float(np.median(px_errs)) if len(px_errs) else 0.0
+                    if np.isfinite(med_err) and med_err <= max(55.0, 75.0 * norm_px):
+                        x1_init, y1_init, z1_init, x2_init, y2_init, z2_init, k_d, g_eff = (
+                            cand_x1, cand_y1, cand_z1, cand_x2, cand_y2, cand_z2, cand_kd, cand_g
+                        )
+                        optimized = True
             except Exception:
                 pass
+
+        # Never let synthetic airborne-gap anchors overwrite observed positions when
+        # 3D pose optimization could not run or failed to converge reliably.
+        if not optimized and (a1.kind == "airborne_gap" or a2.kind == "airborne_gap"):
+            return {}
 
         vz0 = (z2_init - z1_init) / dt_total + 0.5 * g_eff * dt_total
         segment_out: Dict[int, Tuple[float, float, float, bool]] = {}
@@ -511,25 +532,34 @@ class Ball3DReconstructor:
             z_fit = float(max(0.0, z1_init + vz0 * dt - 0.5 * g_eff * (dt ** 2)))
 
             px = clean_pts[k]
-            if px is not None and calibrator.result.pose_calibrated:
-                # Smooth Gaussian ray-to-curve fusion (eliminates hard threshold jumps & ray sliding)
-                if k == k1 or k == k2:
-                    segment_out[k] = (float(x_fit), float(y_fit), z_fit, True)
+            if px is not None:
+                if not optimized:
+                    # Preserve reliable observed court coordinates when pose-calibrated 3D optimization
+                    # is unavailable or failed; never overwrite observed positions with straight-line guesses.
+                    existing_ball = telemetry_stream[k].get("ball") or {}
+                    obs_cft = existing_ball.get("court_ft") or calibrator.pixel_to_court_ft(px[0], px[1])
+                    if obs_cft is not None and len(obs_cft) >= 2 and np.isfinite(obs_cft[0]) and np.isfinite(obs_cft[1]):
+                        segment_out[k] = (float(obs_cft[0]), float(obs_cft[1]), float(existing_ball.get("height_ft") or 0.0), True)
                     continue
-                ray_xy = calibrator.pixel_to_court_at_height_ft(px[0], px[1], z_fit)
-                if ray_xy is not None:
-                    rx, ry = ray_xy
-                    err_ft = float(np.hypot(rx - x_fit, (ry - y_fit) * 0.75))
-                    w_ray = float(0.42 * np.exp(-0.5 * ((err_ft / 5.0) ** 2)))
-                    bx = w_ray * rx + (1.0 - w_ray) * x_fit
-                    by = w_ray * ry + (1.0 - w_ray) * y_fit
-                    segment_out[k] = (float(bx), float(by), z_fit, True)
-                    continue
+                if calibrator.result.pose_calibrated:
+                    # Smooth Gaussian ray-to-curve fusion (eliminates hard threshold jumps & ray sliding)
+                    if k == k1 or k == k2:
+                        segment_out[k] = (float(x_fit), float(y_fit), z_fit, True)
+                        continue
+                    ray_xy = calibrator.pixel_to_court_at_height_ft(px[0], px[1], z_fit)
+                    if ray_xy is not None:
+                        rx, ry = ray_xy
+                        err_ft = float(np.hypot(rx - x_fit, (ry - y_fit) * 0.75))
+                        w_ray = float(0.42 * np.exp(-0.5 * ((err_ft / 5.0) ** 2)))
+                        bx = w_ray * rx + (1.0 - w_ray) * x_fit
+                        by = w_ray * ry + (1.0 - w_ray) * y_fit
+                        segment_out[k] = (float(bx), float(by), z_fit, True)
+                        continue
 
             segment_out[k] = (float(x_fit), float(y_fit), z_fit, px is not None)
 
-        # Light 3-point zero-phase interior smoothing along segment to suppress per-frame bbox jitter
-        if (k2 - k1) >= 4:
+        # Light 3-point zero-phase interior smoothing along optimized 3D segments to suppress per-frame bbox jitter
+        if optimized and (k2 - k1) >= 4:
             ks = list(range(k1, k2 + 1))
             xs_seg = [segment_out[k][0] for k in ks]
             ys_seg = [segment_out[k][1] for k in ks]
@@ -606,23 +636,129 @@ class Ball3DReconstructor:
                     prev_obs_k = kk
             return False
 
+        def _split_broken_runs(a1: ShotAnchor, a2: ShotAnchor) -> List[List[int]]:
+            runs: List[List[int]] = []
+            curr: List[int] = []
+            for kk in range(a1.frame_idx, a2.frame_idx + 1):
+                if clean_pts[kk] is None:
+                    continue
+                if curr:
+                    prev_k = curr[-1]
+                    df = kk - prev_k
+                    p0, p1 = clean_pts[prev_k], clean_pts[kk]
+                    dist_px = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
+                    tid0 = (telemetry_stream[prev_k].get("ball") or {}).get("track_id")
+                    tid1 = (telemetry_stream[kk].get("ball") or {}).get("track_id")
+                    if (
+                        df > max_interp_gap_frames
+                        or (df > 1 and dist_px > max(95.0 * norm_px, 42.0 * norm_px * df))
+                        or (tid0 is not None and tid1 is not None and tid0 != tid1 and (df > 1 or dist_px > 85.0 * norm_px))
+                    ):
+                        runs.append(curr)
+                        curr = [kk]
+                        continue
+                curr.append(kk)
+            if curr:
+                runs.append(curr)
+            return runs
+
+        def _make_airborne_gap_anchor(frame_k: int, ref_anchor: ShotAnchor, descending_to_ref: bool) -> Optional[ShotAnchor]:
+            px = clean_pts[frame_k]
+            if px is None:
+                return None
+            t_k = float(telemetry_stream[frame_k].get("timestamp_s", frame_k / eff_fps))
+            dt_ref = abs(ref_anchor.timestamp_s - t_k)
+            if descending_to_ref and ref_anchor.kind == "ground_bounce":
+                h_est = float(np.clip(0.5 * self.gravity_ft_s2 * (dt_ref ** 2) + 8.0 * dt_ref, 3.0, 16.0))
+            else:
+                h_est = float(np.clip(ref_anchor.height_ft + 5.0 * dt_ref + 2.5, 3.0, 14.0))
+            cft = (
+                calibrator.pixel_to_court_at_height_ft(px[0], px[1], h_est)
+                if calibrator.result.pose_calibrated
+                else calibrator.pixel_to_court_ft(px[0], px[1])
+            )
+            rx, ry = ref_anchor.court_xy_ft
+            if (
+                cft is None
+                or abs(float(cft[0]) - rx) > 14.0
+                or abs(float(cft[1]) - ry) > 22.0
+                or float(cft[1]) < -14.0
+                or float(cft[1]) > 58.0
+            ):
+                # Keep initial guess physically near the paired anchor so least_squares converges cleanly
+                y_shift = 4.0 if ry < 22.0 else -4.0
+                cft_xy = (float(np.clip(rx, -6.0, 26.0)), float(np.clip(ry + y_shift, -8.0, 52.0)))
+            else:
+                cft_xy = (float(cft[0]), float(cft[1]))
+            return ShotAnchor(
+                frame_idx=frame_k,
+                timestamp_s=t_k,
+                kind="airborne_gap",
+                court_xy_ft=cft_xy,
+                height_ft=h_est,
+                pixel_xy=px,
+            )
+
         reconstructed: Dict[int, Tuple[float, float, float, bool]] = {}
+        failed_opt_frames: set = set()
         prev_state: Optional[Tuple[float, float, float]] = None
         for i in range(len(anchors) - 1):
-            if _segment_has_break(anchors[i], anchors[i + 1]):
-                prev_state = None
+            a1, a2 = anchors[i], anchors[i + 1]
+            if _segment_has_break(a1, a2):
+                if not calibrator.result.pose_calibrated:
+                    prev_state = None
+                    continue
+                # Reconstruct unbroken leading/trailing runs around an out-of-frame gap
+                # (e.g., high lob descending into a far bounce) instead of dropping them to flat z=2.5 ft.
+                runs = _split_broken_runs(a1, a2)
+                end_state: Optional[Tuple[float, float, float]] = None
+                for run in runs:
+                    if len(run) < 3 or run[-1] <= run[0]:
+                        continue
+                    r0, r1 = run[0], run[-1]
+                    t0 = float(telemetry_stream[r0].get("timestamp_s", r0 / eff_fps))
+                    t1 = float(telemetry_stream[r1].get("timestamp_s", r1 / eff_fps))
+                    if (t1 - t0) > 2.4:
+                        continue
+                    if r0 == a1.frame_idx:
+                        sub_a1 = a1
+                        sub_a2 = _make_airborne_gap_anchor(r1, a1, descending_to_ref=False)
+                        sub_prev = prev_state
+                    elif r1 == a2.frame_idx:
+                        sub_a1 = _make_airborne_gap_anchor(r0, a2, descending_to_ref=True)
+                        sub_a2 = a2
+                        sub_prev = None
+                    else:
+                        continue
+                    if sub_a1 is None or sub_a2 is None:
+                        continue
+                    sub_seg = self._reconstruct_segment(
+                        telemetry_stream,
+                        clean_pts,
+                        sub_a1,
+                        sub_a2,
+                        calibrator,
+                        prev_anchor_state=sub_prev,
+                    )
+                    if not sub_seg:
+                        failed_opt_frames.update(run)
+                        continue
+                    reconstructed.update(sub_seg)
+                    if r1 == a2.frame_idx and a2.frame_idx in sub_seg and a2.kind != "endpoint":
+                        end_state = (sub_seg[a2.frame_idx][0], sub_seg[a2.frame_idx][1], sub_seg[a2.frame_idx][2])
+                prev_state = end_state
                 continue
             seg = self._reconstruct_segment(
                 telemetry_stream,
                 clean_pts,
-                anchors[i],
-                anchors[i + 1],
+                a1,
+                a2,
                 calibrator,
                 prev_anchor_state=prev_state,
             )
             reconstructed.update(seg)
-            end_k = anchors[i + 1].frame_idx
-            if end_k in seg and anchors[i + 1].kind != "endpoint":
+            end_k = a2.frame_idx
+            if end_k in seg and a2.kind != "endpoint":
                 prev_state = (seg[end_k][0], seg[end_k][1], seg[end_k][2])
             else:
                 prev_state = None
@@ -632,7 +768,7 @@ class Ball3DReconstructor:
         # instead of raw z=0 ground-plane homography (which reverses direction on rising far shots).
         if calibrator.result.pose_calibrated:
             for k in obs_indices:
-                if k in reconstructed:
+                if k in reconstructed or k in failed_opt_frames:
                     continue
                 px_k = clean_pts[k]
                 if px_k is None:

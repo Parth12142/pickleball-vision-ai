@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from pbbase.court.homography import CourtCalibrator
@@ -61,8 +62,8 @@ def test_replay_validates_a_ground_contact_hidden_in_the_main_track(monkeypatch,
         assert recovered == []
 
 
-@pytest.mark.parametrize("visible", [True, False])
-def test_baseline_occlusion_requires_a_rebound_in_replayed_frames(monkeypatch, visible):
+@pytest.mark.parametrize("case", ["visible", "lost", "shirt_before", "shirt_after"])
+def test_baseline_occlusion_requires_a_rebound_in_replayed_frames(monkeypatch, case):
     pixels = {3: (101, 118), 4: (96, 124), 5: (91, 129),
               13: (49, 110), 14: (43, 104), 15: (38, 101)}
     stream = [{"timestamp_s": f / 24, "ball": {"pixel": pixels[f]} if f in pixels else None}
@@ -79,8 +80,27 @@ def test_baseline_occlusion_requires_a_rebound_in_replayed_frames(monkeypatch, v
 
     monkeypatch.setattr(bounce_replay.cv2, "VideoCapture", lambda _: Capture())
     hits = [(7, (80, 132)), (8, (75, 125)), (11, (60, 116))]
-    monkeypatch.setattr(bounce_replay, "_recheck_occlusion", lambda *_: hits if visible else [])
+    if case == "shirt_after":
+        hits[1] = (8, (75, 80))
+    if case == "shirt_before":
+        hits.insert(0, (6, (85, 88)))
+    monkeypatch.setattr(bounce_replay, "_recheck_occlusion", lambda *_: hits if case != "lost" else [])
     recovered = bounce_replay.recover_bounces("clip.mp4", Detector(), stream, [], calibrator, 24)
-    assert [b["frame_idx"] for b in recovered] == ([7] if visible else [])
-    if visible:
+    assert [b["frame_idx"] for b in recovered] == ([7] if case == "visible" else [])
+    if case == "visible":
         assert recovered[0]["occlusion_replay"]
+
+
+@pytest.mark.parametrize("case", ["center", "edge", "dark", "tiny", "no_ball"])
+def test_small_ball_color_requires_a_bright_core_on_blue_court(case):
+    frame = np.full((15, 15, 3), (182, 115, 65), np.uint8)
+    if case == "center":
+        frame[6:8, 6:8] = (120, 225, 146)
+    if case == "edge":
+        frame[5, 5:10] = (120, 225, 146)
+    if case == "dark":
+        frame[6:9, 6:9] = (61, 143, 85)
+    if case == "tiny":
+        frame[7, 6:9] = (120, 225, 146)
+    color = bounce_replay._ball_color(frame, (7, 7))
+    assert bool(22 <= color[0] <= 75) == (case == "center")

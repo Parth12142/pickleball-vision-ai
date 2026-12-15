@@ -342,6 +342,101 @@ def observed_net_mesh_stop(track, frames, projection, fps):
     return None
 
 
+def observed_net_mesh_drop(track, bounces, frames, projection, fps):
+    """Detect a fast shot hitting the net mesh, stalling sharply, and dropping dead on the hitter's side.
+
+    Works purely from directly observed image pixels + pre-tape hitter contact so
+    a drifted 3-D height fit during a volley exchange does not hide a clear net fault.
+    """
+    if not track or projection is None:
+        return None
+    end = track[-1][0]
+    track_id = frames[end]["ball"].get("track_id")
+    if track_id is None:
+        return None
+    pixels = []
+    for f, _ in reversed(track):
+        ball = frames[f]["ball"]
+        if (end - f > round(1.8 * fps) or ball.get("track_id") != track_id
+                or not ball.get("pixel") or ball.get("gap_redetected") or ball.get("interpolated")
+                or (pixels and pixels[-1][0] - f > max(3, round(0.18 * fps)))):
+            break
+        pixels.append((f, ball["pixel"]))
+    pixels.reverse()
+    if len(pixels) < 8:
+        return None
+
+    for i in range(2, len(pixels) - 4):
+        f_imp, (x, y) = pixels[i]
+        if end - f_imp > round(0.85 * fps):
+            continue
+        if any(int(b["frame_idx"]) > f_imp for b in bounces):
+            continue
+        section = _net_section(projection, x)
+        if section is None:
+            continue
+        top, base = section
+        height = base - top
+        # Impact must sit clearly below the top tape (excluding top-cord dribbles) in the upper/mid mesh.
+        if not (top + 0.16 * height <= y <= top + 0.50 * height):
+            continue
+
+        lead = [p for p in pixels[:i + 1] if f_imp - p[0] <= round(0.22 * fps)]
+        if len(lead) < 3 or lead[0][1][1] > top - 0.12 * height:
+            continue
+        if any(b[0] - a[0] > max(2, round(0.10 * fps)) or b[1][1] < a[1][1] - 0.02 * height
+               for a, b in zip(lead, lead[1:])):
+            continue
+        dt_in = f_imp - lead[0][0]
+        if dt_in <= 0:
+            continue
+        vx_in = (x - lead[0][1][0]) / dt_in
+        vy_in = (y - lead[0][1][1]) / dt_in
+        spd_in = hypot(vx_in, vy_in)
+        if spd_in * fps < 3.5 * height:
+            continue
+
+        # Immediate mesh energy loss (~0.05-0.10s dwell) before gravity pulls the ball down.
+        stall_pts = [p for p in pixels[i + 1:] if p[0] - f_imp <= max(2, round(0.10 * fps))]
+        if len(stall_pts) < 2:
+            continue
+        f_st, (sx, sy) = stall_pts[-1]
+        if f_st - f_imp < max(2, round(0.05 * fps)) or not (y - 0.03 * height <= sy <= y + 0.20 * height):
+            continue
+        spd_stall = hypot(sx - x, sy - y) / (f_st - f_imp)
+        if spd_stall > 0.35 * spd_in:
+            continue
+        if any(hypot(q[0] - p[0], q[1] - p[1]) / max(1, g - f) > 0.48 * spd_in
+               or q[1] < p[1] - 0.03 * height
+               for (f, p), (g, q) in zip([(f_imp, (x, y)), *stall_pts], stall_pts)):
+            continue
+
+        # Remaining tail drops toward the base and stays confined below the tape without regaining lateral speed.
+        tail = pixels[i + 1:]
+        if len(tail) < 5 or tail[-1][0] - f_imp < round(0.25 * fps):
+            continue
+        if any(abs(px - x) > 0.55 * height or not (top + 0.12 * height <= py <= base + 0.12 * height)
+               for _, (px, py) in tail):
+            continue
+        lowest_y = max(py for _, (_, py) in tail)
+        if lowest_y - sy < 0.30 * height or lowest_y < top + 0.60 * height:
+            continue
+        vx_tail = abs(tail[-1][1][0] - x) / max(1, tail[-1][0] - f_imp)
+        if abs(vx_in) > 0 and vx_tail > 0.35 * abs(vx_in):
+            continue
+
+        pre_tape = [p for p in pixels[:i] if p[1][1] < top]
+        hitter = mesh_approach_hitter(pre_tape, frames, fps, height)
+        if hitter is None:
+            continue
+        if hitter == "B" and lowest_y > base + 0.08 * height:
+            continue
+        if hitter == "A" and lowest_y < base - 0.10 * height:
+            continue
+        return f_imp, hitter
+    return None
+
+
 def recover_net_mesh_stop(track, frames, projection, fps, video_path, detector):
     """Replay a ball lost against the mesh and verify that its drop slows there."""
     if not track or projection is None or not video_path or not hasattr(detector, "detect_patch"):

@@ -136,14 +136,43 @@ python run_base.py --clip clips/match1.mp4 --out-dir score_ouptut
 
 The automatic scoreboard assumes the clip starts at `0-0-2` and uses the first
 usable ball detection near the players to choose the serving side. It can score
-an observed net fault, out landing, or missed diagonal service box. When the
-rally ending is unclear, the scorer lists it under **Review Pending** and
-continues to apply later supported decisions provisionally. Resolving the
-pending call recalculates the score and serving order.
+an observed net fault, out landing, unreturned winner, or missed diagonal
+service box. In Clip Lab, supported calls update the scoreboard first and open
+on the first predicted frame with **Yes, correct**, **No, fix call**, frame-step
+and replay controls so you can verify or adjust the call without re-running
+detection. When a rally ending has no usable evidence for either side, the
+scorer leaves it unresolved and continues to apply later supported decisions
+provisionally until resolved.
+
+Use one continuous recording from a fixed camera behind the baseline. For a
+clip that starts mid-game, enter the opening score and serve. Keep both
+baselines, sidelines and players in view so the scorer can check where the
+ball landed and whether play continued.
+
+Open `website-runs/latest` to find the newest Clip Lab upload.
+`website-runs/latest-completed` opens the most recent finished render.
+Each [upload folder](website-runs/README.md)
+links to the input, scored video, score review and tracking data. Saved
+corrections update the linked files automatically.
 
 For short gaps near the net or baselines, the scorer can retry detection in
 crops between two observed ball positions. A recovered out landing still needs
 an observed rebound and a traceable incoming shot.
+
+Clip Lab automatically checks the flight before and after a possible net
+contact. For an uncertain rebound, it compares tape movement with the fixed
+court and checks which player struck the ball and where the ball dropped.
+To inspect a specific zero-based frame from a processed clip, run
+
+```bash
+python scripts/check_fault_frame.py clip1.mp4 247
+```
+
+The command uses the matching upload in `clips/` and saved tracking data.
+It keeps the full rally in view so a later return can rule out a fault.
+It reports a supported net or out call within 0.12 seconds of the requested
+frame, or `REVIEW` if there is no unique match. It leaves saved scores and
+videos unchanged.
 
 A new serve can separate two rallies even when ball tracking is continuous.
 The scorer applies the split when both outcomes are supported and the

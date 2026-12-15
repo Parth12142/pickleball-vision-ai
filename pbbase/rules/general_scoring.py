@@ -299,7 +299,8 @@ def lost_ball_reviews(observations, windows, decisions, clip_end, fps):
                 lo, hi = frame + 1, resumes - 1
                 hypothesis = None
                 recent = track[max(0, i - max(1, round(0.2 * fps))):i]
-                crossed = any(frame - f <= 0.2 * fps and court_team(p) != court_team(point) for f, p in recent)
+                crossed = any(frame - f <= 0.2 * fps and abs(p[1] - net) >= 2.5
+                              and court_team(p) != court_team(point) for f, p in recent)
                 if kind.startswith("net_") and net_distance >= 0.5 and not crossed:
                     hypothesis = {"frame_idx": lo, "winner_team": "B" if court_team(point) == "A" else "A",
                                   "reason": "NET_FAULT"}
@@ -434,11 +435,16 @@ def _group_rally_review(window, events, first, fps):
                       if event["winner_team"] is not None else event.get("hypothesis"))
         if hypothesis and hypothesis["reason"] in {"NET_FAULT", "OUT_OF_BOUNDS", "SERVE_FAULT"}:
             candidate = {**hypothesis, "basis": event["reason"].removeprefix("REVIEW: "), "verified": False}
+            if "evidence_span" not in candidate and event.get("evidence_span"):
+                candidate["evidence_span"] = event["evidence_span"]
             if not any((h["winner_team"], h["reason"]) == (candidate["winner_team"], candidate["reason"])
                        for h in hypotheses):
                 hypotheses.append(candidate)
     for hypothesis in hypotheses:
-        hypothesis["actionable"] = abs(hypothesis["frame_idx"] - primary["frame_idx"]) <= round(0.5 * fps)
+        hypothesis["actionable"] = (
+            hypothesis.get("actionable", True)
+            and abs(hypothesis["frame_idx"] - primary["frame_idx"]) <= round(0.5 * fps)
+        )
     grouped = {
         "frame_idx": primary["frame_idx"], "winner_team": None, "fault_type": "REVIEW",
         "confidence": primary["confidence"] if primary["winner_team"] is None else 0.0,
@@ -498,12 +504,25 @@ def _terminal_decisions(telemetry, suggestions, starting_state_known, windows):
         if confidence >= SCORE_THRESHOLD:
             decisions.append({**event, "confidence": confidence, "rally_window": window})
         else:
+            unverified_flight_oob = (
+                event["fault_type"] == "OUT_OF_BOUNDS"
+                and (frame not in bounces or outside_distance(bounces[frame]) <= OUT_MARGIN_FT)
+            )
+            hypothesis = (
+                {
+                    "frame_idx": frame,
+                    "winner_team": event["winner_team"],
+                    "reason": event["fault_type"],
+                    **({"actionable": False} if unverified_flight_oob else {}),
+                }
+                if event["fault_type"] in {"NET_FAULT", "OUT_OF_BOUNDS"}
+                else None
+            )
             decisions.append({
                 "frame_idx": frame, "winner_team": None, "fault_type": "REVIEW",
                 "confidence": confidence,
                 "rally_window": window, "kind": "candidate",
-                "hypothesis": {"frame_idx": frame, "winner_team": event["winner_team"], "reason": event["fault_type"]}
-                if event["fault_type"] in {"NET_FAULT", "OUT_OF_BOUNDS"} else None,
+                "hypothesis": hypothesis,
                 "reason": f"REVIEW: {evidence} (candidate f{frame}, window f{window[0]}–{window[1]}, confidence {confidence:.2f})",
             })
     lost_reviews = lost_ball_reviews(observations, windows, decisions, int(stream[-1]["frame_idx"]), fps)
@@ -556,7 +575,7 @@ def inferred_timeline_events(decisions):
     """Serialize through the established nullable-winner event fields."""
     return [{"frame_idx": e["frame_idx"], "winner_team": e["winner_team"], "source": "inferred",
              "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team",
-                                                            "next_serve", "review_feedback")
+                                                            "next_serve", "review_feedback", "prediction_basis")
                                        if key in e}}
             for e in decisions]
 
@@ -568,7 +587,7 @@ def report_score_decisions(decisions):
                                         "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
                                         "observed_in_bounds", "sideline_crossing_frame", "wide_exit_frame",
                                         "replayed_departure_frame", "replayed_landing_frame", "rebound_frame",
-                                        "ball_gap", "ball_gaps",
+                                        "ball_gap", "ball_gaps", "prediction_basis", "net_drop_frame", "first_landing_frame",
                                         "deflected_return", "review_feedback")
              if key in event}
             for event in decisions]

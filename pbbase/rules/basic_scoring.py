@@ -7,15 +7,18 @@ from pbbase.court.homography import CourtGeometry
 from pbbase.feedback_store import feedback_for_clip
 from pbbase.rules.ball_gap_recovery import recover_ball_gaps, recover_out_bounces
 from pbbase.rules.baseline_recovery import (
-    near_baseline_rebound, observed_deep_winner, observed_far_out, observed_passing_winner,
+    near_baseline_rebound, observed_deep_winner, observed_far_lob_out, observed_far_out, observed_passing_winner,
+    replay_far_out, replay_passing_winner,
 )
+from pbbase.rules.exchange_replay import far_baseline_reception
 from pbbase.rules.general_scoring import court_team, general_rally_windows, observed_positions, outside_distance
 from pbbase.rules.general_scoring import continue_past_serve_review, score_decisions
 from pbbase.rules.lob_recovery import replay_lob_out
 from pbbase.rules.match_tracker import _resolve_fps
-from pbbase.rules.net_motion import recover_net_drop
+from pbbase.rules.near_pass import replay_near_pass
+from pbbase.rules.net_motion import recover_net_drop, replay_far_mesh_rebound, replay_near_mesh_rebound
 from pbbase.rules.net_recovery import (
-    net_projection, observed_net_mesh_stop, observed_net_rebound, observed_net_retrieval,
+    net_projection, observed_net_mesh_drop, observed_net_mesh_stop, observed_net_rebound, observed_net_retrieval,
     observed_net_roll, recover_net_fault, recover_net_mesh_stop,
 )
 from pbbase.rules.rally_feedback import MIN_MATCHING_CLIPS, describe_ending, matching_feedback, observed_feedback_net_winner
@@ -28,6 +31,7 @@ from pbbase.rules.serve_landing import _landing_projection, serve_landing_sugges
 from pbbase.rules.shot_replay import replay_out_shot
 from pbbase.rules.sideline_recovery import observed_block_deflection, observed_wide_exit
 from pbbase.rules.train_rally_feedback import CLASSIFIER_THRESHOLD, predict_score
+from pbbase.rules.volley_replay import near_tape_net_fault, near_volley_net, through_far_receivers
 
 
 def _opponent(team):
@@ -270,18 +274,30 @@ def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_reco
 
 def _recover_ending(track, bounces, frames, court, projection, fps, video_path):
     """Try direct image evidence only after the normal rules and replays abstain."""
-    rebound = observed_net_rebound(track, bounces, frames, projection, fps)
+    rebound = (observed_net_rebound(track, bounces, frames, projection, fps)
+               or observed_net_mesh_drop(track, bounces, frames, projection, fps))
     if rebound is not None:
         impact, hitter = rebound
         return (impact, _opponent(hitter), "NET_FAULT"), {"net_mesh_contact": True, "net_rebound": True}
 
-    out = observed_far_out(track, bounces, frames, court, projection, fps, video_path)
+    volley = (near_volley_net(track, bounces, frames, court, projection, fps, video_path)
+              or near_tape_net_fault(track, bounces, frames, court, projection, fps, video_path))
+    if volley is not None:
+        hit, drop, impact = volley
+        return (impact, "B", "NET_FAULT"), {
+            "net_mesh_contact": True, "net_rebound": True, "replayed_departure_frame": hit,
+            "net_drop_frame": drop,
+        }
+
+    out = (observed_far_out(track, bounces, frames, court, projection, fps, video_path)
+           or observed_far_lob_out(track, bounces, frames, court, projection, fps))
     if out is not None:
         return out, {"confirmed_out_landing": True}
 
-    lob = replay_lob_out(track, frames, court, projection, fps, video_path)
-    if lob is not None:
-        departure, landing, rise = lob
+    replayed_out = (replay_lob_out(track, frames, court, projection, fps, video_path)
+                    or replay_far_out(track, bounces, frames, court, projection, fps, video_path))
+    if replayed_out is not None:
+        departure, landing, rise = replayed_out
         # Match other hypotheses against the original observation window.
         # As for wide exits, apply the replay time after that comparison.
         return (track[-1][0], "B", "OUT_OF_BOUNDS"), {
@@ -301,6 +317,22 @@ def _recover_ending(track, bounces, frames, court, projection, fps, video_path):
     if winner is not None:
         return winner, {"observed_in_bounds": True}
 
+    through = through_far_receivers(track, bounces, frames, court, projection, fps, video_path)
+    if through is not None:
+        hit, first, second, rise = through
+        return (second, "A", "UNRETURNED_WINNER"), {
+            "observed_in_bounds": True, "first_landing_frame": first, "replayed_departure_frame": hit,
+            "replayed_landing_frame": second, "rebound_frame": rise,
+        }
+
+    passing = replay_passing_winner(track, frames, court, projection, fps, video_path)
+    if passing is not None:
+        departure, second_bounce, rise = passing
+        return (track[-1][0], "A", "UNRETURNED_WINNER"), {
+            "observed_in_bounds": True, "replayed_departure_frame": departure,
+            "replayed_landing_frame": second_bounce, "rebound_frame": rise,
+        }
+
     wide = observed_wide_exit(track, bounces, frames, court, projection, fps, video_path)
     if wide is not None:
         departure, crossing, exit_frame = wide
@@ -316,15 +348,25 @@ def _recover_ending(track, bounces, frames, court, projection, fps, video_path):
             "replayed_departure_frame": contact, "wide_exit_frame": exit_frame, "deflected_return": True,
         }
 
-    retrieval = observed_net_retrieval(track, frames, projection, fps)
-    drop = (retrieval or observed_net_roll(track, frames, projection, fps)
+    trapped = (observed_net_retrieval(track, frames, projection, fps)
+               or replay_far_mesh_rebound(track, bounces, frames, projection, fps, video_path)
+               or replay_near_mesh_rebound(track, bounces, frames, projection, fps, video_path))
+    drop = (trapped or observed_net_roll(track, frames, projection, fps)
             or recover_net_drop(track, bounces, frames, projection, fps, video_path))
     if drop is not None:
         impact, hitter = drop
         evidence = {"net_mesh_contact": True}
-        if retrieval:
+        if trapped:
             evidence["net_rebound"] = True
         return (impact, _opponent(hitter), "NET_FAULT"), evidence
+
+    passing = replay_near_pass(track, bounces, frames, court, projection, fps, video_path)
+    if passing is not None:
+        departure, landing, exit_frame = passing
+        return (track[-1][0], "B", "UNRETURNED_WINNER"), {
+            "observed_in_bounds": True, "replayed_departure_frame": departure,
+            "replayed_landing_frame": landing, "wide_exit_frame": exit_frame,
+        }
     return None, {}
 
 
@@ -606,11 +648,12 @@ def _continued_after_net_guess(guess, impact, frames, projection, fps):
         elapsed = now - lost_at if lost_at is not None and now is not None and now > lost_at else (f - guess) / fps
         point = ball["court_ft"]
         if previous is None:
-            # A net loss during rapid volleys can be longer than a single
-            # stroke. Require all four players to stay up with no reset,
-            # then the same uninterrupted crossing as for a short gap.
-            if (ball.get("track_id") is None or elapsed > 0.8
-                    or (elapsed > 0.4 and not _players_at_kitchen(frames, guess, f))):
+            # A longer loss needs either uninterrupted kitchen play or a
+            # baseline reception. Both still require an observed crossing.
+            if ball.get("track_id") is None or elapsed > 1:
+                return False
+            if (elapsed > 0.4 and not (elapsed <= 0.8 and _players_at_kitchen(frames, guess, f))
+                    and not far_baseline_reception(frames, guess, f, projection, fps)):
                 return False
             track_id = ball["track_id"]
         elif track_id != ball.get("track_id"):
@@ -636,7 +679,7 @@ def _continued_after_net_guess(guess, impact, frames, projection, fps):
     return False
 
 
-def _inside_far_baseline(frame, frames, telemetry):
+def _inside_far_baseline(frame, frames, telemetry, *, require_margin=True):
     """Check a marginal fitted out against the actual bottom of a rebound."""
     bounce = next((b for b in telemetry.get("bounces", []) if b.get("frame_idx") == frame
                    and b.get("is_ground_bounce", True) and b.get("court_ft")), None)
@@ -649,7 +692,8 @@ def _inside_far_baseline(frame, frames, telemetry):
         return False
     pixels = [b["pixel"] for b in leg]
     landing = _landing_projection(telemetry.get("court", {}), pixels[2])
-    if landing is None or outside_distance(landing[0]) >= -landing[1]:
+    limit = -landing[1] if (landing and require_margin) else 0.0
+    if landing is None or outside_distance(landing[0]) >= limit:
         return False
     # The ball center is already inside even before allowing for its radius.
     # Require an unbroken down/up turn, not a smoothed or airborne sample.
@@ -666,6 +710,13 @@ def _conflicting_hypothesis(ending, hypothesis, frames, telemetry, fps):
     reason = hypothesis["reason"]
     mesh = ending.get("net_mesh_contact")
     if not hypothesis.get("verified"):
+        proof = ending.get("rebound_frame") or ending.get("wide_exit_frame")
+        if (proof and ending.get("observed_in_bounds") and ending.get("replayed_landing_frame")
+                and reason in {"OUT_OF_BOUNDS", "NET_FAULT"}
+                and ending["replayed_departure_frame"] <= frame <= proof):
+            # The observed shot crossed the tape, landed in and passed
+            # both defenders. Its disappearance is not a fault.
+            return False
         if reason == "OUT_OF_BOUNDS":
             # A later exit cannot be the first bounce of a ball seen landing in.
             if ending.get("observed_in_bounds") and frame >= impact:
@@ -675,6 +726,8 @@ def _conflicting_hypothesis(ending, hypothesis, frames, telemetry, fps):
             if ending.get("wide_exit_frame") and ending["replayed_departure_frame"] <= frame <= ending["wide_exit_frame"]:
                 return False
             if mesh and impact - frame > fps and _inside_far_baseline(frame, frames, telemetry):
+                return False
+            if mesh and impact - frame > 2 * fps and _inside_far_baseline(frame, frames, telemetry, require_margin=False):
                 return False
         if reason == "NET_FAULT":
             if (ending.get("replayed_landing_frame") and hypothesis.get("actionable") is False
@@ -688,8 +741,13 @@ def _conflicting_hypothesis(ending, hypothesis, frames, telemetry, fps):
                 return False
             if mesh and frame >= impact and (ending.get("net_rebound") or not hypothesis.get("actionable")):
                 return False
-            if ending.get("net_rebound") or ending.get("wide_exit_frame"):
+            if (ending.get("net_rebound") or ending.get("wide_exit_frame")
+                    or (ending.get("observed_in_bounds") and hypothesis.get("actionable") is False)):
                 limit = ending.get("replayed_departure_frame", impact)
+                # The arrival at the paddle can itself be the first
+                # conclusive observation on the receiving side.
+                if ending.get("net_drop_frame") and limit < impact:
+                    limit += 1
                 if frame < limit and _continued_after_net_guess(frame, limit, frames, net_projection(telemetry), fps):
                     return False
     # A direct rebound may refine a smoothed peak by a frame or two.
@@ -715,7 +773,11 @@ def _end_rally_windows(decisions):
         # sideline crossing. A failed block is decided at the defender's touch.
         replay = event.get("replayed_landing_frame") or event.get("sideline_crossing_frame")
         proof = event.get("rebound_frame") or event.get("wide_exit_frame")
-        if (replay and proof and window[0] <= replay <= proof and event["fault_type"] == "OUT_OF_BOUNDS"
+        if event.get("observed_in_bounds") and event.get("wide_exit_frame"):
+            # The first bounce is legal. The later escape establishes the winner.
+            replay = event["wide_exit_frame"]
+        if (replay and proof and window[0] <= replay <= proof
+                and (event["fault_type"] == "OUT_OF_BOUNDS" or event.get("observed_in_bounds"))
                 and not any(window[1] < start <= replay for start, _ in counts)):
             event["frame_idx"] = replay
         if event["frame_idx"] != window[1]:
@@ -749,10 +811,25 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
     if automatic_doubles:
         decisions = continue_past_serve_review(telemetry, supported, windows=windows) if serving else supported
         decisions = without_pickup_reviews(decisions, telemetry, frames, starts, fps, observed_serves)
-        if (serving and review_feedback is not None and review_feedback.examples
-                and any(row["winner_team"] is None for row in decisions)):
+        if serving and any(row["winner_team"] is None for row in decisions):
             evidence = score_decisions(telemetry, windows=windows, preserve_supported=True)
-            decisions = _with_review_feedback(telemetry, decisions, evidence, review_feedback, frames, fps)
+            ev_by_window = {
+                tuple(row["rally_window"]): row
+                for row in evidence
+                if row.get("rally_window") and row.get("winner_team") is None
+            }
+            for row in decisions:
+                if row["winner_team"] is not None:
+                    continue
+                window = row.get("rally_window")
+                matched = ev_by_window.get(tuple(window)) if window else None
+                if not matched:
+                    continue
+                for key in ("evidence_intervals", "low_signal", "serve_landing", "hypotheses"):
+                    if key in matched and key not in row:
+                        row[key] = matched[key]
+            if review_feedback is not None and review_feedback.examples:
+                decisions = _with_review_feedback(telemetry, decisions, evidence, review_feedback, frames, fps)
         return serving, _end_rally_windows(join_continuous_play(decisions, telemetry, frames, starts, fps, video_path))
     decisions = score_decisions(telemetry, windows=windows, preserve_supported=True)
     for ending in supported:

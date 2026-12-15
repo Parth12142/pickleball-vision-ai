@@ -13,8 +13,8 @@ from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264, has_variable_timing, presentation_time
 from pbbase.rules import MatchScoreTracker
 from pbbase.rules.general_scoring import (
-    GROUPED_REVIEW_PREFIX, PENDING_SERVE_REASON, inferred_timeline_events, net_end_signals, no_rally_detected,
-    report_score_decisions, score_decisions,
+    GROUPED_REVIEW_PREFIX, PENDING_SERVE_REASON, court_team, inferred_timeline_events, net_end_signals,
+    no_rally_detected, outside_distance, report_score_decisions, score_decisions,
 )
 from pbbase.rules.score_timeline import NO_RALLY_LABEL, UNKNOWN_START_REASON, apply_score_timeline, visible_score_call
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON
@@ -112,7 +112,7 @@ def editable_events(saved):
     return [
         {**{key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")},
          **{key: entry[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team", "next_serve",
-                                       "inferred_from_next_serve", "review_reason") if key in entry},
+                                       "inferred_from_next_serve", "review_reason", "prediction_basis") if key in entry},
          **({"state": entry["state"]} if entry.get("state") == "RALLY_SUPERSEDED_BY_REVIEW" else {})}
         for entry in saved.get("events", []) if "winner_team" in entry
         and not str(entry.get("reason", "")).startswith(UNKNOWN_START_REASON)
@@ -120,7 +120,7 @@ def editable_events(saved):
 
 
 def unverified_net_suggestions(telem, events):
-    """Offer an editor-only hypothesis based on the last observed court side."""
+    """Describe a possible net fault near the last observed court side."""
     stream = {frame["frame_idx"]: frame for frame in telem["telemetry_stream"]}
     track_ends = {signal["frame_idx"]: signal for signal in net_end_signals(telem)}
     suggestions = {}
@@ -131,6 +131,7 @@ def unverified_net_suggestions(telem, events):
         if signal:
             suggestions[event["frame_idx"]] = {
                 "winner_team": signal["winner_team"], "reason": signal["reason"], "verified": False,
+                "evidence_span": signal["evidence_span"],
                 "basis": "The observed track stopped near the net with no detected bounce in the gap.",
             }
             continue
@@ -148,6 +149,306 @@ def unverified_net_suggestions(telem, events):
             "verified": False,
         }
     return suggestions
+
+
+def _fallback_rally_prediction(telem, window, stream, fps):
+    """Best-effort Clip Lab prediction from terminal bounce, exit, or net-stop evidence.
+
+    Keeps live mid-flight clip cutoffs, temporary airborne out projections, and
+    unsupported endings unresolved, and never marks calls as reviewed.
+    """
+    w_start, w_end = window
+    if not stream or w_start > w_end:
+        return None
+    clip_end = max(stream)
+
+    def ts(frame):
+        return stream.get(frame, {}).get("timestamp_s", frame / fps)
+
+    obs = [
+        (f, ball["court_ft"], ball) for f in range(w_start, w_end + 1)
+        if (ball := stream.get(f, {}).get("ball")) and ball.get("court_ft")
+        and not ball.get("interpolated") and not ball.get("gap_redetected")
+    ]
+    if not obs:
+        return None
+
+    net = CourtGeometry.NET_Y_FT
+
+    def crossed_after(frame, side):
+        return any(f > frame and court_team(pt) != side and abs(pt[1] - net) >= 3.0 for f, pt, _ in obs)
+
+    def same_track_or_unassigned(tid_a, tid_b):
+        return tid_a is None or tid_b is None or tid_a == tid_b
+
+    bounces = sorted(
+        (b for b in telem.get("bounces", [])
+         if b.get("is_ground_bounce", True) and b.get("court_ft")
+         and w_start <= int(b["frame_idx"]) <= w_end and int(b["frame_idx"]) in stream),
+        key=lambda b: int(b["frame_idx"]),
+    )
+
+    # 1. Terminal out-of-bounds ground bounce (or second bounce out after an in-bounds landing).
+    for idx in range(len(bounces) - 1, -1, -1):
+        b = bounces[idx]
+        bf = int(b["frame_idx"])
+        if ts(w_end) - ts(bf) > 1.5:
+            break
+        pt = b["court_ft"]
+        if outside_distance(pt) <= 0.5:
+            continue
+        side = court_team(pt)
+        if crossed_after(bf, side):
+            continue
+        prior_in = next(
+            (int(pb["frame_idx"]) for pb in reversed(bounces[:idx])
+             if ts(bf) - ts(int(pb["frame_idx"])) <= 1.2
+             and outside_distance(pb["court_ft"]) <= 0 and court_team(pb["court_ft"]) == side
+             and not any(int(pb["frame_idx"]) < f < bf and court_team(p) != side and abs(p[1] - net) >= 2.5
+                         for f, p, _ in obs)),
+            None,
+        )
+        if prior_in is not None:
+            winner = "A" if side == "B" else "B"
+            return {"frame_idx": bf, "winner_team": winner, "reason": "UNRETURNED_WINNER",
+                    "basis": f"Ball bounced in bounds at frame {prior_in} and went unreturned past Team {side}'s side at frame {bf}."}
+        return {"frame_idx": bf, "winner_team": side, "reason": "OUT_OF_BOUNDS",
+                "basis": f"Ground bounce detected outside the court at frame {bf} ({pt[0]:.1f}, {pt[1]:.1f} ft) with no return."}
+
+    # 2. Sustained terminal out-of-bounds exit without a detected bounce.
+    # Never fire on a temporary airborne projection followed by an in-bounds landing/return,
+    # or on a rising high-ball far-side ground-plane projection artifact.
+    last_f, last_pt, last_ball = obs[-1]
+    if ts(w_end) - ts(last_f) <= 0.35 and outside_distance(last_pt) > 0.5:
+        last_tid = last_ball.get("track_id")
+        max_step = max(3, round(0.15 * fps))
+        out_run = [(last_f, last_pt, last_ball)]
+        for f, pt, ball in reversed(obs[:-1]):
+            prev_f = out_run[-1][0]
+            if (prev_f - f > max_step
+                    or not same_track_or_unassigned(ball.get("track_id"), last_tid)
+                    or outside_distance(pt) <= 0.5):
+                break
+            out_run.append((f, pt, ball))
+        out_run.reverse()
+
+        first_out_dist = outside_distance(out_run[0][1])
+        last_out_dist = outside_distance(last_pt)
+        # Check for airborne rising-lob projection artifact on the far side (pixels rising toward top of frame).
+        pixels_run = [b.get("pixel") for _, _, b in out_run if b.get("pixel")]
+        rising_far_airborne = (
+            last_pt[1] < 0.0
+            and len(pixels_run) >= 2
+            and pixels_run[-1][1] < pixels_run[0][1] - 4.0
+        )
+        heights_run = [float(b["height_ft"]) for _, _, b in out_run if b.get("height_ft") is not None]
+        high_rising_3d = (
+            len(heights_run) >= 2
+            and heights_run[-1] > 4.5
+            and heights_run[-1] > heights_run[0] + 0.5
+        )
+        min_exit_dist = 2.0 if last_f == clip_end else 1.5
+        sustained_exit = (
+            len(out_run) >= 2
+            and last_out_dist >= min_exit_dist
+            and last_out_dist >= first_out_dist + 0.5
+            and not rising_far_airborne
+            and not high_rising_3d
+        )
+        if sustained_exit:
+            side = court_team(last_pt)
+            prior_in = next(
+                (int(pb["frame_idx"]) for pb in reversed(bounces)
+                 if int(pb["frame_idx"]) <= last_f and ts(last_f) - ts(int(pb["frame_idx"])) <= 1.2
+                 and outside_distance(pb["court_ft"]) <= 0 and court_team(pb["court_ft"]) == side
+                 and same_track_or_unassigned(
+                     (stream.get(int(pb["frame_idx"]), {}).get("ball") or {}).get("track_id"), last_tid
+                 )
+                 and not any(int(pb["frame_idx"]) < f < last_f and court_team(p) != side and abs(p[1] - net) >= 2.5
+                             for f, p, _ in obs)),
+                None,
+            )
+            if prior_in is not None:
+                winner = "A" if side == "B" else "B"
+                return {"frame_idx": last_f, "winner_team": winner, "reason": "UNRETURNED_WINNER",
+                        "basis": f"Ball bounced in bounds at frame {prior_in} and exited unreturned on Team {side}'s side at frame {last_f}."}
+            return {"frame_idx": last_f, "winner_team": side, "reason": "OUT_OF_BOUNDS",
+                    "basis": f"Ball sustained an outward exit beyond the court boundary on Team {side}'s side at frame {last_f}."}
+
+    # 3. Terminal near-net stop on one side (without a clean opposite-side crossing or live approach).
+    tail = [(f, pt, b) for f, pt, b in obs if ts(w_end) - ts(f) <= 0.35]
+    if (0 <= last_pt[0] <= CourtGeometry.WIDTH_FT
+            and 0.5 <= abs(last_pt[1] - net) <= 6.0):
+        gap = ts(clip_end) - ts(last_f)
+        side = court_team(last_pt)
+        recent_cross = any(0 < ts(last_f) - ts(f) <= 0.2 and court_team(p) != side and abs(p[1] - net) >= 2.5
+                           for f, p, _ in obs)
+        near_tail = [(f, p, b) for f, p, b in tail if abs(p[1] - net) <= 6.0 and court_team(p) == side]
+        # Distinguish a genuine stall/recoil at the net from an uninterrupted ball still approaching the net.
+        stalled_or_recoiled = False
+        if len(near_tail) >= 3:
+            t0_pt, tn_pt = near_tail[0][1], near_tail[-1][1]
+            disp = ((tn_pt[0] - t0_pt[0]) ** 2 + (tn_pt[1] - t0_pt[1]) ** 2) ** 0.5
+            approaching_steadily = abs(tn_pt[1] - net) < abs(t0_pt[1] - net) - 1.5
+            stalled_or_recoiled = disp <= 2.5 or not approaching_steadily
+        high_over_net = (
+            last_ball.get("height_ft") is not None
+            and float(last_ball["height_ft"]) > 4.5
+            and len(near_tail) >= 2
+            and near_tail[0][2].get("height_ft") is not None
+            and float(last_ball["height_ft"]) > float(near_tail[0][2]["height_ft"]) + 0.5
+        )
+        if not recent_cross and not high_over_net and (
+            (0.25 <= gap <= 1.0 and (len(near_tail) < 3 or stalled_or_recoiled))
+            or (last_f == clip_end and len(near_tail) >= 4 and stalled_or_recoiled)
+        ):
+            winner = "A" if side == "B" else "B"
+            return {"frame_idx": last_f, "winner_team": winner, "reason": "NET_FAULT",
+                    "basis": f"Ball stopped near the net on Team {side}'s side at frame {last_f} with no observed return."}
+
+    # 4. Terminal in-bounds ground bounce(s) with no subsequent return toward/across the net.
+    if bounces:
+        b = bounces[-1]
+        bf = int(b["frame_idx"])
+        pt = b["court_ft"]
+        side = court_team(pt)
+        if (outside_distance(pt) <= 0 and ts(w_end) - ts(bf) <= 1.5
+                and ts(clip_end) - ts(bf) >= 0.35 and not crossed_after(bf, side)):
+            # Check for a second in-bounds bounce on the same side (DOUBLE_BOUNCE).
+            if len(bounces) >= 2:
+                pb = bounces[-2]
+                pbf = int(pb["frame_idx"])
+                ppt = pb["court_ft"]
+                dt_b = ts(bf) - ts(pbf)
+                dist_b = ((pt[0] - ppt[0]) ** 2 + (pt[1] - ppt[1]) ** 2) ** 0.5
+                if (outside_distance(ppt) <= 0 and court_team(ppt) == side
+                        and 0.13 <= dt_b <= 0.95 and dist_b <= 8.5
+                        and not any(pbf < f < bf and court_team(p) != side and abs(p[1] - net) >= 2.5
+                                    for f, p, _ in obs)):
+                    winner = "A" if side == "B" else "B"
+                    return {"frame_idx": bf, "winner_team": winner, "reason": "DOUBLE_BOUNCE",
+                            "basis": f"Ball bounced twice in bounds on Team {side}'s side (frames {pbf} and {bf})."}
+            # Do not call UNRETURNED_WINNER if the ball was struck and traveled well back toward the net.
+            post_pts = [p for f, p, _ in obs if f > bf and court_team(p) == side]
+            moved_toward_net = any(abs(pt[1] - net) - abs(p[1] - net) >= 3.0 for p in post_pts)
+            if not moved_toward_net:
+                winner = "A" if side == "B" else "B"
+                return {"frame_idx": last_f, "winner_team": winner, "reason": "UNRETURNED_WINNER",
+                        "basis": f"Ball bounced in bounds on Team {side}'s half at frame {bf} with no return across the net."}
+    return None
+
+
+def _measured_gap_span(at, row, ev_row, net_guesses, stream):
+    """Find the gap interval covering a NET_FAULT candidate without dropping evidence."""
+    span = net_guesses.get(at, {}).get("evidence_span")
+    if span is not None:
+        return span
+    for source in (row, ev_row):
+        if not source:
+            continue
+        for interval in source.get("evidence_intervals") or ():
+            if at <= interval[0] <= at + 1 and interval[1] > interval[0]:
+                return interval
+    # Direct observed-track fallback if intervals were not attached to the decision row.
+    obs_frames = sorted(
+        f for f, rec in stream.items()
+        if (ball := rec.get("ball")) and ball.get("court_ft") and not ball.get("interpolated")
+    )
+    if not obs_frames:
+        return None
+    prev_obs = max((f for f in obs_frames if f < at), default=None)
+    next_obs = min((f for f in obs_frames if f >= at), default=None)
+    if prev_obs is not None and next_obs is not None and next_obs - prev_obs > 1:
+        return (prev_obs, next_obs - 1)
+    return None
+
+
+def predict_rally_calls(telem, decisions):
+    """Apply an unopposed ending suggestion to the Clip Lab scoreboard.
+
+    Keep the original evidence for the confirmation prompt. A proposal
+    never becomes a reviewed label until the user explicitly accepts it.
+    """
+    pending = [d for d in decisions if d["winner_team"] is None]
+    if not pending or any(str(d.get("reason", "")).startswith(UNKNOWN_START_REASON) for d in decisions):
+        return decisions
+    stream = {r["frame_idx"]: r for r in telem["telemetry_stream"]}
+    fps = float(telem.get("fps") or 30)
+    linked = {d.get("same_rally_review_frame") for d in decisions}
+    all_evidence = score_decisions(telem)
+    ev_by_frame = {d["frame_idx"]: d for d in all_evidence}
+    ev_by_window = {tuple(d["rally_window"]): d for d in all_evidence if d.get("rally_window")}
+    evidence = [d for d in all_evidence if not d.get("low_signal")]
+    hypotheses = {d["frame_idx"]: d.get("hypotheses", []) for d in evidence}
+    by_window = {tuple(d["rally_window"]): d.get("hypotheses", []) for d in evidence if d.get("rally_window")}
+    net_guesses = unverified_net_suggestions(telem, pending)
+    calls = []
+    for i, row in enumerate(decisions):
+        frame = row["frame_idx"]
+        window = row.get("rally_window") or (frame, frame)
+        ev_match = ev_by_frame.get(frame) or ev_by_window.get(tuple(window))
+        effective_low_signal = (
+            row.get("low_signal")
+            if "low_signal" in row
+            else bool(ev_match and ev_match.get("low_signal"))
+        )
+        has_serve_landing = "serve_landing" in row or bool(ev_match and "serve_landing" in ev_match)
+        effective_serve_landing = (
+            row.get("serve_landing")
+            if "serve_landing" in row
+            else (ev_match.get("serve_landing") if ev_match else None)
+        )
+        if (row["winner_team"] is not None or frame in linked or row.get("next_serve")
+                or row.get("same_rally_review_frame") is not None
+                or (
+                    effective_low_signal
+                    and (
+                        not has_serve_landing
+                        or (effective_serve_landing or {}).get("opening_supported") is False
+                    )
+                )
+                or any(other is not row and window[0] <= other["frame_idx"] <= window[1]
+                       for other in decisions)):
+            calls.append(row)
+            continue
+        options = row.get("hypotheses") or hypotheses.get(frame) or by_window.get(tuple(window)) or []
+        # A position alone is useful in the editor, but only a measured
+        # interruption of the actual ball track supports an automatic guess.
+        if not options and net_guesses.get(frame, {}).get("evidence_span"):
+            options = [{**net_guesses[frame], "frame_idx": frame}]
+        fallback = None
+        if not options:
+            fallback = _fallback_rally_prediction(telem, window, stream, fps)
+            if fallback:
+                options = [fallback]
+        candidates = [h for h in options if h.get("actionable", True)
+                      and h.get("winner_team") in ("A", "B") and h.get("reason") in REASONS]
+        if len(candidates) != 1:
+            calls.append(row)
+            continue
+        choice = candidates[0]
+        at = choice.get("frame_idx")
+        # Do not turn a gap during play into the end of a rally or
+        # displace a different call in the score timeline.
+        tail_margin = round(1.5 * fps) if (fallback and choice["reason"] == "OUT_OF_BOUNDS") else round(0.5 * fps)
+        if (type(at) is not int or at not in stream or not window[0] <= at <= window[1] + 1
+                or (calls and calls[-1]["frame_idx"] >= at)
+                or (i + 1 < len(decisions) and decisions[i+1]["frame_idx"] <= at)
+                or (choice["reason"] != "SERVE_FAULT" and at < window[1] - tail_margin)):
+            calls.append(row)
+            continue
+        if choice["reason"] == "NET_FAULT":
+            span = choice.get("evidence_span") or _measured_gap_span(at, row, ev_match, net_guesses, stream)
+            if span:
+                start, end = span
+                gap = stream.get(end, {}).get("timestamp_s", end / fps) - stream.get(start, {}).get("timestamp_s", start / fps)
+                if not 0 < gap <= 1.0:
+                    calls.append(row)
+                    continue
+        calls.append({**row, "frame_idx": at, "winner_team": choice["winner_team"],
+                      "fault_type": choice["reason"], "reason": choice["reason"],
+                      "prediction_basis": choice.get("basis") or row.get("reason")})
+    return calls
 
 
 def starting_state(saved):
@@ -183,14 +484,23 @@ def normalize_events(entries, saved, first, last):
                 raise ValueError("A saved outcome was edited more than once.")
             moved[old_frame] = frame
             originals_by_frame[frame] = previous
-        if previous and previous["winner_team"] == winner and previous["reason"] == reason:
+        unchanged = previous and previous["winner_team"] == winner and previous["reason"] == reason
+        if row.get("confirm") is True:
+            if (not unchanged or frame != old_frame or winner is None
+                    or previous.get("state") == "RALLY_SUPERSEDED_BY_REVIEW"):
+                raise ValueError("Only an unchanged, scored rally can be confirmed.")
+            events[frame] = {"frame_idx": frame, "winner_team": winner, "reason": reason,
+                             "source": "reviewed"}
+            continue
+        if unchanged and frame == old_frame:
             if previous.get("inferred_from_next_serve"):
                 winner = None
                 reason = previous["review_reason"]
             events[frame] = {"frame_idx": frame, "winner_team": winner, "reason": reason,
                              "source": previous["source"] or "inferred"}
-            if "next_serve" in previous:
-                events[frame]["next_serve"] = previous["next_serve"]
+            for key in ("next_serve", "prediction_basis"):
+                if key in previous:
+                    events[frame][key] = previous[key]
             continue
         if winner is not None and reason not in REASONS:
             raise ValueError("Select a reason for each corrected rally winner.")
@@ -243,7 +553,7 @@ def preview_score(state, events, last):
     return frames[-1]
 
 
-def render_telemetry_video(source, output, telem, frame_rules):
+def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=None):
     """Recreate the broadcast with the existing renderer and saved frame observations."""
     capture = cv2.VideoCapture(str(source))
     writer = None
@@ -266,7 +576,7 @@ def render_telemetry_video(source, output, telem, frame_rules):
             bounces = {int(b["frame_idx"]): b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)}
             animator = BroadcastAnimator(calibrator=calibrator, trail_len=20, total_frames=len(stream),
                                          fps=float(telem.get("effective_fps") or telem.get("fps") or fps),
-                                         clip_name=Path(source).stem)
+                                         clip_name=Path(source).stem, clip_lab=True)
             source_frame = -1
             source_time = None
             frame_times = []
@@ -282,7 +592,10 @@ def render_telemetry_video(source, output, telem, frame_rules):
                 writer.write(animator.render_frame(
                     frame=frame, frame_idx=target, players=rec.get("players", []),
                     ball=rec.get("ball"), bounce_event=bounces.get(target), rule_frame=rule,
+                    timestamp_s=rec.get("timestamp_s", source_time),
                 ))
+                if on_progress:
+                    on_progress(len(frame_times), len(stream))
             writer.release()
             if has_variable_timing(frame_times, fps):
                 encode_h264(str(raw), str(output), timestamps=frame_times)
@@ -292,6 +605,15 @@ def render_telemetry_video(source, output, telem, frame_rules):
         if writer is not None:
             writer.release()
         capture.release()
+
+
+def _spoken_call(state):
+    if not state:
+        return None
+    a, b = state["score"]
+    first, second = (a, b) if state["serving_team"] == "A" else (b, a)
+    number = state.get("server_number")
+    return f"{first}-{second}" + (f"-{number}" if number is not None else "")
 
 
 def result_for(root, clip, telem, saved, revision, frames=None):
@@ -310,6 +632,12 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                     if key in event
                 }
         for event in saved.get("suggested_outcomes") or []:
+            # Recomputing from the raw track cannot reproduce a crop replay.
+            # Keep the single reviewed span and its gaps when reopening it.
+            if event["frame_idx"] in pending and event.get("ball_gap") and event.get("rally_window"):
+                review_details.setdefault(event["frame_idx"], {}).update(
+                    {key: event[key] for key in ("rally_window", "ball_gap", "ball_gaps") if key in event}
+                )
             if (event["frame_idx"] in pending and event.get("reason") == PENDING_SERVE_REASON
                     and event.get("serve_landing")):
                 landing = event["serve_landing"]
@@ -322,8 +650,22 @@ def result_for(root, clip, telem, saved, revision, frames=None):
             detail = review_details.setdefault(frame, {})
             if "hypotheses" not in detail:
                 detail["hypotheses"] = [{**suggestion, "frame_idx": frame}]
+    audit = saved.get("events", [])
     if frames is None and not no_rally and state["starting_score"] is not None and state["starting_serving_team"]:
-        frames, _ = review_frames(telem, state, normalize_events(events, saved, stream[0]["frame_idx"], stream[-1]["frame_idx"]))
+        frames, audit = review_frames(telem, state, normalize_events(events, saved, stream[0]["frame_idx"], stream[-1]["frame_idx"]))
+    reasons = {(s["frame_idx"], s.get("winner_team"), s.get("reason")): s["fault_type"]
+               for s in saved.get("suggested_outcomes") or [] if s.get("fault_type") in REASONS}
+    calls = []
+    for event in audit:
+        if not event.get("after") or not event.get("winner_team"):
+            continue
+        reason = event.get("reason")
+        key = (event["frame_idx"], event["winner_team"], reason)
+        calls.append({"frame_idx": event["frame_idx"], "before": _spoken_call(event["before"]),
+                      "after": _spoken_call(event["after"]), "state": event["state"],
+                      "serving_team": event["after"]["serving_team"],
+                      "provisional": bool(event.get("provisional")),
+                      "fault_type": reason if reason in REASONS else reasons.get(key)})
     final = frames[-1] if frames else {}
     score_call = NO_RALLY_LABEL if no_rally else visible_score_call(final)
     return {
@@ -335,7 +677,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
         "score_pending_review": bool(final.get("score_pending_review")),
         "suggested_outcomes": events, "preview_url": f"/outputs/{video.name}" if video.is_file() else f"/clips/{source.name}",
         "telemetry_url": f"/output-JSON/{telemetry.name}", "score_review_url": f"/output-JSON/{report.name}",
-        "review": {"events": events, "starting_state": state, "revision": revision,
+        "review": {"events": events, "calls": calls, "starting_state": state, "revision": revision,
                    "first_frame": stream[0]["frame_idx"], "last_frame": stream[-1]["frame_idx"],
                    "fps": float(telem.get("fps") or 30),
                    "frame_timestamps": {r["frame_idx"]: r["timestamp_s"] for r in stream}
@@ -345,7 +687,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
     }
 
 
-def rerender_review(root, clip, telem, saved, state, frames, audit):
+def rerender_review(root, clip, telem, saved, state, frames, audit, *, on_progress=None):
     source, _, report, video = paths_for(root, clip)
     revised = {**saved, **state, "events": audit, "score_review_version": 2,
                "score_source": "automatic_doubles" if saved.get("score_source") == "automatic_doubles" else "rally_events"}
@@ -353,7 +695,7 @@ def rerender_review(root, clip, telem, saved, state, frames, audit):
     with tempfile.TemporaryDirectory(dir=video.parent) as tmp_video, tempfile.TemporaryDirectory(dir=report.parent) as tmp_report:
         rendered = Path(tmp_video) / video.name
         updated = Path(tmp_report) / report.name
-        render_telemetry_video(source, rendered, telem, frames)
+        render_telemetry_video(source, rendered, telem, frames, on_progress=on_progress)
         raw = (json.dumps(revised, indent=2) + "\n").encode()
         updated.write_bytes(raw)
         os.replace(rendered, video)

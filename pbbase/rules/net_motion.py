@@ -1,4 +1,4 @@
-"""Short, court-only motion replay for a ball lost against the net."""
+"""Short, court-only motion replays for uncertain net contacts."""
 
 from math import dist, hypot
 
@@ -142,10 +142,28 @@ def _band_shift(reference, current, center, y, radius, height):
     return float(np.median(shifts)) if len(shifts) >= 3 else None
 
 
+def _tape_row(reference, expected, height):
+    """Align the replay strips to the bright tape within calibration uncertainty."""
+    radius = round(0.14 * height)
+    profile = np.median(reference[expected-radius:expected+radius+1], axis=1)
+    contrast = np.ptp(profile)
+    bright = np.flatnonzero(profile >= profile.min() + 0.55 * contrast)
+    if (contrast >= 45 and 2 <= len(bright) <= 0.13 * height
+            and bright[-1] - bright[0] == len(bright) - 1
+            and abs(bright[0] - radius) <= 0.09 * height):
+        return int(expected - radius + bright[0])
+    return expected
+
+
 def _impact_replay(path, frames, projection, frame, x, top, height, fps, *,
                    from_near=False, seconds=0.23, observed_rebound=False):
     """Look for a local pulse in the tape relative to a fixed strip below it."""
+    # With low mesh contact, the pulse can take a few frames to reach the tape.
+    near_rebound = from_near and observed_rebound
+    motion_frames = max(4, round((0.32 if near_rebound else 0.23) * fps))
     before, after = max(4, round(0.20 * fps)), max(4, round(seconds * fps))
+    if near_rebound:
+        after = max(after, motion_frames)
     if height < 30 or frame < before:
         return None
     (left, _), (right, _) = projection[0]
@@ -167,13 +185,17 @@ def _impact_replay(path, frames, projection, frame, x, top, height, fps, *,
         capture.release()
     background = np.median(list(crops.values())[:3], axis=0).astype(np.uint8)
     reference = cv2.cvtColor(background, cv2.COLOR_BGR2GRAY)
+    row = top - y0
+    if near_rebound:
+        row = _tape_row(reference, round(row), height)
+    court_row = round(row + 1.10 * height)
     shifts = []
     for k, crop in crops.items():
-        if k > frame + max(4, round(0.23 * fps)):
+        if k > frame + motion_frames:
             break  # Later crops are only used to verify the ball's path.
         gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-        tape = _band_shift(reference, gray, x - x0, round(top - y0), round(0.095 * height), height)
-        court = _band_shift(reference, gray, x - x0, round(top - y0 + 1.10 * height), round(0.22 * height), height)
+        tape = _band_shift(reference, gray, x - x0, round(row), round(0.095 * height), height)
+        court = _band_shift(reference, gray, x - x0, court_row, round(0.22 * height), height)
         if tape is None or court is None:
             return None
         shifts.append(tape - court)
@@ -192,6 +214,14 @@ def _impact_replay(path, frames, projection, frame, x, top, height, fps, *,
     # can corroborate a pickup or a ball seen through the tape. Both
     # cases independently verify the ball in the video.
     noise = np.max(np.abs(offsets[:before - 1]))
+    # A low mesh hit may move the tape more on the way back. Only use
+    # this weaker forward pulse with two observed drops at the near net.
+    if near_rebound and noise < 0.025:
+        split = before + max(4, round(0.18 * fps))
+        forward, recoil = offsets[before:split], offsets[split:]
+        if (np.count_nonzero(forward > 0.035) >= 2
+                and np.count_nonzero(recoil < -0.05) >= 2 and max(forward) - min(recoil) > 0.13):
+            return crops, background, x0, y0
     clean = noise < 0.025 and (from_near or np.count_nonzero(pulse > 0.04) >= 3)
     threshold = min(0.10, max(0.075, height / 900)) if clean else 0.10
     if (noise > 0.065 or max(pulse) < threshold
@@ -200,9 +230,20 @@ def _impact_replay(path, frames, projection, frame, x, top, height, fps, *,
     return crops, background, x0, y0
 
 
-def _ball_spots(replay, anchor, height):
+def _mesh_spots(image, background, height):
+    """Find the green component of a small ball seen through blue mesh."""
+    blue, green, red = cv2.split(image.astype(np.int16))
+    change = green - blue - (background[:, :, 1].astype(np.int16) - background[:, :, 0])
+    mask = (change > 32) & (green - red > 8) & (green > 115)
+    _, labels, stats, centers = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
+    return [point for i, ((_, _, w, h, area), point) in enumerate(zip(stats[1:], centers[1:]), 1)
+            if max(4, 0.0015 * height ** 2) <= area <= 0.022 * height ** 2
+            and max(w, h) < 0.22 * height and change[labels == i].max() > 52]
+
+
+def _ball_spots(replay, anchor, height, *, mesh=False):
     """Local moving spots matching the last direct ball observation."""
-    crops, _, x0, y0 = replay
+    crops, background, x0, y0 = replay
     f, (x, y) = anchor
     if f not in crops:
         return
@@ -210,8 +251,196 @@ def _ball_spots(replay, anchor, height):
     if color is None or not 22 <= color[0] <= 75:
         return
     for k in range(f + 1, max(crops) + 1):
-        spots = _moving_ball_colors(crops[k], crops[k - 1], color, height / 86)
+        spots = (_mesh_spots(crops[k], background, height) if mesh
+                 else _moving_ball_colors(crops[k], crops[k - 1], color, height / 86))
         yield k, [(u + x0, v + y0) for u, v in spots]
+
+
+def _far_volley_speed(lead, frames, times, top, height):
+    """Find a change of direction or acceleration at a far player's paddle."""
+    impact, (x, y) = lead[-1]
+    for i in range(len(lead) - 4, 0, -1):
+        hit, (u, v) = lead[i]
+        dt = times[impact] - times[hit]
+        if dt > 0.45:
+            break
+        if (dt < 0.08 or v > top - 0.15 * height
+                or _far_player_at(frames[hit], (u, v)) is None
+                or _player_sides(frames[hit], (u, v)) != {"B"}):
+            continue
+        previous, (a, b) = lead[i - 1]
+        before = times[hit] - times[previous]
+        if not 0 < before <= 0.20:
+            continue
+        vx, vy = (x - u) / dt, (y - v) / dt
+        change = hypot(vx - (u - a) / before, vy - (v - b) / before)
+        if change < 2 * height or abs(vx) < height or vy < 1.5 * height:
+            continue
+        if all(frames[f]["ball"].get("track_id") == frames[impact]["ball"].get("track_id")
+               and 0 < times[g] - times[f] <= 0.12 and q[1] > p[1] and (q[0] - p[0]) * vx > 0
+               for (f, p), (g, q) in zip(lead[i:], lead[i+1:])):
+            return vx
+    return None
+
+
+def _net_windows(track, bounces, frames, projection, fps, *, candidate_frame=None):
+    """Bracket possible contacts with direct detections on both sides in time.
+
+    A supplied frame narrows the search, never establishes a fault. Keep
+    the full tail so an ensuing crossing or out landing can veto the call.
+    """
+    if not projection or not track:
+        return
+    end = track[-1][0]
+    pixels = direct_pixels(track, frames, since=end - round(2 * fps))
+    if len(pixels) < 12 or pixels[-1][0] != end or subsequent_pixels(frames, end, round(0.5 * fps)):
+        return
+    times = {f: frames[f].get("timestamp_s") for f, _ in pixels}
+    if any(t is None for t in times.values()):
+        times = {f: f / fps for f, _ in pixels}
+    if any(times[g] <= times[f] for (f, _), (g, _) in zip(pixels, pixels[1:])):
+        return
+    for i in range(4, len(pixels) - 7):
+        f, (x, y) = pixels[i]
+        duration = times[end] - times[f]
+        if not 0.35 <= duration <= 1.25:
+            continue
+        rate = (end - f) / duration
+        if not 10 <= rate <= 120 or (candidate_frame is not None and abs(f - candidate_frame) > 0.12 * rate):
+            continue
+        section = _net_section(projection, x)
+        if not section:
+            continue
+        top, bottom = section
+        height = bottom - top
+        if height < 30 or not top - 0.12 * height <= y <= top + 0.50 * height:
+            continue
+        # A projected flight can go out while the ball is still airborne.
+        # Only a supported ground event can contradict the image path here.
+        if any(b["frame_idx"] > f and (not b.get("pixel") or not _net_section(projection, b["pixel"][0])
+               or not top + 0.55 * height <= b["pixel"][1] <= bottom + 0.25 * height)
+               for b in bounces):
+            continue
+        yield pixels[:i+1], pixels[i:], times, top, bottom, rate
+
+
+def replay_far_mesh_rebound(track, bounces, frames, projection, fps, path, *, candidate_frame=None):
+    """A glancing far volley can drift sideways after the net stops it."""
+    if not path:
+        return None
+    windows = _net_windows(track, bounces, frames, projection, fps, candidate_frame=candidate_frame)
+    for lead, tail, times, top, bottom, rate in windows:
+        f, (x, y) = tail[0]
+        duration = times[tail[-1][0]] - times[f]
+        height = bottom - top
+        if duration > 1.1 or y < top + 0.12 * height or any(b["frame_idx"] > f for b in bounces):
+            continue
+        tid = frames[f]["ball"].get("track_id")
+        if tid is None or any(frames[k]["ball"].get("track_id") != tid
+                              or not top + 0.10 * height < v < bottom - 0.04 * height
+                              or not _net_section(projection, u) for k, (u, v) in tail):
+            continue
+        # Use direct observations on both sides of the low point. A brief
+        # loss at the skirt is acceptable, a predicted bounce alone is not.
+        low = max(range(len(tail)), key=lambda j: tail[j][1][1])
+        g, (_, depth) = tail[low]
+        if (not 3 <= low <= len(tail) - 4 or not 0.10 <= times[g] - times[f] <= 0.55
+                or depth < top + 0.60 * height or depth - y < 0.25 * height
+                or depth - tail[-1][1][1] < 0.10 * height):
+            continue
+        vx = _far_volley_speed(lead, frames, times, top, height)
+        if vx is None or abs(tail[-1][1][0] - x) / duration > 0.70 * abs(vx):
+            continue
+        direction = 1 if vx > 0 else -1
+        if any(not 0 < times[b] - times[a] <= 0.20
+               or (q[0] - p[0]) * direction < -0.03 * height
+               or (q[1] - p[1]) * (1 if a < g else -1) < -0.03 * height
+               for (a, p), (b, q) in zip(tail, tail[1:])):
+            continue
+        if _impact_replay(path, frames, projection, f, x, top, height, rate, observed_rebound=True):
+            return f, "B"
+    return None
+
+
+def _near_departure(lead, frames, times, top, height):
+    """Find a near player's lift, including a volley obscured by their body."""
+    impact = lead[-1][0]
+    for i in range(len(lead) - 3, 1, -1):
+        hit, (x, y) = lead[i]
+        if times[impact] - times[hit] > 1.1:
+            break
+        sides = _player_sides(frames[hit], (x, y))
+        if "A" not in sides:
+            continue
+        flight = lead[i:]
+        apex = min(range(len(flight)), key=lambda j: flight[j][1][1])
+        if apex < 2 or y - flight[apex][1][1] < 0.12 * height:
+            continue
+        tid = frames[hit]["ball"].get("track_id")
+        if tid is None or any(frames[f]["ball"].get("track_id") != tid for f, _ in flight):
+            continue
+        if any(times[g] - times[f] > 0.22 or (q[1] - p[1]) * (-1 if j < apex else 1) < -0.03 * height
+               for j, ((f, p), (g, q)) in enumerate(zip(flight, flight[1:]))):
+            continue
+        if y > top + 1.25 * height and sides == {"A"}:
+            return hit
+        # A near and far player can overlap at the tape. Require the incoming
+        # ball to turn upward across a gap covered by the near player.
+        first, p = lead[i-2]
+        if (times[hit] - times[first] <= 0.18 and p[1] < lead[i-1][1][1] < y
+                and y - p[1] > 0.20 * height and y > top
+                and player_occlusion(flight[0], flight[1], frames, "A")):
+            return hit
+    return None
+
+
+def _near_rebound(tail, frames, times, projection, top, height):
+    """Verify descent, rebound and a second descent close to the net foot."""
+    f, (x, _) = tail[0]
+    if any(not _net_section(projection, u) or abs(u - x) > 0.85 * height
+           or not top + 0.04 * height < v <= top + 1.22 * height for _, (u, v) in tail[1:]):
+        return False
+    for a, b in zip(tail, tail[1:]):
+        first, last = a[0], b[0]
+        dt = times[last] - times[first]
+        if dt > 0.22 or (dt > 0.15 and not player_occlusion(a, b, frames, "A")):
+            return False
+        # Allow a new tracker ID only if it picks up the same slow roll.
+        step = dist(a[1], b[1]) / height
+        switched = frames[first]["ball"].get("track_id") != frames[last]["ball"].get("track_id")
+        if step > 7 * dt + 0.04 or (switched and (step > 0.15 or dt > 0.14 or a[1][1] < top + 0.75 * height)):
+            return False
+    ys = [(p[1] - top) / height for _, p in tail]
+    low = next((j for j in range(3, len(ys) - 5) if ys[j] >= 0.67 and ys[j] > ys[j+1]), None)
+    if (low is None or not 0.10 <= times[tail[low][0]] - times[f] <= 0.65
+            or any(v < u - 0.025 for u, v in zip(ys[:low], ys[1:low+1]))
+            or min(ys[low:]) < 0.35):
+        return False
+    # Confinement alone could be a live ball on the far court. Follow
+    # the rise back down to the base, with measured samples on both legs.
+    high = min(range(low, len(ys)), key=ys.__getitem__)
+    return (low + 2 <= high <= len(ys) - 3 and ys[low] - ys[high] >= 0.08
+            and max(ys[high+2:]) >= max(0.90, ys[high] + 0.12)
+            and ys[-1] >= 0.80)
+
+
+def replay_near_mesh_rebound(track, bounces, frames, projection, fps, path, *, candidate_frame=None):
+    """Require a near stroke, matching tape deflection and trapped rebound."""
+    if not path:
+        return None
+    windows = _net_windows(track, bounces, frames, projection, fps, candidate_frame=candidate_frame)
+    for lead, tail, times, top, bottom, rate in windows:
+        f, (x, y) = tail[0]
+        height = bottom - top
+        if y > top + 0.35 * height or not _near_rebound(tail, frames, times, projection, top, height):
+            continue
+        hit = _near_departure(lead, frames, times, top, height)
+        if hit is None or any(hit < b["frame_idx"] <= f for b in bounces):
+            continue
+        if _impact_replay(path, frames, projection, f, x, top, height, rate,
+                          from_near=True, observed_rebound=True):
+            return f, "A"
+    return None
 
 
 def _rebound_across_gap(path, pixels, frames, projection, bounces, fps):
@@ -300,13 +529,19 @@ def _post_rebound(path, frames, projection, anchor, velocity, top, height, fps):
     replay = _impact_replay(path, frames, projection, f + delay, contact, top, height, fps, seconds=0.38)
     if not replay:
         return False
-    hits = []
-    for k, spots in _ball_spots(replay, anchor, height):
-        candidates = [(u, v) for u, v in spots
-                      if 0 <= (edge - u) * direction < 0.75 * height and top <= v <= top + 0.80 * height]
-        if len(candidates) == 1:
-            hits.append((k, candidates[0]))
-    if len(hits) < 5:
+    # Compression can mix the ball with the blue court and tape. If
+    # matching its hue fails, require an entire rebound in the difference
+    # from the pre-impact image. Never combine two partial tracks.
+    for mesh in (False, True):
+        hits = []
+        for k, spots in _ball_spots(replay, anchor, height, mesh=mesh):
+            candidates = [(u, v) for u, v in spots
+                          if 0 <= (edge - u) * direction < 0.75 * height and top <= v <= top + 0.80 * height]
+            if len(candidates) == 1:
+                hits.append((k, candidates[0]))
+        if len(hits) >= 5:
+            break
+    else:
         return False
     first, (u, v) = hits[0]
     last, (a, b) = hits[-1]

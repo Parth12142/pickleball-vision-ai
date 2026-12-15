@@ -11,7 +11,7 @@ _MIN_LINE_MARGIN_FT = 0.25
 _PIXEL_UNCERTAINTY = 6
 
 
-def _serving_box(track, frames, landing, fps):
+def _serving_box(track, frames, landing, fps, landing_frame=None):
     """Infer the origin from an early baseline player and flight to the other half."""
     if not track:
         return None
@@ -24,6 +24,12 @@ def _serving_box(track, frames, landing, fps):
             or len(receivers) < 2):
         return None
     crossing_frame = receivers[1][0]
+    end_frame = int(landing_frame) if landing_frame is not None else track[-1][0]
+    # A bounce after the ball has already returned across the net (or long
+    # after the initial crossing) is a later rally shot, not the opening serve.
+    if (any((p[1] >= net) == near and abs(p[1] - net) >= 1 for f, p in track if f > crossing_frame)
+            or end_frame - crossing_frame > round(2.5 * fps)):
+        return None
     flight = [(f, p) for f, p in track if f <= crossing_frame]
     max_gap = max(1, round(0.12 * fps))
     if any(g - f > max_gap or dist(a, b) * fps > 180 * (g - f)
@@ -79,7 +85,7 @@ def serve_landing_suggestion(court, bounce, track, frames, fps):
         return result
     (x, y), margin, confidence = projection
     result.update(calibration_confidence=confidence, line_margin_ft=round(margin, 2))
-    box = _serving_box(track, frames, bounce["court_ft"], fps)
+    box = _serving_box(track, frames, bounce["court_ft"], fps, landing_frame=bounce.get("frame_idx"))
     if box is None:
         result["basis"] = "The opening flight and server’s court half could not be established."
         return result

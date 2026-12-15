@@ -1,0 +1,164 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_fcfc360b4e1666c2767b8e87.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 518,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    },
+    {
+      "frame_idx": 643,
+      "winner_team": "A",
+      "source": "inferred",
+      "reason": "NET_FAULT",
+      "prediction_basis": "ball lost f643\u2013728 while approaching or near the net (confidence 0.20)",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_POINT",
+      "provisional": true
+    },
+    {
+      "frame_idx": 756,
+      "winner_team": "B",
+      "source": "inferred",
+      "reason": "OUT_OF_BOUNDS",
+      "prediction_basis": "Ball tracked beyond the court boundary on Team B's side at frame 756.",
+      "before": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": true
+    },
+    {
+      "frame_idx": 1072,
+      "winner_team": "A",
+      "source": "inferred",
+      "reason": "UNRETURNED_WINNER",
+      "prediction_basis": "Ball bounced in bounds on Team B's half at frame 1061 with no return across the net.",
+      "before": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_SECOND_SERVER",
+      "provisional": true
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 1083,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 518,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+    "rally_window": [
+      0,
+      518
+    ]
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 518,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "rally_window": [
+        0,
+        518
+      ]
+    },
+    {
+      "frame_idx": 643,
+      "winner_team": "A",
+      "fault_type": "NET_FAULT",
+      "reason": "NET_FAULT",
+      "rally_window": [
+        624,
+        642
+      ],
+      "prediction_basis": "ball lost f643\u2013728 while approaching or near the net (confidence 0.20)"
+    },
+    {
+      "frame_idx": 756,
+      "winner_team": "B",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS",
+      "rally_window": [
+        729,
+        756
+      ],
+      "prediction_basis": "Ball tracked beyond the court boundary on Team B's side at frame 756."
+    },
+    {
+      "frame_idx": 1072,
+      "winner_team": "A",
+      "fault_type": "UNRETURNED_WINNER",
+      "reason": "UNRETURNED_WINNER",
+      "rally_window": [
+        824,
+        1072
+      ],
+      "prediction_basis": "Ball bounced in bounds on Team B's half at frame 1061 with no return across the net."
+    }
+  ]
+}

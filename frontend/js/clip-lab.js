@@ -1,3 +1,5 @@
+import {jumpToCall, showRallyCalls} from './rally-calls.js';
+
 const $ = (id) => document.getElementById(id);
 const input = $('clip-file');
 const drop = $('clip-drop');
@@ -19,12 +21,45 @@ let busy = false;
 let scoreReview = null;
 let scorePreviewTimer;
 let scorePreviewRevision = 0;
+let reviewDirty = false;
 let padLeftPx = 0;
 let totalViewportWidth = 1280;
 
 function showError(message = '') {
   $('clip-error').textContent = message;
   $('clip-error').hidden = !message;
+}
+
+function renderPreflight(preflight) {
+  const el = $('clip-preflight');
+  if (!el) return;
+  if (!preflight || typeof preflight !== 'object') {
+    el.replaceChildren();
+    el.className = 'clip-preflight';
+    el.hidden = true;
+    return;
+  }
+  const warnings = Array.isArray(preflight.warnings) ? preflight.warnings.filter(Boolean) : [];
+  const tips = Array.isArray(preflight.tips) ? preflight.tips.filter(Boolean) : [];
+  const isWarn = preflight.status === 'warn' || warnings.length > 0;
+  el.className = `clip-preflight ${isWarn ? 'warn' : 'ok'}`;
+  const nodes = [];
+  const title = document.createElement('strong');
+  title.textContent = isWarn
+    ? 'Framing & camera check — review before running'
+    : 'Framing check passed · steady camera & court in view';
+  nodes.push(title);
+  if (warnings.length || tips.length) {
+    const list = document.createElement('ul');
+    for (const msg of [...warnings, ...tips]) {
+      const li = document.createElement('li');
+      li.textContent = String(msg);
+      list.appendChild(li);
+    }
+    nodes.push(list);
+  }
+  el.replaceChildren(...nodes);
+  el.hidden = false;
 }
 
 function showPanel(id) {
@@ -62,6 +97,7 @@ function reset() {
   selected = null;
   clip = null;
   scoreReview = null;
+  showRallyCalls(null);
   frame = null;
   points = [];
   suggestedPoints = [];
@@ -80,6 +116,7 @@ function reset() {
   $('clip-server-number').value = '2';
   $('clip-score-format').value = 'doubles';
   syncServerNumberField();
+  renderPreflight(null);
   showError();
   showPanel('clip-upload-card');
 }
@@ -304,6 +341,7 @@ async function loadCourt() {
     image.src = `/api/frame0?clip=${encodeURIComponent(clip)}&t=${Date.now()}`;
   });
   updatePins();
+  renderPreflight(calibration.preflight || null);
   showPanel('clip-workbench');
 }
 
@@ -328,13 +366,13 @@ function scoreOptions() {
   };
 }
 
-async function pollResult() {
+async function pollResult(onProgress = setProgress) {
   while (true) {
     const status = await jsonRequest(`/api/pipeline-status?clip=${encodeURIComponent(clip)}`);
     if (status.clip !== clip) {
       throw new Error('This analysis is no longer available. Please try again.');
     }
-    setProgress(status.status || 'Processing…', status.progress_pct);
+    onProgress(status.status || 'Processing…', status.progress_pct);
     if (status.error) throw new Error(status.error);
     if (!status.running) {
       if (status.result) return status.result;
@@ -403,25 +441,15 @@ function addReviewRow(event) {
   help.textContent = event.reason || '';
   const remove = reviewAction('', () => {
     row.remove();
+    reviewDirty = true;
     queueScorePreview();
   });
-  const jump = reviewAction('Jump to call', () => {
-    if (Number.isFinite(frameInput.valueAsNumber)) {
-      const video = $('clip-output');
-      video.pause();
-      const frame = frameInput.valueAsNumber;
-      video.currentTime = scoreReview.frame_timestamps?.[frame] ?? frame / scoreReview.fps;
-    }
-  });
+  const jump = reviewAction('Jump to call', () => jumpToCall(frameInput.valueAsNumber));
   row.append(legend, labeledReviewInput('Decision frame', frameInput),
     labeledReviewInput('Winner', winner), labeledReviewInput('Reason', reason), jump, remove, help);
   if (Number.isInteger(event.serve_frame)) {
     const serveTime = scoreReview.frame_timestamps?.[event.serve_frame] ?? event.serve_frame / scoreReview.fps;
-    row.append(reviewAction(`Jump to serve (${serveTime.toFixed(1)}s)`, () => {
-      const video = $('clip-output');
-      video.pause();
-      video.currentTime = serveTime;
-    }));
+    row.append(reviewAction(`Jump to serve (${serveTime.toFixed(1)}s)`, () => jumpToCall(event.serve_frame)));
   }
   const details = scoreReview.details?.[event.frame_idx] || {};
   row.dataset.lowSignal = details.low_signal ? 'true' : 'false';
@@ -447,6 +475,7 @@ function addReviewRow(event) {
       reason.value = suggestion.reason;
       row.dataset.lowSignal = 'false';
       refreshRow();
+      reviewDirty = true;
       queueScorePreview();
     });
     notes.append(use);
@@ -476,6 +505,8 @@ function syncReviewServerNumber() {
 
 function showScoreReview(review) {
   scoreReview = review;
+  reviewDirty = false;
+  showRallyCalls(review, formatTeamLabel, saveCall);
   $('clip-review-editor').hidden = !review;
   $('clip-review-status').textContent = '';
   if (!review) {
@@ -523,7 +554,7 @@ function queueScorePreview() {
   const summary = $('clip-review-final');
   const pending = $('clip-review-pending').children.length;
   $('clip-review-empty').hidden = pending > 0;
-  $('clip-review-summary').textContent = pending ? `Score review (${pending} pending)` : 'Score review';
+  $('clip-review-summary').textContent = pending ? `Edit scoring details (${pending} unresolved)` : 'Edit scoring details';
   $('clip-review-dismiss-low').disabled = !scoreReview || !lowSignalRows().length;
   if (!scoreReview) return;
   if (!$('clip-review-form').checkValidity()) {
@@ -543,6 +574,42 @@ function queueScorePreview() {
   }, 180);
 }
 
+async function saveCall(event, change) {
+  if (busy || !scoreReview) return;
+  const status = $('clip-call-status');
+  if (reviewDirty) {
+    status.textContent = 'Save your edits in the scoring details before confirming another call.';
+    $('clip-review-editor').open = true;
+    return;
+  }
+  // Only edit the selected rally. Leave other automatic predictions unconfirmed.
+  const events = scoreReview.events.flatMap(row => {
+    const saved = {frame_idx: row.frame_idx, original_frame_idx: row.frame_idx,
+      winner_team: row.winner_team, reason: row.reason};
+    if (row.frame_idx !== event.frame_idx) return [saved];
+    return change ? [{...saved, ...change}] : [];
+  });
+  busy = true;
+  $('clip-output').pause();
+  $('clip-calls').inert = $('clip-review-editor').inert = true;
+  status.textContent = 'Saving call and updating the video…';
+  try {
+    await postJSON('/api/score-review', {clip, revision: scoreReview.revision, events,
+      starting_state: scoreReview.starting_state});
+    const result = await pollResult(message => { status.textContent = message; });
+    showResult(result);
+    const at = change?.frame_idx ?? event.frame_idx;
+    jumpToCall(at);
+    status.textContent = change?.confirm ? 'Call confirmed. Your score and video are saved.'
+      : change ? 'Correction saved. The scoreboard and video are updated.' : 'Call removed. The score was recalculated.';
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    $('clip-calls').inert = $('clip-review-editor').inert = false;
+    busy = false;
+  }
+}
+
 async function getSavedReview(name) {
   const data = await jsonRequest(`/api/score-review?clip=${encodeURIComponent(name)}`, {cache: 'no-store'});
   return data.result;
@@ -552,6 +619,8 @@ function showResult(result) {
   if (!result.preview_url || !result.telemetry_url || !result.score_review_url) {
     throw new Error('The server did not return all broadcast result files.');
   }
+  $('clip-call-status').textContent = '';
+  $('clip-review-editor').open = false;
   const fresh = `${result.preview_url}${result.preview_url.includes('?') ? '&' : '?'}t=${Date.now()}`;
   $('clip-output').src = fresh;
   $('clip-output').load();
@@ -573,7 +642,7 @@ function showResult(result) {
     ? result.suggested_outcomes
     : (result.suggested_outcome ? [result.suggested_outcome] : []);
   const noRally = result.score_call === 'No rally';
-  $('clip-result-outcome').textContent = noRally ? '' : outcomes.length
+  $('clip-result-outcome').textContent = noRally || result.review?.calls ? '' : outcomes.length
     ? outcomes.map(o => {
       const status = o.state === 'RALLY_SUPERSEDED_BY_REVIEW' ? 'Superseded'
         : (o.winner_team ? formatTeamLabel(o.winner_team) : 'Review pending');
@@ -651,14 +720,20 @@ $('clip-load-review').addEventListener('click', async () => {
   }
 });
 $('clip-review-format').addEventListener('change', syncReviewServerNumber);
-$('clip-review-form').addEventListener('input', queueScorePreview);
-$('clip-review-form').addEventListener('change', queueScorePreview);
+for (const type of ['input', 'change']) {
+  $('clip-review-form').addEventListener(type, () => {
+    reviewDirty = true;
+    queueScorePreview();
+  });
+}
 $('clip-review-add').addEventListener('click', () => {
   addReviewRow({});
+  reviewDirty = true;
   queueScorePreview();
 });
 $('clip-review-dismiss-low').addEventListener('click', () => {
   for (const row of lowSignalRows()) row.remove();
+  reviewDirty = true;
   queueScorePreview();
 });
 $('clip-review-form').addEventListener('submit', async event => {
@@ -852,5 +927,6 @@ $('clip-edit').addEventListener('click', async () => {
     return;
   }
   updatePins();
+  renderPreflight(calibration.preflight || null);
   showPanel('clip-workbench');
 });

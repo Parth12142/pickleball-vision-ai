@@ -55,6 +55,27 @@ class TestRulesReview(unittest.TestCase):
         self.assertEqual(result["frame_rules"][10]["serving_team"], "B")
         self.assertEqual(result["frame_rules"][10]["score_call"], "0-0-1")
 
+    def test_second_bounce_out_cannot_borrow_an_earlier_net_crossing(self):
+        from pbbase.rules.match_tracker import _infer_window_outcome
+
+        telemetry = _make_stream_template(30, ball_y_by_frame={0: 5, 8: 25, 15: 27, 20: 28}, bounces=[
+            {"frame_idx": 10, "court_ft": [1.5, 25]},
+            {"frame_idx": 20, "court_ft": [-1.2, 27]},
+        ])
+        _, _, reason = _infer_window_outcome(telemetry, 0, 29)
+        self.assertFalse(reason.startswith("Shot landed out-of-bounds"))
+
+    def test_new_crossing_after_a_bounce_can_still_land_out(self):
+        from pbbase.rules.match_tracker import _infer_window_outcome
+
+        telemetry = _make_stream_template(30, ball_y_by_frame={0: 5, 8: 25, 15: 27, 20: 10}, bounces=[
+            {"frame_idx": 10, "court_ft": [1.5, 25]},
+            {"frame_idx": 20, "court_ft": [-1.2, 10]},
+        ])
+        frame, winner, reason = _infer_window_outcome(telemetry, 0, 29)
+        self.assertTrue(reason.startswith("Shot landed out-of-bounds"))
+        self.assertEqual((frame, winner), (20, "B"))
+
     def test_outside_bounce_without_cross_court_evidence_does_not_award_rally(self):
         from pbbase.rules.match_tracker import _infer_rally_terminal_winner
         telemetry = _make_stream_template(30, ball_y_by_frame={0: 40}, bounces=[

@@ -2271,5 +2271,788 @@
     ],
     "rmse_ft": 0.0,
     "source": "human_pinned_calibrated"
+  },
+  "upload_7836e7ecd68ba2f89c095f74.mp4": {
+    "resolution": [
+      1346,
+      760
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        426.0,
+        199.0
+      ],
+      [
+        908.0,
+        199.0
+      ],
+      [
+        1143.0,
+        577.0
+      ],
+      [
+        199.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_7d3a51ef28deae30d12a947d.webm": {
+    "resolution": [
+      1338,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        472.0,
+        140.0
+      ],
+      [
+        815.0,
+        140.0
+      ],
+      [
+        1174.0,
+        617.0
+      ],
+      [
+        133.0,
+        617.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_f7476a8d80e3d67b4efccc64.webm": {
+    "resolution": [
+      1338,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        471.0,
+        139.0
+      ],
+      [
+        813.0,
+        139.0
+      ],
+      [
+        1169.0,
+        617.0
+      ],
+      [
+        134.0,
+        617.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_4f5cee5a3f4fc2da202c593f.webm": {
+    "resolution": [
+      1338,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        474.0,
+        143.0
+      ],
+      [
+        821.0,
+        143.0
+      ],
+      [
+        1174.0,
+        614.0
+      ],
+      [
+        136.0,
+        614.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_4324e5784d5bdfa9e66fbea3.webm": {
+    "resolution": [
+      1338,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        436.0,
+        194.0
+      ],
+      [
+        890.0,
+        194.0
+      ],
+      [
+        1089.0,
+        649.0
+      ],
+      [
+        241.0,
+        649.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_08cc9b58893b21a278ba4ea6.webm": {
+    "resolution": [
+      1338,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        436.0,
+        194.0
+      ],
+      [
+        891.0,
+        194.0
+      ],
+      [
+        1088.0,
+        648.0
+      ],
+      [
+        240.0,
+        648.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_f95d7612dc6ed8ab0e52badf.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        191.0
+      ],
+      [
+        896.0,
+        191.0
+      ],
+      [
+        1094.0,
+        648.0
+      ],
+      [
+        248.0,
+        648.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_e59daf2cca9cd811012125bd.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        192.0
+      ],
+      [
+        897.0,
+        192.0
+      ],
+      [
+        1095.0,
+        648.0
+      ],
+      [
+        247.0,
+        648.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_3532837dc7aa472bff062a7b.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        194.0
+      ],
+      [
+        898.0,
+        194.0
+      ],
+      [
+        1095.0,
+        647.0
+      ],
+      [
+        248.0,
+        647.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_b03ea6f8db7c1b208b8a19cb.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        192.0
+      ],
+      [
+        897.0,
+        192.0
+      ],
+      [
+        1095.0,
+        648.0
+      ],
+      [
+        247.0,
+        648.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_4c39729128defc15e44419bf.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        194.0
+      ],
+      [
+        898.0,
+        194.0
+      ],
+      [
+        1095.0,
+        647.0
+      ],
+      [
+        248.0,
+        647.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_dfa15cf946cd4dd880ff6a28.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        441.0,
+        194.0
+      ],
+      [
+        898.0,
+        194.0
+      ],
+      [
+        1094.0,
+        648.0
+      ],
+      [
+        247.0,
+        648.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_fc862d6d3565cf6910aab541.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        194.0
+      ],
+      [
+        897.0,
+        194.0
+      ],
+      [
+        1095.0,
+        648.0
+      ],
+      [
+        246.0,
+        648.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_5c5ec8a434408226d68122ca.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        441.0,
+        192.0
+      ],
+      [
+        897.0,
+        192.0
+      ],
+      [
+        1095.0,
+        648.0
+      ],
+      [
+        247.0,
+        648.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_b4c312e31b87c415428e3bb7.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        194.0
+      ],
+      [
+        897.0,
+        194.0
+      ],
+      [
+        1096.0,
+        647.0
+      ],
+      [
+        248.0,
+        647.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_d83a4ad057d55f459a46ab23.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        442.0,
+        194.0
+      ],
+      [
+        897.0,
+        194.0
+      ],
+      [
+        1094.0,
+        647.0
+      ],
+      [
+        248.0,
+        647.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_830037fb23f24d512c1b0efa.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        440.0,
+        194.0
+      ],
+      [
+        898.0,
+        194.0
+      ],
+      [
+        1094.0,
+        647.0
+      ],
+      [
+        247.0,
+        647.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_fcfc360b4e1666c2767b8e87.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        424.0,
+        199.0
+      ],
+      [
+        914.0,
+        199.0
+      ],
+      [
+        1148.0,
+        576.0
+      ],
+      [
+        198.0,
+        576.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_dc61c3ceb58e6920b42d00da.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        424.0,
+        199.0
+      ],
+      [
+        913.0,
+        199.0
+      ],
+      [
+        1148.0,
+        576.0
+      ],
+      [
+        197.0,
+        576.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_6f6147dc774941d2bc870e9a.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        425.0,
+        198.0
+      ],
+      [
+        913.0,
+        198.0
+      ],
+      [
+        1149.0,
+        577.0
+      ],
+      [
+        197.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_558dc415bb94e499a269bdb4.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        423.0,
+        199.0
+      ],
+      [
+        914.0,
+        199.0
+      ],
+      [
+        1149.0,
+        577.0
+      ],
+      [
+        197.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_1f55405458794f9f5b403027.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        423.0,
+        199.0
+      ],
+      [
+        914.0,
+        199.0
+      ],
+      [
+        1149.0,
+        577.0
+      ],
+      [
+        197.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_9cccb1d051dcb90c5be12241.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        425.0,
+        196.0
+      ],
+      [
+        912.0,
+        196.0
+      ],
+      [
+        1149.0,
+        577.0
+      ],
+      [
+        196.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_8074637c9b0b2b558f9aa2d2.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        424.0,
+        199.0
+      ],
+      [
+        913.0,
+        199.0
+      ],
+      [
+        1149.0,
+        577.0
+      ],
+      [
+        197.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_49adf6d0ecd4436f674c6d22.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        425.0,
+        199.0
+      ],
+      [
+        912.0,
+        199.0
+      ],
+      [
+        1148.0,
+        576.0
+      ],
+      [
+        198.0,
+        576.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_86cbb0c93f7e5226de31ba4e.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        424.0,
+        199.0
+      ],
+      [
+        912.0,
+        199.0
+      ],
+      [
+        1148.0,
+        577.0
+      ],
+      [
+        196.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_229861101810f6a2976828ea.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        424.0,
+        199.0
+      ],
+      [
+        912.0,
+        199.0
+      ],
+      [
+        1148.0,
+        576.0
+      ],
+      [
+        198.0,
+        576.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_92476c30e356ac5a937b7761.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        425.0,
+        196.0
+      ],
+      [
+        911.0,
+        196.0
+      ],
+      [
+        1149.0,
+        576.0
+      ],
+      [
+        197.0,
+        576.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
+  },
+  "upload_518fb9f9d4bb3092381b9bb1.webm": {
+    "resolution": [
+      1344,
+      757
+    ],
+    "aspect_ratio": "16:9_landscape",
+    "corners_px": [
+      [
+        426.0,
+        196.0
+      ],
+      [
+        911.0,
+        196.0
+      ],
+      [
+        1149.0,
+        577.0
+      ],
+      [
+        197.0,
+        577.0
+      ]
+    ],
+    "rmse_ft": 0.0,
+    "source": "human_pinned_calibrated"
   }
 }
