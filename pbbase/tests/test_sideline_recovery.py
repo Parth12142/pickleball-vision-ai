@@ -295,3 +295,69 @@ def test_block_needs_a_crossing_and_a_visible_deflection_past_the_widest_line(mo
         assert cap.released
     else:
         assert outcome is None
+
+
+@pytest.mark.parametrize("case", [
+    "wide_right", "on_line_in", "no_paint", "no_rebound", "drifts_back_in", "returned", "no_video",
+])
+def test_painted_close_out_verifies_white_line_and_outward_rebound(monkeypatch, case):
+    """A tight 0.25-0.50 ft sideline bounce is only called OUT when clearly past the painted white line."""
+    corners = [(440.0, 195.0), (897.0, 195.0), (1094.0, 647.0), (246.0, 647.0)]
+    court = {"calibrated": True, "corners_px": corners}
+    # At y=518 along the right sideline (897,195)->(1094,647), line x is ~1038.
+    b_x = 1041.0 if case == "on_line_in" else 1050.0
+    pixels = {
+        8: (1032.4, 438.2),
+        9: (1038.5, 463.9),
+        10: (b_x, 517.8),
+        11: (b_x + 5.5, 517.1),
+        12: (b_x + 10.4, 512.1),
+        13: (b_x + 14.8, 509.9),
+        14: (b_x + 19.9, 508.2),
+    }
+    if case == "no_rebound":
+        pixels[11] = (b_x + 5.5, 524.0)
+        pixels[12] = (b_x + 10.4, 530.0)
+        pixels[13] = (b_x + 14.8, 536.0)
+    if case == "drifts_back_in":
+        pixels[13] = (b_x - 8.0, 509.9)
+        pixels[14] = (b_x - 16.0, 508.2)
+    frames = {
+        f: {"ball": {"pixel": p, "track_id": 6, "interpolated": False}}
+        for f, p in pixels.items()
+    }
+    track = [(f, (20.34, 36.2)) for f in pixels]
+    bounces = [{"frame_idx": 10, "court_ft": (20.34, 36.2), "pixel": (b_x, 517.8)}]
+
+    class Capture:
+        released = False
+
+        def set(self, _, _f):
+            return True
+
+        def read(self):
+            img = np.full((756, 1344, 3), (95, 70, 50), dtype=np.uint8)
+            if case != "no_paint":
+                cv2.line(img, (897, 195), (1094, 647), (245, 245, 245), 3)
+            return True, img
+
+        def release(self):
+            self.released = True
+
+    cap = Capture()
+    monkeypatch.setattr(sideline_recovery.cv2, "VideoCapture", lambda _: cap)
+    res = sideline_recovery.observed_painted_close_out(
+        track,
+        bounces,
+        frames,
+        court,
+        30.0,
+        None if case == "no_video" else "clip.webm",
+        crossed_fn=lambda *_args: True,
+        returned_fn=lambda *_args: case == "returned",
+    )
+    if case == "wide_right":
+        assert res == (10, "A", "OUT_OF_BOUNDS")
+        assert cap.released
+    else:
+        assert res is None

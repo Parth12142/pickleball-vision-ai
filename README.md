@@ -296,6 +296,50 @@ Outputs verifiable evaluation metrics to `reports/BASE_MODEL_ACCURACY_REPORT.md`
 python pbbase/models/train_ball.py --epochs 20 --batch 8 --imgsz 960
 ```
 
+### Clip Lab inference and scoring checks
+
+Clip Lab uses one FIFO worker. Both YOLO models, including ball crop replays,
+use the device selected by `PICKVIZ_DEVICE`. The default `auto` selects the
+first CUDA device when PyTorch reports one available and otherwise uses CPU.
+Set `PICKVIZ_DEVICE=cpu` for a CPU run. On a CUDA host, run the following
+commands from the project root to verify the device and start the worker.
+
+```bash
+python -c "import torch; print(torch.cuda.get_device_name(0))"
+PICKVIZ_DEVICE=cuda:0 python frontend/serve.py
+```
+
+An explicit unavailable device fails the job with a configuration error.
+Check `inference_device`, `processing_fps`, and the stage timings in the
+output telemetry. Measure upload-to-result latency on the target server
+including queueing, replay, and rendering.
+
+The telemetry field `contact_timeline` lists observed ground impacts and
+probable paddle contacts. A hit needs a sharp direction change and a single
+tracked player in reach. The score review's `rally_contacts` groups the
+evidence by rally and adds supported serves and outcomes. A lost track or
+ambiguous player can leave gaps. Use the bounce's `timestamp_s`, `pixel`,
+and `court_ft` for the estimated impact. The raw ball pixel at `frame_idx`
+still describes the decoded image.
+
+Use the saved-telemetry check for scoring regressions. For an independent
+test, supply a separate directory of labeled clips with the same schema as
+`tests/ground_truth.json` and run fresh perception. Keep recordings of the
+same match together when splitting training and evaluation footage.
+
+```bash
+python scripts/eval_scoring.py --clip-lab --automatic-doubles --report-review-reuse
+python scripts/eval_scoring.py --clip-lab --automatic-doubles --fresh --exclude-reviewed \
+  --clips-dir /path/to/holdout/clips --ground-truth /path/to/holdout/ground_truth.json
+```
+
+Report correct winner and reason, coverage, incorrect calls, reviews, and
+missed rallies together. Saved telemetry does not exercise a new detector
+or a full reconstruction. A small set of successful calls cannot establish
+accuracy on unfamiliar cameras.
+See the [single-camera validation results](reports/GENERAL_CLIP_VALIDATION.md)
+for measured coverage and remaining failure cases.
+
 ### Court-position coach
 
 Start the existing frontend server with `python3 frontend/serve.py`, open the

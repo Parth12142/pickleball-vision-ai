@@ -1,6 +1,8 @@
 """Frame-aligned score progression for reviewed or inferred rally outcomes."""
 from typing import Any, Dict, List, Optional
 
+from pbbase.rules.match_consistency import infer_outcome_from_next_serve
+
 NO_RALLY_LABEL = "No rally"
 UNKNOWN_START_REASON = "REVIEW: starting score or serve is unknown"
 
@@ -67,16 +69,22 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
             estimated = estimated or ev.get('source') == 'inferred'
             observed_server = ev.get('serve_team')
             next_serve = ev.get('next_serve')
-            if (winner is None and scoring == 'doubles' and known_start and not uncertain and number == 2
+            if (winner is None and scoring in ('doubles', 'singles') and known_start and not uncertain
                     and ev.get('source') == 'inferred' and observed_server == serving and isinstance(next_serve, dict)):
                 next_frame = next_serve.get('frame_idx')
-                next_team = next_serve.get('team')
-                if (next_team in ('A', 'B') and next_team != serving and type(next_frame) is int
-                        and ev['frame_idx'] < next_frame <= last):
-                    winner = next_team
-                    ev = {**ev, 'winner_team': winner, 'inferred_from_next_serve': True,
-                          'review_reason': ev.get('reason', 'REVIEW'),
-                          'reason': f'Side-out inferred from Team {next_team} serving next at frame {next_frame}'}
+                if type(next_frame) is int and ev['frame_idx'] < next_frame <= last:
+                    inferred = infer_outcome_from_next_serve(
+                        scoring,
+                        serving,
+                        number,
+                        next_serve,
+                        serve_formation=ev.get('serve_formation'),
+                    )
+                    if inferred is not None:
+                        winner, inferred_reason = inferred
+                        ev = {**ev, 'winner_team': winner, 'inferred_from_next_serve': True,
+                              'review_reason': ev.get('reason', 'REVIEW'),
+                              'reason': inferred_reason}
             if (winner is not None and scoring != 'rally' and ev.get('source') == 'inferred'
                     and observed_server in ('A', 'B') and observed_server != serving):
                 winner = None
@@ -155,3 +163,66 @@ def apply_observed_score_timeline(frame_rules: List[Dict[str, Any]],
                     two_bounce_verified=False, rally_state='RALLY_LIVE')
     return [{'frame_idx': s['frame_idx'], 'score': s['score'].copy(),
              'source': 'reviewed_broadcast'} for s in snapshots]
+
+
+def sync_multi_rally_two_bounce(
+    frame_rules: List[Dict[str, Any]],
+    bounces: List[Dict[str, Any]],
+    audit: List[Dict[str, Any]],
+) -> None:
+    """Reset and replay 2-Bounce progress pips cleanly across every rally in multi-rally clips.
+
+    Leaves single-rally clips untouched; in multi-rally clips, resets pips to 0
+    after each rally ending and increments 0 -> 1 -> 2 on the receiving-side serve
+    bounce followed by the serving-side return bounce of the next rally.
+    """
+    end_frames = sorted({
+        int(ev["frame_idx"])
+        for ev in audit
+        if ev.get("winner_team") is not None or ev.get("state") == "RALLY_REVIEW"
+    })
+    if len(end_frames) < 2 or not frame_rules:
+        return
+
+    in_bounces = sorted(
+        (
+            (int(b["frame_idx"]), "A" if float(b["court_ft"][1]) >= 22.0 else "B")
+            for b in bounces
+            if b.get("is_ground_bounce", True)
+            and b.get("court_ft")
+            and -0.6 <= float(b["court_ft"][0]) <= 20.6
+            and -0.6 <= float(b["court_ft"][1]) <= 44.6
+        ),
+        key=lambda item: item[0],
+    )
+
+    first_end = end_frames[0]
+    b_idx = 0
+    while b_idx < len(in_bounces) and in_bounces[b_idx][0] <= first_end:
+        b_idx += 1
+
+    end_ptr = 0
+    tb_count = 0
+    rally_active = False
+    for rule in frame_rules:
+        fi = int(rule["frame_idx"])
+        if fi <= first_end:
+            continue
+        while end_ptr < len(end_frames) and fi > end_frames[end_ptr]:
+            tb_count = 0
+            rally_active = True
+            end_ptr += 1
+        if not rally_active:
+            continue
+        srv_team = rule.get("serving_team")
+        recv_team = "B" if srv_team == "A" else "A"
+        while b_idx < len(in_bounces) and in_bounces[b_idx][0] <= fi:
+            _, b_side = in_bounces[b_idx]
+            if tb_count == 0 and b_side == recv_team:
+                tb_count = 1
+            elif tb_count == 1 and b_side == srv_team:
+                tb_count = 2
+            b_idx += 1
+        rule["two_bounce_count"] = tb_count
+        if not rule.get("score_unverified"):
+            rule["two_bounce_verified"] = True

@@ -103,6 +103,49 @@ def test_midflight_opening_serve_at_frame_zero_identifies_serving_team(case):
     assert actual == {"near_midflight": "A", "far_midflight": "B"}.get(case)
 
 
+@pytest.mark.parametrize("case", ["stacked_near", "stacked_far", "wrong_stack_side", "not_behind_baseline"])
+def test_stacked_serve_formation_with_vfr_duplicate_frame_identifies_server(case):
+    """Stacked servers behind the diagonal baseline must be recognized even with VFR duplicates."""
+    far = case == "stacked_far"
+
+    def xy(x, y):
+        return (20 - x, 44 - y) if far else (x, y)
+
+    server_depth = 43.0 if case == "not_behind_baseline" else 47.6
+    # Receiver on left (u=2.9), servers stacked on right (u=11.9, 18.1) unless wrong_stack_side.
+    if case == "wrong_stack_side":
+        servers = [(2.0, server_depth), (7.5, server_depth)]
+    else:
+        servers = [(11.9, server_depth), (18.1, server_depth)]
+    players = [*servers, (11.8, 15.0), (2.9, -7.0)]
+    frames = {}
+    for f in range(30):
+        # Simulate far receiver briefly missing at frame 0, visible during reception f14..27.
+        plist = players[:-1] if f < 10 else players
+        frames[f] = {"players": [{"id": i + 1, "court_ft": xy(x, y)} for i, (x, y) in enumerate(plist)]}
+    direction = 1 if far else -1
+    # Includes VFR duplicate frame at f19==f20 right before bounce f21.
+    pxs = [
+        (14, 642.8, 265.4, 9.0, 15.7),
+        (15, 619.3, 244.9, 8.2, 13.1),
+        (16, 609.3, 237.7, 7.6, 11.1),
+        (17, 590.4, 229.9, 7.0, 9.3),
+        (18, 582.5, 228.7, 6.4, 7.7),
+        (19, 567.7, 229.4, 6.0, 6.4),
+        (20, 567.7, 229.4, 5.8, 5.6),
+        (21, 554.4, 235.5, 5.0, 5.6),
+        (22, 543.5, 205.6, 4.7, 4.6),
+        (23, 538.9, 191.7, 4.5, 3.5),
+    ]
+    track = []
+    for f, px, py, cx, cy in pxs:
+        frames[f]["ball"] = {"pixel": (1340 - px if far else px, py)}
+        track.append((f, xy(cx, cy)))
+    bounces = [{"frame_idx": 21, "court_ft": xy(5.6, 5.6)}]
+    actual = rally_restart.opening_serve_from_reception(track, frames, bounces, 30.3)
+    assert actual == {"stacked_near": "A", "stacked_far": "B"}.get(case)
+
+
 @pytest.mark.parametrize("case", ["return", "separate", "backwards", "ended"])
 def test_deep_return_stays_live_only_during_an_uninterrupted_approach(case):
     track = [(f, (5, 17 + f)) for f in range(24)]

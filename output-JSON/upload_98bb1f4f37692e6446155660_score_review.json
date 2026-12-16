@@ -1,0 +1,86 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_98bb1f4f37692e6446155660.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 180,
+      "winner_team": "A",
+      "reason": "NET_FAULT",
+      "source": "reviewed",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 181,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 180,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: rally ending could not be determined",
+    "rally_window": [
+      0,
+      180
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "limited",
+      "line_margin_ft": 0.43,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 37
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 180,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: rally ending could not be determined",
+      "rally_window": [
+        0,
+        180
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "limited",
+        "line_margin_ft": 0.43,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 37
+      }
+    }
+  ],
+  "manual_reviewed_at_ns": 1797393459842954308
+}

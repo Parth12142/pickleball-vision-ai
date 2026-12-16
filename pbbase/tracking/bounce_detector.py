@@ -1,15 +1,242 @@
 """
-bounce_detector.py - Kinematic Vertical Derivative Filter & Sub-Pixel Parabolic Nadir Fitting.
+bounce_detector.py - Presentation-time trajectory smoothing and sub-frame ground contact fitting.
 Zero referee or scoring rules: strictly physics-based detection of court ground impacts,
 calculating continuous sub-pixel coordinates (u*, v*) and metric court coordinates (X*, Y*) in feet.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Any
 import math
 import numpy as np
-from scipy.signal import find_peaks, savgol_filter
+from scipy.signal import find_peaks
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
+from pbbase.tracking.timing import observed_pixel, repeated_pixel, stream_times
+
+
+BALL_RADIUS_FT = 0.121  # Standard 2.9 in (74 mm) pickleball radius
+
+
+def project_ground_contact(
+    calibrator: CourtCalibrator,
+    u: float,
+    v: float,
+) -> Optional[Tuple[float, float]]:
+    """Project a ball-center pixel at ball-radius height Z=BALL_RADIUS_FT when 3D pose is available."""
+    if calibrator is None or not calibrator.result.calibrated:
+        return None
+    if calibrator.result.pose_calibrated:
+        cft = calibrator.pixel_to_court_at_height_ft(u, v, BALL_RADIUS_FT)
+        if cft is not None and math.isfinite(cft[0]) and math.isfinite(cft[1]):
+            return (float(cft[0]), float(cft[1]))
+    cft = calibrator.pixel_to_court_ft(u, v)
+    return (float(cft[0]), float(cft[1])) if cft is not None else None
+
+
+def _fit_flight_leg(points):
+    """Fit x(dt) linearly and y(dt) with optional gravity curvature when supported.
+
+    Returns (vx, vy, ay, fit_err) anchored at points[0] = (t0, (x0, y0)).
+    On straight trajectories ay == 0 so behavior matches pure linear fitting.
+    """
+    t0, origin = points[0]
+    dt = np.array([when - t0 for when, _ in points[1:]], dtype=float)
+    offsets = np.array([point for _, point in points[1:]], dtype=float) - np.asarray(origin, dtype=float)
+    denom = float(dt @ dt)
+    if denom <= 1e-12:
+        return 0.0, 0.0, 0.0, float("inf")
+    vel_lin = (dt @ offsets) / denom
+    err_x = float(np.linalg.norm(offsets[:, 0] - dt * vel_lin[0]))
+    err_y_lin = float(np.linalg.norm(offsets[:, 1] - dt * vel_lin[1]))
+
+    vy = float(vel_lin[1])
+    ay = 0.0
+    err_y = err_y_lin
+    if len(points) >= 3 and err_y_lin > 0.25:
+        design = np.column_stack([dt, 0.5 * (dt ** 2)])
+        try:
+            vy_q, ay_q = np.linalg.lstsq(design, offsets[:, 1], rcond=None)[0]
+            # Gravity accelerates downward (+y in image coordinates).
+            if 60.0 <= ay_q <= 2800.0:
+                err_y_q = float(np.linalg.norm(offsets[:, 1] - (vy_q * dt + 0.5 * ay_q * (dt ** 2))))
+                if err_y_q < 0.75 * err_y_lin:
+                    vy = float(vy_q)
+                    ay = float(ay_q)
+                    err_y = err_y_q
+        except np.linalg.LinAlgError:
+            pass
+    return float(vel_lin[0]), vy, ay, math.hypot(err_x, err_y)
+
+
+def _solve_vertical_meeting(ay_0, vy_in, g_in, by_0, vy_out, g_out, span):
+    """Solve y_in(s) == y_out(s) on s in [0, span] with downward-in, upward-out slopes."""
+    # y_in(s)  = ay_0 + vy_in * s + 0.5 * g_in * s^2
+    # y_out(s) = by_0 + vy_out * (s - span) + 0.5 * g_out * (s - span)^2
+    A = 0.5 * (g_in - g_out)
+    B = (vy_in - vy_out) + g_out * span
+    C = (ay_0 - by_0) + vy_out * span - 0.5 * g_out * (span ** 2)
+
+    roots = []
+    if abs(A) < 1e-6:
+        if abs(B) > 1e-9:
+            roots.append(-C / B)
+    else:
+        disc = B * B - 4.0 * A * C
+        if disc >= 0.0:
+            sqrt_d = math.sqrt(disc)
+            roots.extend([(-B - sqrt_d) / (2.0 * A), (-B + sqrt_d) / (2.0 * A)])
+
+    valid = []
+    for s in roots:
+        if not (0.0 <= s <= span):
+            continue
+        slope_in = vy_in + g_in * s
+        slope_out = vy_out + g_out * (s - span)
+        if slope_in > 0.0 > slope_out:
+            y_meet = ay_0 + vy_in * s + 0.5 * g_in * (s ** 2)
+            valid.append((s, y_meet))
+    if not valid:
+        return None
+    # Prefer the lowest (largest y) physical ground contact inside the interval
+    return max(valid, key=lambda item: item[1])
+
+
+def _contact_intersection(samples, center):
+    """Intersect y(t) on the two flights bracketing a visible turn.
+
+    The largest observed y may belong to either leg. Try both splits, fitting
+    flight legs (with gravity curvature when supported by 3+ samples) through
+    the points adjacent to the break. Reject extrapolation beyond the gap,
+    discontinuous x and fits that cut above the observed turn.
+    """
+    t0, peak = samples[center]
+    fallback = (t0, 0.0, peak)
+    if not 0 < center < len(samples) - 1 or samples[center + 1][1][1] >= peak[1]:
+        return fallback
+
+    fits = []
+    for j in (center - 1, center):
+        if j < 1 or j + 2 >= len(samples):
+            continue
+        ta, a = samples[j]
+        tb, b = samples[j + 1]
+        span = tb - ta
+        if not 0 < span <= 0.12:
+            continue
+        vx_in, vy_in, g_in, err_in = _fit_flight_leg(samples[max(0, j - 2):j + 1][::-1])
+        vx_out, vy_out, g_out, err_out = _fit_flight_leg(samples[j + 1:j + 4])
+        meeting = _solve_vertical_meeting(a[1], vy_in, g_in, b[1], vy_out, g_out, span)
+        if meeting is None:
+            continue
+        dt, y_meet = meeting
+        if y_meet < max(a[1], b[1]) - 0.5:
+            continue
+        in_x = a[0] + vx_in * dt
+        out_x = b[0] + vx_out * (dt - span)
+        mismatch = abs(in_x - out_x)
+        if mismatch > max(4.0, 0.5 * abs(b[0] - a[0])):
+            continue
+        fraction = dt / span
+        x = in_x * (1.0 - fraction) + out_x * fraction
+        fits.append((err_in + err_out + mismatch, ta + dt, j - center + fraction,
+                     (float(x), float(y_meet))))
+    return min(fits)[1:] if fits else fallback
+
+
+def _arrest_subframe_estimate(samples, center):
+    """Estimate sub-frame ground contact for a continuing-downward perspective arrest.
+
+    Intersects the pre-impact approach line (samples[:center]) with the post-impact
+    arrested flight line (samples[center:]) when impact fell between center-1 and center.
+    Returns (timestamp_s, (x, y)) or None if not tightly supported.
+    """
+    if center < 2 or center + 2 >= len(samples):
+        return None
+    t_prev, p_prev = samples[center - 1]
+    t_cur, p_cur = samples[center]
+    span = t_cur - t_prev
+    if not (0 < span <= 0.12):
+        return None
+    vx_in, vy_in, g_in, _ = _fit_flight_leg(samples[max(0, center - 3):center][::-1])
+    vx_out, vy_out, _, _ = _fit_flight_leg(samples[center:center + 3])
+    if vy_in <= 0 or vy_out >= 0.45 * vy_in or (vy_in - vy_out) < 120.0:
+        return None
+    # Intersect incoming (with gravity when supported) and arrested outgoing legs on [0, span]
+    A = 0.5 * g_in
+    B = vy_in - vy_out
+    C = (p_prev[1] - p_cur[1]) + vy_out * span
+    if abs(A) < 1e-6:
+        dt = -C / B
+    else:
+        disc = B * B - 4.0 * A * C
+        if disc < 0.0:
+            return None
+        roots = [r for r in ((-B - math.sqrt(disc)) / (2.0 * A), (-B + math.sqrt(disc)) / (2.0 * A)) if 0.0 <= r <= span]
+        if not roots:
+            return None
+        dt = max(roots)
+    if not (0.0 <= dt <= span):
+        return None
+    in_x = p_prev[0] + vx_in * dt
+    out_x = p_cur[0] + vx_out * (dt - span)
+    mismatch = abs(in_x - out_x)
+    if mismatch > max(6.0, 0.6 * abs(p_cur[0] - p_prev[0])):
+        return None
+    frac = dt / span
+    x = in_x * (1.0 - frac) + out_x * frac
+    y = p_prev[1] + vy_in * dt + 0.5 * g_in * (dt ** 2)
+    return float(t_prev + dt), (float(x), float(y))
+
+
+def lateral_rebound(samples, scale, *, near_court):
+    """Measure an impact when the ball keeps travelling across the image.
+
+    Five actual observations bracket the turn. A receiving player may overlap
+    the ball in the picture, but a strike usually redirects the horizontal
+    motion or sharply increases speed. On a shot towards the camera, depth
+    motion can cancel the vertical rebound in the image.
+    """
+    times, pixels = zip(*samples)
+    gaps = np.diff(times)
+    if min(gaps) <= 0 or max(gaps) > 0.12:
+        return False
+    vx, vy = (np.diff(pixels, axis=0) / (30 * scale * gaps[:, None])).T
+    if not (all(vx > 1.5) or all(vx < -1.5)):
+        return False
+    # Allow for a missing sample and mild foreshortening through the bounce.
+    horizontal_ratio = sum(vx[2:]) / sum(vx[:2])
+    if not 0.32 <= horizontal_ratio <= 1.65 or max(abs(vx)) > 4.5 * min(abs(vx)):
+        return False
+    approach, final, first, second = vy
+    incoming = (approach + final) / 2
+    if min(approach, final) <= 0 or max(np.hypot(vx, vy)) > 75:
+        return False
+    if max(first, second) < 0:
+        # The last step can be almost flat when contact is between samples.
+        return (approach > 4 and incoming > 4 and first + second < -2.5
+                and -min(first, second) < 1.6 * incoming)
+    return (near_court and min(approach, final) >= 10 and
+            0 <= first < 0.20 * incoming and 0 <= second < 0.40 * incoming)
+
+
+def away_from_receivers(landing, players):
+    """A near-side overlap needs measured feet on the receiving half."""
+    feet = [p["court_ft"] for p in players if p.get("court_ft") and not p.get("is_coasting")
+            and p["court_ft"][1] >= CourtGeometry.NET_Y_FT]
+    return bool(feet) and all(math.dist(landing, p) >= 6 for p in feet)
+
+
+def _local_polynomial(times, values, window, order):
+    """Savitzky-Golay fit on actual sample times in units of 1/30 second."""
+    smooth = np.empty(len(values))
+    accel = np.empty(len(values))
+    for i, t in enumerate(times):
+        start = max(0, min(i - window // 2, len(values) - window))
+        section = slice(start, start + window)
+        design = np.vander((times[section] - t) * 30, order + 1, increasing=True)
+        coeff = np.linalg.lstsq(design, values[section], rcond=None)[0]
+        smooth[i] = coeff[0]
+        accel[i] = 2 * coeff[2] if order >= 2 else 0.0
+    return smooth, accel
 
 
 @dataclass
@@ -24,9 +251,13 @@ class BounceEvent:
     confidence: float                # Detection confidence [0.0, 1.0]
     vertical_accel: float            # d²y/dt² vertical acceleration peak (px/frame²)
     speed_mph: float = 0.0           # Ball speed at impact
+    ground_contact_court_ft: Optional[Tuple[float, float]] = None
+    subframe_pixel_xy: Optional[Tuple[float, float]] = None
+    subframe_court_ft: Optional[Tuple[float, float]] = None
+    subframe_timestamp_s: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        out = {
             "frame_idx": int(self.frame_idx),
             "timestamp_s": round(float(self.timestamp_s), 4),
             "sub_frame_offset": round(float(self.sub_frame_offset), 3),
@@ -37,12 +268,30 @@ class BounceEvent:
             "vertical_accel": round(float(self.vertical_accel), 2),
             "speed_mph": round(float(self.speed_mph), 1),
         }
+        if self.ground_contact_court_ft is not None:
+            out["ground_contact_court_ft"] = [
+                round(float(self.ground_contact_court_ft[0]), 2),
+                round(float(self.ground_contact_court_ft[1]), 2),
+            ]
+        if self.subframe_pixel_xy is not None:
+            out["subframe_pixel"] = [
+                round(float(self.subframe_pixel_xy[0]), 2),
+                round(float(self.subframe_pixel_xy[1]), 2),
+            ]
+        if self.subframe_court_ft is not None:
+            out["subframe_court_ft"] = [
+                round(float(self.subframe_court_ft[0]), 2),
+                round(float(self.subframe_court_ft[1]), 2),
+            ]
+        if self.subframe_timestamp_s is not None:
+            out["subframe_timestamp_s"] = round(float(self.subframe_timestamp_s), 4)
+        return out
 
 
 class BallBounceDetector:
     """
     Kinematic bounce detector analyzing vertical trajectory acceleration (d²y/dt²),
-    inflection sign reversal, parabolic sub-pixel nadir localization, and court ground
+    inflection sign reversal, sub-frame flight intersection, and court ground
     plane disambiguation.
     """
     def __init__(
@@ -157,11 +406,15 @@ class BallBounceDetector:
         evaluates whether the center frame was a physical court bounce.
         """
         # Store point in buffer
-        if ball is not None and "pixel" in ball:
+        if ball and ball.get("pixel") and not ball.get("interpolated") and not ball.get("gap_redetected"):
+            if (self.buffer and self.buffer[-1] and self.buffer[-1]["pixel"] == ball["pixel"]
+                    and self.buffer[-1]["track_id"] == ball.get("track_id")):
+                return None
             item = {
                 "frame_idx": frame_idx,
                 "timestamp_s": timestamp_s,
                 "pixel": ball["pixel"],
+                "track_id": ball.get("track_id"),
                 "speed_mph": ball.get("speed_mph", 0.0),
                 "conf": ball.get("conf", 1.0),
                 "interpolated": ball.get("interpolated", False),
@@ -185,59 +438,34 @@ class BallBounceDetector:
         if any(pt is None for pt in win):
             return None
 
-        # Verify consecutive frame indices
-        frames = [pt["frame_idx"] for pt in win]
-        if frames != list(range(frames[0], frames[0] + 5)):
+        if len({pt["track_id"] for pt in win if pt["track_id"] is not None}) > 1:
+            return None
+        center_idx = win[2]["frame_idx"]
+        times = np.array([pt["timestamp_s"] for pt in win])
+        if np.any(np.diff(times) <= 0) or np.any(np.diff(times) > 0.12):
+            return None
+        if (self.detected_bounces and
+                times[2] - self.detected_bounces[-1].timestamp_s < self.min_frames_between_bounces / 30):
             return None
 
-        center_idx = frames[2]
-
-        # Estimate effective FPS and court pixel scale for invariant kinematic thresholds
-        dt_span = float(win[4]["timestamp_s"] - win[0]["timestamp_s"])
-        eff_fps = float(np.clip(4.0 / dt_span, 15.0, 120.0)) if dt_span > 1e-3 else 30.0
-        fps_ratio = eff_fps / 30.0
-        fps_accel_scale = fps_ratio ** 2
         scale_px = court_calibrator.get_court_pixel_scale() if court_calibrator is not None else 1.0
         norm_px_scale = max(0.42, scale_px)
-
-        # Debounce check (scaled by FPS so refractory period is ~0.20s regardless of 30/60fps)
-        eff_min_frames = max(4, int(round(self.min_frames_between_bounces * fps_ratio)))
-        if (center_idx - self.last_bounce_frame) < eff_min_frames:
-            return None
-
         ys = [float(pt["pixel"][1]) for pt in win]
-        xs = [float(pt["pixel"][0]) for pt in win]
-
-        # In image coordinates, y increases downward.
-        # Approaching ground: y increases -> v_y > 0; Rebounding up: y decreases -> v_y < 0
-        vy_in = (ys[2] - ys[0]) * fps_ratio / norm_px_scale    # positive if descending into center
-        vy_out = (ys[4] - ys[2]) * fps_ratio / norm_px_scale   # negative if ascending out of center
-
-        is_true_nadir = (ys[2] >= ys[1]) and (ys[2] >= ys[3]) and (vy_in > 0.45) and (vy_out < -0.45)
-        velocity_reversal = (vy_in > 0.90) and (vy_out < -0.90)
-
-        if not (is_true_nadir or velocity_reversal):
+        if not (ys[1] <= ys[2] >= ys[3] and ys[0] < ys[2] > ys[4]):
             return None
-
-        # Closed-form 5-point quadratic fit: y(t) = a * t^2 + b * t + c
-        a, b, c = self.fit_parabola_5pt(ys)
-        norm_a = a * fps_accel_scale / norm_px_scale
-
-        # Downward concave parabola has a < 0 (peak at t* = -b / (2a))
+        # Use curvature only for detection. A parabola through both legs
+        # rounds off the corner and systematically shortens the projected flight.
+        design = np.vander((times - times[2]) * 30, 3)
+        norm_a = np.linalg.lstsq(design, ys, rcond=None)[0][0] / norm_px_scale
         if norm_a >= -0.14:
-            # Curvature not sharply upward after collision
             return None
-
-        # Compute continuous sub-frame vertex offset t*
-        t_star = -b / (2.0 * a)
-
+        center_ts, t_star, (sub_x, sub_y) = _contact_intersection(
+            [(pt["timestamp_s"], tuple(pt["pixel"])) for pt in win], 2)
+        if t_star:
+            left = 1 if t_star < 0 else 2
+            t_star *= win[left+1]["frame_idx"] - win[left]["frame_idx"]
         if abs(t_star) > self.max_subframe_offset:
             return None
-
-        # Sub-pixel nadir coordinates
-        sub_y = a * (t_star ** 2) + b * t_star + c
-        mx, cx = self.fit_linear_5pt(xs)
-        sub_x = mx * t_star + cx
 
         # Normalized vertical acceleration magnitude (30fps / 720p equivalent)
         vert_accel = abs(2.0 * norm_a)
@@ -260,7 +488,6 @@ class BallBounceDetector:
         conf = float(np.clip(0.5 * curvature_score + 0.5 * offset_penalty, 0.2, 0.99))
 
         center_pt = win[2]
-        center_ts = center_pt["timestamp_s"] + (t_star / eff_fps)
 
         event = BounceEvent(
             frame_idx=center_idx,
@@ -307,8 +534,8 @@ class SavitzkyGolayBounceAnalyzer:
     Reconstructs clean continuous ball flight arcs from noisy YOLO detections by:
       1. Extracting true non-interpolated (`interpolated=False`) detections and rejecting
          single-frame telecine duplicate freezes so coasting errors never warp trajectories.
-      2. Interpolating short occlusion gaps and computing FPS-normalized `savgol_filter`
-         1st/2nd vertical derivatives to pinpoint sharp downward-to-upward impact nadirs.
+      2. Fitting local polynomials to observed presentation times to find acceleration
+         peaks, then intersecting the two flight lines at visible reversals.
       3. Disambiguating true floor bounces (`is_ground_bounce=True`) from chest-high volleys
          using 3D ball height and player bounding-box vertical ratios.
       4. Producing piecewise Savitzky-Golay smoothed pixel & court coordinates locked in step
@@ -341,9 +568,11 @@ class SavitzkyGolayBounceAnalyzer:
         stream: List[Dict[str, Any]],
         max_gap_frames: int,
         scale_px: float = 1.0,
+        *, times=None, fps=30.0,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Extract genuine observed pixels, deduplicate telecine freezes, and fill short same-track gaps."""
         n = len(stream)
+        times = np.asarray(stream_times(stream, fps) if times is None else times)
         obs_idx: List[int] = []
         obs_x: List[float] = []
         obs_y: List[float] = []
@@ -367,6 +596,7 @@ class SavitzkyGolayBounceAnalyzer:
                 and raw_obs[end_r + 1][0] == raw_obs[end_r][0] + 1
                 and raw_obs[end_r + 1][1] == px0
                 and raw_obs[end_r + 1][2] == py0
+                and raw_obs[end_r + 1][3] == tid0
             ):
                 end_r += 1
             # Anchor at start of freeze plateau (interpolator spans smoothly to next changed frame)
@@ -386,15 +616,15 @@ class SavitzkyGolayBounceAnalyzer:
         norm_s = max(0.45, scale_px)
         for k in range(len(obs_idx) - 1):
             i0, i1 = obs_idx[k], obs_idx[k + 1]
-            df = i1 - i0
             dist_px = math.hypot(obs_x[k + 1] - obs_x[k], obs_y[k + 1] - obs_y[k])
             tid_changed = (obs_tid[k] is not None and obs_tid[k + 1] is not None and obs_tid[k] != obs_tid[k + 1])
-            max_bridge_px = max(75.0 * norm_s, 42.0 * norm_s * df)
+            elapsed = times[i1] - times[i0]
+            max_bridge_px = max(75.0 * norm_s, 42.0 * norm_s * elapsed * 30)
             x_clean[i0], y_clean[i0] = obs_x[k], obs_y[k]
             valid[i0] = True
-            if df <= max_gap_frames and not tid_changed and dist_px <= max_bridge_px:
+            if elapsed <= max_gap_frames / fps + 1e-6 and not tid_changed and dist_px <= max_bridge_px:
                 span = np.arange(i0, i1 + 1)
-                t = (span - i0) / max(1, df)
+                t = (times[span] - times[i0]) / elapsed
                 x_clean[span] = obs_x[k] + t * (obs_x[k + 1] - obs_x[k])
                 y_clean[span] = obs_y[k] + t * (obs_y[k + 1] - obs_y[k])
                 valid[span] = True
@@ -408,7 +638,7 @@ class SavitzkyGolayBounceAnalyzer:
 
         # Preserve final interpolated tail only if within 3 frames and physically close
         tail_step_lim = max(35.0, 45.0 * norm_s)
-        for r in stream:
+        for r in stream[last_i + 1:last_i + 4]:
             fi = int(r["frame_idx"])
             if not valid[fi] and r.get("ball") and r["ball"].get("pixel"):
                 px, py = float(r["ball"]["pixel"][0]), float(r["ball"]["pixel"][1])
@@ -424,41 +654,146 @@ class SavitzkyGolayBounceAnalyzer:
         st: int,
         en: int,
         y_clean: np.ndarray,
-    ) -> int:
-        """
-        Snap a Savitzky-Golay peak frame `fi_sg` to the exact physical ground impact frame.
-        Symmetric SG filtering across a bounce followed closely by a paddle return can shift
-        the polynomial peak forward by +1..2 frames (or backward on 60fps telecine).
-        Within `[fi_sg - 3, fi_sg + 2]`, checks:
-          1. Sharp downward velocity arrest (`dy_prev >= 6.0` and `dy_next <= max(1.5, 0.25 * dy_prev)`),
-             capturing exact floor impact when the ball continues drifting toward the camera after bouncing.
-          2. Earliest frame reaching the local raw vertical nadir (`yt >= y_max - 2.2` and `dy_next <= 1.2`).
-        """
-        w0 = max(st, fi_sg - 3)
-        w1 = min(en, fi_sg + 2)
-        window_y = y_clean[w0 : w1 + 1]
-        if len(window_y) == 0 or np.all(np.isnan(window_y)):
-            return fi_sg
+    ) -> Optional[int]:
+        """Use a visible y maximum, never an earlier deceleration on descent."""
+        lo, hi = max(st, fi_sg - 3), min(en, fi_sg + 3)
+        turns = [i for i in range(max(st + 1, lo), min(en, hi + 1))
+                 if y_clean[i - 1] < y_clean[i] >= y_clean[i + 1]]
+        return max(turns, key=lambda i: y_clean[i], default=None)
 
-        y_max = float(np.nanmax(window_y))
-        # Pass 1: check for sharp downward velocity arrest (e.g. fast baseline/service bounce)
-        for t in range(w0, min(en, fi_sg + 1)):
-            yt = float(y_clean[t])
-            yp1 = float(y_clean[max(st, t - 1)])
-            yn1 = float(y_clean[min(en, t + 1)])
-            dy_prev = yt - yp1
-            dy_next = yn1 - yt
-            if dy_prev >= 6.0 and dy_next <= max(1.5, 0.25 * dy_prev) and yt >= (y_max - 8.5):
-                return t
+    @staticmethod
+    def _local_samples(stream, times, fi, pixel, max_per_side=3):
+        """Collect nearby direct observations around fi on the same track."""
+        tid = (stream[fi].get("ball") or {}).get("track_id")
+        samples = [(times[fi], pixel)]
+        for direction in (-1, 1):
+            last = fi
+            count = 0
+            for j in range(fi + direction, fi + 8 * direction, direction):
+                if not 0 <= j < len(stream) or abs(times[j] - times[last]) > 0.12:
+                    break
+                ball = stream[j].get("ball") or {}
+                if ball.get("track_id", tid) != tid:
+                    break
+                pt = observed_pixel(stream[j])
+                if not pt or (j and repeated_pixel(stream[j - 1], stream[j])):
+                    if not pt and tid is None:
+                        break
+                    continue
+                samples.append((times[j], pt))
+                last = j
+                count += 1
+                if count == max_per_side:
+                    break
+        samples.sort()
+        return samples, samples.index((times[fi], pixel))
 
-        # Pass 2: earliest frame at the local raw vertical maximum where descent stops
-        for t in range(w0, w1 + 1):
-            yt = float(y_clean[t])
-            yn = float(y_clean[min(en, t + 1)])
-            yp = float(y_clean[max(st, t - 2)])
-            if yt >= (y_max - 2.2) and (yn - yt) <= 1.2 and (yt - yp) >= 0.0:
-                return t
-        return int(w0 + int(np.nanargmax(window_y)))
+    @classmethod
+    def _impact(cls, stream, times, fi, pixel):
+        """Fit nearby direct observations, including short same-track losses."""
+        samples, center = cls._local_samples(stream, times, fi, pixel, max_per_side=3)
+        ts, _, point = _contact_intersection(samples, center)
+        # Express the fractional offset on the original video frame grid.
+        if ts == times[fi]:
+            return ts, 0.0, point
+        right = int(np.searchsorted(times, ts))
+        fraction = (ts - times[right-1]) / (times[right] - times[right-1])
+        return ts, right - 1 - fi + fraction, point
+
+    def _turn_candidates(self, times, y, knots, st, en, scale, window):
+        """Combine the smoothed arc with sharp observed turns that span a dropout."""
+        candidates = {}
+        if len(knots) >= 7:
+            win = self._odd_win(window, len(knots), self.polyorder)
+            smooth, accel = _local_polynomial(times[knots], y[knots], win, self.polyorder)
+            peaks, _ = find_peaks(smooth, prominence=self.min_prominence_px * scale)
+            knees, _ = find_peaks(-accel, height=self.min_accel_30fps * 1.15 * scale)
+            for p in set(peaks) | set(knees):
+                fi = self._snap_to_exact_impact_frame(int(knots[p]), st, en, y)
+                if fi is not None:
+                    curv = float(-accel[p] / scale)
+                    # Gentle / low-energy dead-ball floor bounces (e.g. after a net hit or
+                    # second bounce) can dwell 1-2 frames at the nadir, lowering 9-pt SG
+                    # curvature below min_accel_30fps even when vertical drop & rebound
+                    # are unmistakable (>8.5 px down and >6.5 px up within 0.35 s).
+                    if p in peaks and 0.85 <= curv < self.min_accel_30fps:
+                        t_fi = float(times[fi])
+                        pre_k = [int(k) for k in knots if 0.0 < t_fi - float(times[k]) <= 0.35]
+                        post_k = [int(k) for k in knots if 0.0 < float(times[k]) - t_fi <= 0.35]
+                        if len(pre_k) >= 2 and len(post_k) >= 2:
+                            drop_px = float(y[fi]) - float(np.min(y[pre_k]))
+                            rise_px = float(y[fi]) - float(np.min(y[post_k]))
+                            if drop_px >= 8.5 * scale and rise_px >= 6.5 * scale:
+                                curv = max(curv, self.min_accel_30fps)
+                    candidates[fi] = max(candidates.get(fi, 0), curv)
+
+        # A long smoothing window can flatten a fast, sparsely observed
+        # reversal. Require two measured steps on each leg of the same track.
+        for i in range(2, len(knots) - 2):
+            idx = knots[i-2:i+3]
+            a, b, c, d, e = y[idx]
+            if not a < b < c > d > e or min(c-a, c-e) < 2 * self.min_prominence_px * scale:
+                continue
+            t = times[idx]
+            dt_steps = np.diff(t)
+            # Permit occasional VFR screencast frame drops (up to 0.22s) when the
+            # whole 5-sample turn spans <= 0.50s on the same continuous track.
+            if max(dt_steps) > 0.22 or (t[-1] - t[0]) > 0.50:
+                continue
+            design = np.vander((t - t[2]) * 30, 3)
+            curvature = -2 * np.linalg.lstsq(design, y[idx], rcond=None)[0][0] / scale
+            fi = int(idx[2])
+            candidates[fi] = max(candidates.get(fi, 0), curvature)
+        return sorted(candidates.items(), key=lambda item: -item[1])
+
+    @staticmethod
+    def _local_leg_velocities(
+        stream: List[Dict[str, Any]],
+        times: np.ndarray,
+        fi: int,
+        scale_px: float = 1.0,
+    ) -> Optional[Tuple[float, float, float, float]]:
+        """Compute incoming/outgoing 30fps-normalized velocities (vx_in, vy_in, vx_out, vy_out)."""
+        center_px = observed_pixel(stream[fi])
+        if center_px is None:
+            return None
+        tid = (stream[fi].get("ball") or {}).get("track_id")
+
+        def _collect(direction: int) -> List[Tuple[float, Tuple[float, float]]]:
+            pts: List[Tuple[float, Tuple[float, float]]] = []
+            last = fi
+            for j in range(fi + direction, fi + 6 * direction, direction):
+                if not 0 <= j < len(stream) or abs(times[j] - times[last]) > 0.14:
+                    break
+                ball = stream[j].get("ball") or {}
+                if tid is not None and ball.get("track_id") is not None and ball.get("track_id") != tid:
+                    break
+                pt = observed_pixel(stream[j])
+                if pt is None or (j > 0 and repeated_pixel(stream[j - 1], stream[j])):
+                    if pt is None and tid is None:
+                        break
+                    continue
+                pts.append((float(times[j]), pt))
+                last = j
+                if len(pts) == 2:
+                    break
+            return pts
+
+        pre = _collect(-1)
+        post = _collect(1)
+        if not pre or not post:
+            return None
+        t_in, p_in = pre[-1]
+        t_out, p_out = post[-1]
+        dt_in = float(times[fi]) - t_in
+        dt_out = t_out - float(times[fi])
+        if dt_in <= 0 or dt_out <= 0:
+            return None
+        vx_in = (center_px[0] - p_in[0]) / (30.0 * dt_in)
+        vy_in = (center_px[1] - p_in[1]) / (30.0 * dt_in)
+        vx_out = (p_out[0] - center_px[0]) / (30.0 * dt_out)
+        vy_out = (p_out[1] - center_px[1]) / (30.0 * dt_out)
+        return (vx_in, vy_in, vx_out, vy_out)
 
     @staticmethod
     def _is_airborne_volley(
@@ -468,9 +803,6 @@ class SavitzkyGolayBounceAnalyzer:
         scale_px: float = 1.0,
     ) -> bool:
         """Identify upper/mid-torso airborne paddle volleys so they are excluded from ground bounces."""
-        if height_ft is not None and height_ft >= 2.2:
-            return True
-
         px, py = px_xy
         margin_x = 16.0 * scale_px
         margin_y = 10.0 * scale_px
@@ -484,11 +816,20 @@ class SavitzkyGolayBounceAnalyzer:
                 rel_y = (py - by1) / ph
                 if rel_y < 0.78 and (height_ft is None or height_ft >= 1.35):
                     return True
+        if height_ft is not None and height_ft >= 2.2:
+            wide_x = 48.0 * scale_px
+            for p in players:
+                box = p.get("box")
+                if not box or len(box) < 4:
+                    continue
+                bx1, by1, bx2, by2 = box
+                if (bx1 - wide_x) <= px <= (bx2 + wide_x) and (by1 - margin_y) <= py <= (by2 + margin_y):
+                    return True
         return False
 
     @staticmethod
     def _clear_ground_rebound(stream: List[Dict[str, Any]], fi: int, scale_px: float = 1.0) -> bool:
-        """Recognize a sharp rebound with uninterrupted sideways motion near a player."""
+        """Recognize a sharp passive ground rebound with uninterrupted sideways motion near a player."""
         if fi < 1 or fi + 2 >= len(stream):
             return False
         balls = [stream[i].get("ball") or {} for i in (fi - 1, fi, fi + 1, fi + 2)]
@@ -498,45 +839,422 @@ class SavitzkyGolayBounceAnalyzer:
         if len(ids) > 1:
             return False
         pts = [b["pixel"] for b in balls]
-        dx = [pts[i + 1][0] - pts[i][0] for i in range(3)]
-        incoming = pts[1][1] - pts[0][1]
-        dy = [pts[i + 1][1] - pts[i][1] for i in (1, 2)]
-        return (incoming >= 10 * scale_px and all(d < -1.0 * scale_px for d in dy)
-                and (all(d > 2 * scale_px for d in dx) or all(d < -2 * scale_px for d in dx)))
+        times = stream_times(stream[fi - 1:fi + 3])
+        gaps = np.diff(times)
+        if min(gaps) <= 0 or max(gaps) > 0.22:
+            return False
+        steps = gaps * 30
+        dx, vertical = (np.diff(pts, axis=0) / steps[:, None]).T
+        incoming, dy1, dy2 = vertical
+        # Under gravity, a passive floor bounce cannot rebound faster than arrival or
+        # suddenly accelerate upward on the second post-impact frame (paddle strike signature).
+        if not (incoming >= 10 * scale_px and dy1 < -1.0 * scale_px and dy2 < -1.0 * scale_px):
+            return False
+        if -min(dy1, dy2) > 1.25 * incoming or dy2 < dy1 - 4.0 * scale_px:
+            return False
+        if not (all(d > 2 * scale_px for d in dx) or all(d < -2 * scale_px for d in dx)):
+            return False
+        # A passive floor bounce preserves horizontal momentum (matching lateral_rebound)
+        # and cannot convert forward speed into a high-energy upward pop-up (paddle volley).
+        dx_out = 0.5 * (dx[1] + dx[2])
+        dx_ratio = dx_out / dx[0]
+        if not (0.32 <= dx_ratio <= 1.65):
+            return False
+        if dx_ratio < 0.50 and -min(dy1, dy2) > 0.60 * incoming:
+            return False
+        return True
 
     @staticmethod
     def _clear_perspective_rebound(stream, fi, landing, scale_px, fps):
         """Verify a velocity arrest when a near-court rebound still moves down in the image."""
-        if fi < 2 or fi + 4 >= len(stream):
+        if fi < 2 or fi + 2 >= len(stream):
             return False
         x, y = landing
         if not (0.5 < x < CourtGeometry.WIDTH_FT - 0.5 and CourtGeometry.NET_Y_FT < y < CourtGeometry.LENGTH_FT - 0.5):
             return False
-        players = [p["court_ft"] for p in stream[fi].get("players", [])
-                   if p.get("court_ft") and p["court_ft"][1] >= CourtGeometry.NET_Y_FT
-                   and not p.get("is_coasting")]
-        if not players or any(math.dist(landing, player) < 6 for player in players):
+        if not away_from_receivers(landing, stream[fi].get("players", [])):
             return False
-        records = stream[fi - 2:fi + 5]
-        balls = [record.get("ball") or {} for record in records]
-        if any(not b.get("pixel") or b.get("interpolated") for b in balls):
+        center = stream[fi - 2:fi + 3]
+        pixels = [observed_pixel(row) for row in center]
+        if not all(pixels):
             return False
-        track_id = balls[0].get("track_id")
-        if track_id is None or any(b.get("track_id") != track_id for b in balls):
+        track_id = center[0]["ball"].get("track_id")
+        if track_id is None or any(r["ball"].get("track_id") != track_id for r in center):
             return False
-        pixels = [b["pixel"] for b in balls]
-        times = [record.get("timestamp_s", i / fps) for i, record in enumerate(records)]
-        gaps = [b - a for a, b in zip(times, times[1:])]
-        if any(gap <= 0 for gap in gaps):
+        times_5 = stream_times(center, fps)
+        gaps_5 = np.diff(times_5)
+        if min(gaps_5) <= 0 or max(gaps_5) > 0.12:
             return False
-        vertical = [(b[1] - a[1]) / gap for a, b, gap in zip(pixels, pixels[1:], gaps)]
-        approach, incoming, *outgoing = vertical
-        if min(approach, incoming) < 10 * scale_px * fps:
+        # A shallow but visible turn can overlap the receiver's torso.
+        if pixels[2][1] > pixels[3][1] > pixels[4][1]:
+            return lateral_rebound(list(zip(times_5, pixels)), scale_px, near_court=True)
+
+        # Continuing-downward perspective arrest: allow 2 outgoing frames (fi+1, fi+2)
+        # so deep serves struck shortly after landing are still recognized, while checking
+        # extra trailing frames when available to rule out a momentary stall before falling.
+        vx_5, vy_5 = (np.diff(pixels, axis=0) / (30.0 * gaps_5[:, None])).T
+        approach, incoming, out1, out2 = vy_5
+        if approach < 10.0 * scale_px or incoming < 7.5 * scale_px:
             return False
-        sideways = [b[0] - a[0] for a, b in zip(pixels[1:], pixels[2:])]
-        return (0 <= outgoing[0] <= 0.15 * incoming and 0 <= outgoing[1] <= 0.25 * incoming
-                and all(0 <= speed <= 0.7 * max(approach, incoming) for speed in outgoing)
-                and (all(move >= 0.5 for move in sideways) or all(move <= -0.5 for move in sideways)))
+        if incoming < 10.0 * scale_px and incoming < 0.30 * approach:
+            return False
+        eff_in = max(incoming, 0.85 * approach) if incoming >= 0.30 * approach else incoming
+        if not (0 <= out1 <= 0.18 * eff_in and 0 <= out2 <= 0.30 * eff_in):
+            return False
+        if out1 > 0.30 * incoming or out2 > 0.40 * incoming:
+            return False
+        if out1 >= 8.0 * scale_px and out2 < 0.35 * out1:
+            return False
+        # Require consistent sideways travel (no lateral reversal) or nearly straight-on
+        # motion toward the camera.
+        sideways_px = [b[0] - a[0] for a, b in zip(pixels[1:], pixels[2:])]
+        same_side = all(m >= 0.5 for m in sideways_px) or all(m <= -0.5 for m in sideways_px)
+        straight_on = (
+            max(abs(v) for v in vx_5) <= 4.0 * scale_px
+            and abs((vx_5[2] + vx_5[3]) - (vx_5[0] + vx_5[1])) <= 4.0 * scale_px
+        )
+        if not (same_side or straight_on):
+            return False
+        if (vx_5[0] + vx_5[1]) * (vx_5[2] + vx_5[3]) < -(3.0 * scale_px) ** 2:
+            return False
+
+        # If two extra post-impact frames exist on the same track, verify no sudden resumption of free fall.
+        if fi + 4 < len(stream):
+            extra = stream[fi + 2:fi + 5]
+            extra_px = [observed_pixel(row) for row in extra]
+            if all(extra_px) and all(r["ball"].get("track_id") == track_id for r in extra):
+                extra_t = stream_times(extra, fps)
+                extra_g = np.diff(extra_t)
+                if min(extra_g) > 0 and max(extra_g) <= 0.12:
+                    extra_vy = np.diff([p[1] for p in extra_px]) / (30.0 * extra_g)
+                    if any(speed > 0.75 * max(approach, incoming) for speed in extra_vy):
+                        return False
+        return True
+
+    @classmethod
+    def _is_low_paddle_strike(
+        cls,
+        stream: List[Dict[str, Any]],
+        times: np.ndarray,
+        fi: int,
+        px_xy: Tuple[float, float],
+        court_xy: Tuple[float, float],
+        players: List[Dict[str, Any]],
+        scale_px: float = 1.0,
+    ) -> bool:
+        """Distinguish a low paddle scoop/dig near a player's feet from a passive floor bounce."""
+        if not players:
+            return False
+        vel = cls._local_leg_velocities(stream, times, fi, scale_px)
+        if vel is None:
+            return False
+        vx_in, vy_in, vx_out, vy_out = vel
+        px, py = px_xy
+        near_low_player = False
+        for p in players:
+            box = p.get("box")
+            p_ft = p.get("court_ft")
+            if not box or len(box) < 4 or not p_ft or p.get("is_coasting"):
+                continue
+            bx1, by1, bx2, by2 = box
+            bw = max(12.0 * scale_px, bx2 - bx1)
+            bh = max(20.0 * scale_px, by2 - by1)
+            reach = max(16.0 * scale_px, 0.35 * bw)
+            if (
+                (bx1 - reach) <= px <= (bx2 + reach)
+                and (by2 - 0.30 * bh) <= py <= (by2 + 12.0 * scale_px)
+                and math.dist(p_ft, court_xy) <= 5.5
+            ):
+                near_low_player = True
+                break
+        if not near_low_player:
+            return False
+        speed_in = math.hypot(vx_in, vy_in)
+        speed_out = math.hypot(vx_out, vy_out)
+        # Sharp upward paddle acceleration (adds energy well above elastic floor rebound)
+        if vy_in > 0 and -vy_out > 1.85 * max(vy_in, 2.5 * scale_px) and speed_out > 1.45 * max(speed_in, 2.5 * scale_px):
+            return True
+        # Sharp horizontal reversal right at a player's low reach
+        if vx_in * vx_out < -(4.0 * scale_px) ** 2 and abs(vx_out) >= 3.5 * scale_px:
+            return True
+        return False
+
+    @classmethod
+    def _is_foreground_occlusion_ground_bounce(
+        cls,
+        stream: List[Dict[str, Any]],
+        times: np.ndarray,
+        fi: int,
+        px_xy: Tuple[float, float],
+        obs_px: Optional[Tuple[float, float]],
+        court_xy: Tuple[float, float],
+        players: List[Dict[str, Any]],
+        scale_px: float = 1.0,
+    ) -> bool:
+        """Recognize a far-court / net-area ground bounce overlapped in 2D by a foreground player.
+
+        In broadcast view from behind the near baseline, a near-court player's upper
+        body/head projects over the far kitchen floor behind them. Verify 3D depth
+        separation, passive ground-bounce kinematics, and absence of torso contact.
+        """
+        if not players:
+            return False
+        bx, by = court_xy
+        if not (-1.0 <= bx <= CourtGeometry.WIDTH_FT + 1.0 and -1.0 <= by <= CourtGeometry.NET_Y_FT + 1.0):
+            return False
+
+        vel = cls._local_leg_velocities(stream, times, fi, scale_px)
+        if vel is None:
+            return False
+        vx_in, vy_in, vx_out, vy_out = vel
+        # Require passive downward-to-upward rebound with bounded restitution and no lateral strike
+        if vy_in < 2.5 * scale_px or vy_out > -1.5 * scale_px:
+            return False
+        if -vy_out > 1.55 * vy_in:
+            return False
+        if vx_in * vx_out < -(3.0 * scale_px) ** 2:
+            return False
+        if abs(vx_out - vx_in) > max(9.5 * scale_px, 1.15 * vy_in):
+            return False
+
+        check_pts = [px_xy] + ([tuple(obs_px)] if obs_px is not None else [])
+        overlapping = []
+        far_floor_support = False
+        for p in players:
+            box = p.get("box")
+            if not box or len(box) < 4:
+                continue
+            x1, y1, x2, y2 = box
+            bw = max(12.0 * scale_px, x2 - x1)
+            bh = max(20.0 * scale_px, y2 - y1)
+            reach = max(16.0 * scale_px, 0.35 * bw)
+            p_ft = p.get("court_ft")
+            if (
+                p_ft
+                and not p.get("is_coasting")
+                and p_ft[1] <= CourtGeometry.NET_Y_FT + 1.0
+                and math.dist(p_ft, court_xy) <= 6.5
+                and px_xy[1] >= y2 - 0.14 * bh
+            ):
+                far_floor_support = True
+            if any(x1 - reach <= x <= x2 + reach and y1 <= y <= y2 - 0.20 * bh for x, y in check_pts):
+                overlapping.append(p)
+
+        if not overlapping:
+            return False
+
+        for p in overlapping:
+            p_ft = p.get("court_ft")
+            if not p_ft or p.get("is_coasting"):
+                return False
+            # Must be a foreground player on the near half well closer to the camera than the landing
+            if p_ft[1] < CourtGeometry.NET_Y_FT + 3.0 or (p_ft[1] - by) < 10.0:
+                return False
+            x1, y1, x2, y2 = p["box"]
+            bh = max(20.0 * scale_px, y2 - y1)
+            rel_y = (px_xy[1] - y1) / bh
+            outside_body_x = px_xy[0] < x1 or px_xy[0] > x2
+            if rel_y < 0.08:
+                continue
+            if far_floor_support and (rel_y < 0.15 or (outside_body_x and rel_y < 0.28)):
+                continue
+            return False
+        return True
+
+    @classmethod
+    def is_ground_contact(
+        cls,
+        stream: List[Dict[str, Any]],
+        times: np.ndarray,
+        fi: int,
+        px_xy: Tuple[float, float],
+        obs_px: Optional[Tuple[float, float]],
+        court_xy: Tuple[float, float],
+        height_ft: Optional[float],
+        scale_px: float,
+        fps: float,
+        *,
+        is_post_bounce_return: bool = False,
+    ) -> bool:
+        """Unified bounce-vs-paddle classifier shared by SG analysis and telemetry verification."""
+        players_fi = stream[fi].get("players", [])
+        if cls._is_low_paddle_strike(stream, times, fi, px_xy, court_xy, players_fi, scale_px):
+            return False
+
+        clear_rebound = cls._clear_ground_rebound(stream, fi, scale_px)
+        is_volley = cls._is_airborne_volley(px_xy, height_ft, players_fi, scale_px=scale_px)
+        if not is_volley:
+            check_pts = [px_xy] + ([tuple(obs_px)] if obs_px is not None else [])
+            for player in players_fi:
+                box = player.get("box")
+                if not box or len(box) < 4:
+                    continue
+                x1, y1, x2, y2 = box
+                bw = max(12.0 * scale_px, x2 - x1)
+                bh = max(20.0 * scale_px, y2 - y1)
+                reach = max(16.0 * scale_px, 0.35 * bw)
+                if any(x1 - reach <= x <= x2 + reach and y1 <= y <= y2 - 0.20 * bh for x, y in check_pts):
+                    is_volley = True
+                    break
+
+        if not is_volley:
+            return True
+        if clear_rebound:
+            return True
+        if cls._clear_perspective_rebound(stream, fi, court_xy, scale_px, fps):
+            return True
+        if cls._is_foreground_occlusion_ground_bounce(
+            stream, times, fi, px_xy, obs_px, court_xy, players_fi, scale_px
+        ):
+            return True
+        return False
+
+    @staticmethod
+    def is_pre_serve_dribble(
+        stream: List[Dict[str, Any]],
+        times: np.ndarray,
+        fi: int,
+        court_xy: Tuple[float, float],
+        scale_px: float = 1.0,
+    ) -> bool:
+        """Detect a stationary server bouncing the ball vertically in place at the baseline.
+
+        Strictly requires:
+          1. Contact at/behind a baseline beside a single stationary baseline player.
+          2. Short vertical drop & rebound entirely beside that player below head height
+             (never arriving from across the net or from high overhead).
+          3. Followed by a catch/hold gap (or repeated in-place dribble) rather than rally flight.
+        """
+        bx, by = court_xy
+        near_far_base = -5.5 <= by <= 2.5
+        near_close_base = (CourtGeometry.LENGTH_FT - 2.5) <= by <= (CourtGeometry.LENGTH_FT + 5.5)
+        if not (near_far_base or near_close_base) or not (-3.0 <= bx <= CourtGeometry.WIDTH_FT + 3.0):
+            return False
+        baseline_y = 0.0 if near_far_base else CourtGeometry.LENGTH_FT
+
+        players_fi = stream[fi].get("players", [])
+        candidates = []
+        for p in players_fi:
+            p_ft = p.get("court_ft")
+            box = p.get("box")
+            if not p_ft or not box or len(box) < 4 or p.get("is_coasting"):
+                continue
+            if abs(p_ft[1] - baseline_y) <= 6.5 and math.dist(p_ft, court_xy) <= 4.5:
+                if float(p.get("speed_mph", 0.0)) <= 7.5:
+                    candidates.append(p)
+        if len(candidates) != 1:
+            return False
+        server = candidates[0]
+        server_id = server.get("id")
+        sx1, sy1, sx2, sy2 = server["box"]
+        bh = max(20.0 * scale_px, sy2 - sy1)
+
+        # Extract the contiguous observed run around fi (same track, gaps <= 0.20s)
+        tid = (stream[fi].get("ball") or {}).get("track_id")
+        run: List[Tuple[int, Tuple[float, float]]] = []
+        px_fi = observed_pixel(stream[fi])
+        if px_fi is None:
+            return False
+        run.append((fi, px_fi))
+
+        for direction in (-1, 1):
+            last = fi
+            j = fi + direction
+            while 0 <= j < len(stream):
+                if abs(float(times[j]) - float(times[last])) > 0.20:
+                    break
+                b = stream[j].get("ball") or {}
+                if tid is not None and b.get("track_id") is not None and b.get("track_id") != tid:
+                    break
+                pt = observed_pixel(stream[j])
+                if pt is not None:
+                    run.append((j, pt))
+                    last = j
+                j += direction
+
+        run.sort(key=lambda item: item[0])
+        if len(run) < 4:
+            return False
+        st_f, en_f = run[0][0], run[-1][0]
+        if float(times[en_f]) - float(times[st_f]) > 4.0:
+            return False
+        # Need both descending and ascending observations in the local dribble cycle
+        t_fi = float(times[fi])
+        local_run = [(f, pt) for f, pt in run if abs(float(times[f]) - t_fi) <= 0.55]
+        before_cnt = sum(1 for f, _ in local_run if f < fi)
+        after_cnt = sum(1 for f, _ in local_run if f > fi)
+        if before_cnt < 2 or after_cnt < 1:
+            return False
+
+        # Confirm the run ends in a catch/hold gap (player holds ball before next dribble or serve)
+        # rather than flying continuously across the court.
+        next_obs_f = next(
+            (k for k in range(en_f + 1, len(stream)) if observed_pixel(stream[k]) is not None),
+            None,
+        )
+        hold_gap = (
+            float("inf")
+            if next_obs_f is None
+            else (float(times[next_obs_f]) - float(times[en_f]))
+        )
+        if hold_gap < 0.12:
+            return False
+
+        # Case 1: Walking baseline setup dribble — server walks into the serving box while
+        # bouncing the ball beside themselves, never launching it toward the net, then holds it.
+        # Check image-space proximity to the server's bounding box across the whole contiguous
+        # run so near-baseline hand-height parallax (which projects Z>0 forward on the ground
+        # plane) still matches cleanly while incoming shots from across the net are excluded.
+        if hold_gap >= 0.35 and server_id is not None:
+            stays_with_server = len(run) >= 4
+            for f, pt in run:
+                s_row = next(
+                    (p for p in stream[f].get("players", [])
+                     if p.get("id") == server_id and p.get("court_ft") and p.get("box") and not p.get("is_coasting")),
+                    None,
+                )
+                if s_row is None:
+                    stays_with_server = False
+                    break
+                if abs(s_row["court_ft"][1] - baseline_y) > 6.5:
+                    stays_with_server = False
+                    break
+                bx1, by1, bx2, by2 = s_row["box"]
+                s_bh = max(20.0 * scale_px, by2 - by1)
+                dx_box = max(bx1 - pt[0], 0.0, pt[0] - bx2)
+                if dx_box > 0.45 * s_bh or pt[1] < by1 - 0.10 * s_bh or pt[1] > by2 + 0.25 * s_bh:
+                    stays_with_server = False
+                    break
+            if stays_with_server:
+                return True
+
+        # Case 2: Stationary server bouncing vertically in place at the baseline
+        if float(server.get("speed_mph", 0.0)) > 4.5 or abs(server["court_ft"][1] - baseline_y) > 4.5:
+            return False
+        if server_id is not None:
+            server_feet = []
+            for f in (st_f, fi, en_f):
+                for p in stream[f].get("players", []):
+                    if p.get("id") == server_id and p.get("court_ft") and not p.get("is_coasting"):
+                        server_feet.append(p["court_ft"])
+                        break
+            if len(server_feet) >= 2 and max(math.dist(a, b) for a in server_feet for b in server_feet) > 2.5:
+                return False
+
+        xs = [pt[0] for _, pt in run]
+        ys = [pt[1] for _, pt in run]
+        local_xs = [pt[0] for _, pt in local_run]
+        # Purely vertical in-place bounce beside the server, never dropping from high overhead
+        if (max(local_xs) - min(local_xs)) > max(20.0 * scale_px, 0.28 * bh):
+            return False
+        if (max(xs) - min(xs)) > max(28.0 * scale_px, 0.36 * bh):
+            return False
+        if min(xs) < sx1 - 0.35 * bh or max(xs) > sx2 + 0.35 * bh:
+            return False
+        if min(ys) < sy1 + 0.08 * bh:
+            return False
+
+        return True
 
     def analyze_stream(
         self,
@@ -556,12 +1274,15 @@ class SavitzkyGolayBounceAnalyzer:
         fps = float(fps or 30.0)
         scale_px = calibrator.get_court_pixel_scale() if calibrator is not None else 1.0
         norm_px_scale = max(0.42, scale_px)
-        eff_prominence = self.min_prominence_px * norm_px_scale
 
         max_gap = max(6, int(round(self.max_gap_s * fps)))
         base_win = 9 if fps < 45.0 else 15
 
-        x_clean, y_clean, valid = self._extract_clean_anchors(stream, max_gap_frames=max_gap, scale_px=norm_px_scale)
+        times = np.asarray(stream_times(stream, fps))
+        x_clean, y_clean, valid = self._extract_clean_anchors(
+            stream, max_gap_frames=max_gap, times=times, fps=fps, scale_px=norm_px_scale)
+        unique = np.array([observed_pixel(row) is not None and (not i or not repeated_pixel(stream[i-1], row))
+                           for i, row in enumerate(stream)])
 
         # Find contiguous valid intervals
         segments: List[Tuple[int, int]] = []
@@ -569,7 +1290,14 @@ class SavitzkyGolayBounceAnalyzer:
         while i < n:
             if valid[i]:
                 j = i
+                tid = (stream[i].get("ball") or {}).get("track_id")
                 while j + 1 < n and valid[j + 1]:
+                    next_tid = (stream[j+1].get("ball") or {}).get("track_id")
+                    if (times[j+1] - times[j] > self.max_gap_s
+                            or (tid is not None and next_tid is not None and tid != next_tid)):
+                        break
+                    if next_tid is not None:
+                        tid = next_tid
                     j += 1
                 segments.append((i, j))
                 i = j + 1
@@ -578,11 +1306,77 @@ class SavitzkyGolayBounceAnalyzer:
 
         all_events: List[BounceEvent] = []
         ground_bounces: List[BounceEvent] = []
+        practice_bounces: List[BounceEvent] = []
         vertex_frames: List[int] = []
+        ground_frames: List[int] = []
 
-        # A bounce coming towards the camera may continue moving down in image
-        # coordinates after impact. Detect the sharp velocity arrest directly
-        # from consecutive observations, before smoothing can erase it.
+        # 1. Detect visible V-turn ground contacts first so sub-frame flight intersections
+        #    take priority whenever a genuine upward rebound is visible.
+        for st, en in segments:
+            knots = np.flatnonzero(unique[st:en+1]) + st
+            for fi, norm_accel in self._turn_candidates(times, y_clean, knots, st, en, norm_px_scale, base_win):
+                if norm_accel < self.min_accel_30fps:
+                    continue
+                if fi < 2 or fi > n - 3 or not unique[fi] or fi in (st, en):
+                    continue
+                if not y_clean[fi-1] < y_clean[fi] >= y_clean[fi+1]:
+                    continue
+                if any(abs(times[fi] - times[vf]) < self.min_bounce_interval_s for vf in vertex_frames):
+                    continue
+                ts, t_star, (sub_x, sub_y) = self._impact(stream, times, fi, (x_clean[fi], y_clean[fi]))
+
+                court_xy = calibrator.pixel_to_court_ft(sub_x, sub_y)
+                if court_xy is None:
+                    continue
+                # Reject impossible far-off-court / backdrop wall impacts outside athletic apron
+                if court_xy[0] < -6.0 or court_xy[0] > 26.0 or court_xy[1] < -8.0 or court_xy[1] > 52.0:
+                    continue
+
+                rec = stream[fi]
+                ball_rec = rec.get("ball") or {}
+                h_ft = float(ball_rec["height_ft"]) if ball_rec.get("height_ft") is not None else None
+                # A subsequent reversal close to a player after a detected ground bounce
+                # is a return stroke, regardless of reconstructed height_ft.
+                is_post_bounce_return = any(0 < times[fi] - ev.timestamp_s <= 0.5 for ev in ground_bounces)
+                is_ground = self.is_ground_contact(
+                    stream,
+                    times,
+                    fi,
+                    (sub_x, sub_y),
+                    ball_rec.get("pixel"),
+                    court_xy,
+                    h_ft,
+                    norm_px_scale,
+                    fps,
+                    is_post_bounce_return=is_post_bounce_return,
+                )
+
+                conf = float(np.clip(0.45 + 0.35 * min(1.0, norm_accel / 8.0) + 0.20 * (1.0 - abs(t_star)), 0.25, 0.99))
+                gc_ft = project_ground_contact(calibrator, sub_x, sub_y)
+                ev = BounceEvent(
+                    frame_idx=fi,
+                    timestamp_s=ts,
+                    sub_frame_offset=t_star,
+                    pixel_xy=(sub_x, sub_y),
+                    court_xy_ft=court_xy,
+                    is_ground_bounce=is_ground,
+                    confidence=conf,
+                    vertical_accel=norm_accel,
+                    speed_mph=float(ball_rec.get("speed_mph", 0.0)),
+                    ground_contact_court_ft=gc_ft if calibrator.result.pose_calibrated else None,
+                )
+                all_events.append(ev)
+                vertex_frames.append(fi)
+                if is_ground:
+                    ground_frames.append(fi)
+                    if self.is_pre_serve_dribble(stream, times, fi, court_xy, norm_px_scale):
+                        practice_bounces.append(ev)
+                    else:
+                        ground_bounces.append(ev)
+
+        # 2. A bounce coming towards the camera may continue moving down (or flatten out)
+        #    in image coordinates after impact. Detect sharp vertical velocity arrests
+        #    not already covered by a visible V-turn ground bounce.
         for fi in range(1, n - 2):
             records = [stream[j].get("ball") or {} for j in (fi - 1, fi, fi + 1, fi + 2)]
             if any(not b.get("pixel") or b.get("interpolated", False) for b in records):
@@ -595,155 +1389,94 @@ class SavitzkyGolayBounceAnalyzer:
             if any(math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) < 0.5 for k in range(3)):
                 continue
             ys = [p[1] for p in pts]
-            incoming = ys[1] - ys[0]
-            dy1 = ys[2] - ys[1]
-            dy2 = ys[3] - ys[2]
-            outgoing = (ys[3] - ys[1]) / 2.0
-            max_out_ratio = 0.38 if incoming >= 18.0 * norm_px_scale else 0.30
-            if incoming < 10.0 * norm_px_scale or not (-0.5 * incoming <= outgoing <= max_out_ratio * incoming):
+            xs = [p[0] for p in pts]
+            gaps = np.diff(times[fi - 1:fi + 3])
+            if min(gaps) <= 0 or max(gaps) > 0.22 or float(np.sum(gaps)) > 0.45:
                 continue
-            # Require both post-impact steps to arrest (not a single-frame glitch or delayed drop)
+            incoming, dy1, dy2 = np.diff(ys) / (30 * gaps)
+            # When contact falls mid-interval between fi-1 and fi, fi-1->fi is partially
+            # arrested while fi-2->fi-1 carries the full incoming downward speed.
+            eff_incoming = incoming
+            if fi >= 2:
+                prev_b = stream[fi - 2].get("ball") or {}
+                prev_px = observed_pixel(stream[fi - 2])
+                prev_dt = float(times[fi - 1] - times[fi - 2])
+                if (
+                    prev_px is not None
+                    and 0 < prev_dt <= 0.12
+                    and (not tids or prev_b.get("track_id") in tids or prev_b.get("track_id") is None)
+                ):
+                    approach_vy = (pts[0][1] - prev_px[1]) / (30.0 * prev_dt)
+                    if approach_vy > 0 and incoming >= 0.35 * approach_vy:
+                        eff_incoming = max(incoming, 0.85 * approach_vy)
+            # Do not fire early when the ball is still dropping sharply on fi->fi+1
+            # before arresting at fi+1.
+            if dy1 > 0 and dy1 >= 8.0 * norm_px_scale and dy2 < 0.35 * dy1:
+                continue
+            outgoing = (ys[3] - ys[1]) / (30 * (gaps[1] + gaps[2]))
+            max_out_ratio = 0.38 if eff_incoming >= 18.0 * norm_px_scale else 0.30
+            if incoming < 7.5 * norm_px_scale or eff_incoming < 10.0 * norm_px_scale:
+                continue
+            if not (-0.5 * eff_incoming <= outgoing <= max_out_ratio * eff_incoming):
+                continue
+            # Require both post-impact steps to arrest relative to the final approach step
             if dy1 > 0.45 * incoming or dy2 > 0.45 * incoming:
                 continue
+            # Reject sharp horizontal reversals (sideways paddle strikes)
+            vx_in = (xs[1] - xs[0]) / (30.0 * gaps[0])
+            vx_out = (xs[3] - xs[1]) / (30.0 * (gaps[1] + gaps[2]))
+            if vx_in * vx_out < -(4.0 * norm_px_scale) ** 2:
+                continue
             # Reject sudden tracking jump glitches
-            step_in = math.hypot(pts[1][0] - pts[0][0], incoming)
-            step_out = math.hypot(pts[2][0] - pts[1][0], dy1)
+            step_in = math.dist(pts[0], pts[1]) / (30 * gaps[0])
+            step_out = math.dist(pts[1], pts[2]) / (30 * gaps[1])
             if step_out > max(55.0 * norm_px_scale, 2.8 * max(step_in, 12.0 * norm_px_scale)):
                 continue
-            px = pts[1]
+            # Dedup against already-confirmed ground contacts (not nearby return volleys)
+            if any(abs(times[fi] - times[gf]) < self.min_bounce_interval_s for gf in ground_frames):
+                continue
+            ts, offset, px = self._impact(stream, times, fi, pts[1])
             cft = calibrator.pixel_to_court_ft(*px)
             if cft is None or not (-6 <= cft[0] <= 26 and -8 <= cft[1] <= 52):
                 continue
-            # Ignore an obvious contact inside a player's body box or extended paddle reach
-            # (above shoe level). The stored 3D height is reconstructed from prior bounce
-            # guesses and cannot independently validate a new bounce.
-            players_fi = stream[fi].get("players", [])
-            clear_rebound = self._clear_ground_rebound(stream, fi, norm_px_scale)
-            if not clear_rebound and self._is_airborne_volley(px, None, players_fi, norm_px_scale):
+            # Unified bounce vs. paddle disambiguation (including depth-separated foreground overlap)
+            if not self.is_ground_contact(
+                stream, times, fi, px, pts[1], cft, None, norm_px_scale, fps
+            ):
                 continue
-            in_paddle_reach = False
-            for player in players_fi:
-                box = player.get("box")
-                if not box or len(box) < 4:
-                    continue
-                bx1, by1, bx2, by2 = box
-                bw = max(12.0 * norm_px_scale, bx2 - bx1)
-                bh = max(20.0 * norm_px_scale, by2 - by1)
-                reach = max(16.0 * norm_px_scale, 0.35 * bw)
-                if (bx1 - reach) <= px[0] <= (bx2 + reach) and by1 <= px[1] <= (by2 - 0.20 * bh):
-                    in_paddle_reach = True
-                    break
-            if (in_paddle_reach and not clear_rebound
-                    and not self._clear_perspective_rebound(stream, fi, cft, norm_px_scale, fps)):
-                continue
-            if vertex_frames and fi - vertex_frames[-1] < max(4, int(round(fps * self.min_bounce_interval_s))):
-                continue
-            event = BounceEvent(fi, float(stream[fi].get("timestamp_s", fi / fps)), 0.0,
-                                px, cft, True, 0.65, incoming - outgoing,
-                                float(records[1].get("speed_mph", 0.0)))
-            ground_bounces.append(event)
-            all_events.append(event)
-            vertex_frames.append(fi)
-
-        min_dist = max(4, int(round(fps * self.min_bounce_interval_s)))
-        fps_scale = (fps / 30.0) ** 2
-
-        for st, en in segments:
-            seg_len = en - st + 1
-            if seg_len < 7:
-                continue
-            win = self._odd_win(base_win, seg_len, self.polyorder)
-            xs_sg = savgol_filter(x_clean[st : en + 1], win, self.polyorder)
-            ys_sg = savgol_filter(y_clean[st : en + 1], win, self.polyorder)
-            ay_sg = savgol_filter(y_clean[st : en + 1], win, self.polyorder, deriv=2)
-
-            peaks_prom, _ = find_peaks(ys_sg, distance=min_dist, prominence=eff_prominence)
-            # Also detect perspective velocity-arrest bounces (balls coming toward the camera
-            # where forward +dy cancels upward rebound -dy, leaving a sharp -ay_sg arrest knee)
-            min_raw_ay = (self.min_accel_30fps * 1.15 * norm_px_scale) / max(0.25, fps_scale)
-            peaks_acc, _ = find_peaks(-ay_sg, distance=min_dist, height=min_raw_ay)
-
-            cand_peaks = list(peaks_prom)
-            for pa in peaks_acc:
-                if all(abs(int(pa) - int(pp)) >= min_dist for pp in cand_peaks):
-                    fi_cand = self._snap_to_exact_impact_frame(st + int(pa), st, en, y_clean)
-                    dy_in = float(y_clean[fi_cand] - y_clean[max(st, fi_cand - 2)])
-                    dy_out = float(y_clean[min(en, fi_cand + 2)] - y_clean[fi_cand])
-                    if dy_in >= (12.0 * norm_px_scale / max(0.5, fps / 30.0)) and dy_out <= max(0.5 * norm_px_scale, 0.38 * dy_in):
-                        cand_peaks.append(pa)
-            cand_peaks.sort()
-
-            for p in cand_peaks:
-                norm_accel = (abs(float(ay_sg[p])) * fps_scale) / norm_px_scale
-                if ay_sg[p] >= 0.0 or norm_accel < self.min_accel_30fps:
-                    continue
-
-                fi_sg = st + int(p)
-                fi = self._snap_to_exact_impact_frame(fi_sg, st, en, y_clean)
-                if fi < 2 or fi > (n - 3):
-                    continue
-                if any(abs(fi - vf) < min_dist for vf in vertex_frames):
-                    continue
-
-                p_snap = max(0, min(seg_len - 1, fi - st))
-                t_star = 0.0
-                if 0 < p_snap < seg_len - 1:
-                    ym, y0, yp = ys_sg[p_snap - 1], ys_sg[p_snap], ys_sg[p_snap + 1]
-                    denom = 2.0 * (ym - 2.0 * y0 + yp)
-                    if abs(denom) > 1e-6:
-                        t_star = float(np.clip((ym - yp) / denom, -0.5, 0.5))
-
-                sub_x = float(x_clean[fi])
-                sub_y = float(y_clean[fi])
-
-                court_xy = calibrator.pixel_to_court_ft(sub_x, sub_y)
-                if court_xy is None:
-                    continue
-                # Reject impossible far-off-court / backdrop wall impacts outside athletic apron
-                if court_xy[0] < -6.0 or court_xy[0] > 26.0 or court_xy[1] < -8.0 or court_xy[1] > 52.0:
-                    continue
-
-                rec = stream[fi]
-                ball_rec = rec.get("ball") or {}
-                h_ft = float(ball_rec["height_ft"]) if ball_rec.get("height_ft") is not None else None
-                players_fi = rec.get("players", [])
-                is_volley = self._is_airborne_volley((sub_x, sub_y), h_ft, players_fi, scale_px=norm_px_scale)
-                # A subsequent reversal close to a player after a detected ground bounce
-                # is a return stroke, regardless of reconstructed height_ft.
-                is_post_bounce_return = any(0 < fi - ev.frame_idx <= round(0.5 * fps) for ev in ground_bounces)
-                if not is_volley and (is_post_bounce_return or h_ft is None or h_ft >= 1.35):
-                    for player in players_fi:
-                        box = player.get("box")
-                        if not box or len(box) < 4:
-                            continue
-                        x1, y1, x2, y2 = box
-                        bw = max(12.0 * norm_px_scale, x2 - x1)
-                        bh = max(20.0 * norm_px_scale, y2 - y1)
-                        reach = max(16.0 * norm_px_scale, 0.35 * bw)
-                        if (x1 - reach) <= sub_x <= (x2 + reach) and y1 <= sub_y <= (y2 - 0.20 * bh):
-                            is_volley = True
-                            break
-                is_ground = not is_volley
-
-                conf = float(np.clip(0.45 + 0.35 * min(1.0, norm_accel / 8.0) + 0.20 * (1.0 - abs(t_star)), 0.25, 0.99))
-                ts = float(rec.get("timestamp_s", fi / fps)) + (t_star / fps)
-                ev = BounceEvent(
-                    frame_idx=fi,
-                    timestamp_s=ts,
-                    sub_frame_offset=t_star,
-                    pixel_xy=(sub_x, sub_y),
-                    court_xy_ft=court_xy,
-                    is_ground_bounce=is_ground,
-                    confidence=conf,
-                    vertical_accel=norm_accel,
-                    speed_mph=float(ball_rec.get("speed_mph", 0.0)),
-                )
-                all_events.append(ev)
+            sub_ts = sub_px = sub_cft = None
+            if offset == 0.0:
+                loc_samples, loc_center = self._local_samples(stream, times, fi, pts[1], max_per_side=3)
+                arrest_est = _arrest_subframe_estimate(loc_samples, loc_center)
+                if arrest_est is not None:
+                    sub_ts, sub_px = arrest_est
+                    sub_cft = project_ground_contact(calibrator, sub_px[0], sub_px[1])
+            gc_ft = project_ground_contact(calibrator, px[0], px[1])
+            event = BounceEvent(
+                fi,
+                ts,
+                offset,
+                px,
+                cft,
+                True,
+                0.65,
+                eff_incoming - outgoing,
+                float(records[1].get("speed_mph", 0.0)),
+                ground_contact_court_ft=gc_ft if calibrator.result.pose_calibrated else None,
+                subframe_pixel_xy=sub_px,
+                subframe_court_ft=sub_cft,
+                subframe_timestamp_s=sub_ts,
+            )
+            ground_frames.append(fi)
+            if fi not in vertex_frames:
                 vertex_frames.append(fi)
-                if is_ground:
-                    ground_bounces.append(ev)
+            all_events.append(event)
+            if self.is_pre_serve_dribble(stream, times, fi, cft, norm_px_scale):
+                practice_bounces.append(event)
+            else:
+                ground_bounces.append(event)
 
-        # Corroborate with any sharp 5-point ground bounces from Pass 1 not near existing SG peaks
+        # 3. Corroborate with any sharp 5-point ground bounces from Pass 1 not near existing contacts
         for idx, rec in enumerate(stream):
             b5 = rec.get("bounce")
             if b5 is not None and b5.get("is_ground_bounce", True) and b5.get("pixel") and b5.get("court_ft"):
@@ -753,14 +1486,19 @@ class SavitzkyGolayBounceAnalyzer:
                 cft_5 = (float(b5["court_ft"][0]), float(b5["court_ft"][1]))
                 if cft_5[0] < -6.0 or cft_5[0] > 26.0 or cft_5[1] < -8.0 or cft_5[1] > 52.0:
                     continue
-                if any(abs(fi_5 - vf) < min_dist for vf in vertex_frames):
+                if any(abs(times[fi_5] - times[vf]) < self.min_bounce_interval_s for vf in vertex_frames):
+                    continue
+                if not unique[fi_5] or y_clean[fi_5+1] > y_clean[fi_5]:
                     continue
                 px_5 = (float(b5["pixel"][0]), float(b5["pixel"][1]))
+                rec = stream[fi_5]
                 ball_rec = rec.get("ball") or {}
                 if ball_rec.get("interpolated", False):
                     continue
                 h_ft = float(ball_rec["height_ft"]) if ball_rec.get("height_ft") is not None else None
-                if not self._is_airborne_volley(px_5, h_ft, rec.get("players", []), scale_px=norm_px_scale):
+                if self.is_ground_contact(
+                    stream, times, fi_5, px_5, ball_rec.get("pixel"), cft_5, h_ft, norm_px_scale, fps
+                ):
                     ev5 = BounceEvent(
                         frame_idx=fi_5,
                         timestamp_s=float(b5.get("timestamp_s", fi_5 / fps)),
@@ -773,11 +1511,16 @@ class SavitzkyGolayBounceAnalyzer:
                         speed_mph=float(b5.get("speed_mph", 0.0)),
                     )
                     all_events.append(ev5)
-                    ground_bounces.append(ev5)
                     vertex_frames.append(fi_5)
+                    ground_frames.append(fi_5)
+                    if self.is_pre_serve_dribble(stream, times, fi_5, cft_5, norm_px_scale):
+                        practice_bounces.append(ev5)
+                    else:
+                        ground_bounces.append(ev5)
 
         all_events.sort(key=lambda e: e.frame_idx)
         ground_bounces.sort(key=lambda e: e.frame_idx)
+        practice_bounces.sort(key=lambda e: e.frame_idx)
         vertex_frames.sort()
 
         # Piecewise Savitzky-Golay smoothing split strictly at detected impact vertices
@@ -791,11 +1534,13 @@ class SavitzkyGolayBounceAnalyzer:
             cuts = [st] + sorted(vf for vf in vertex_set if st < vf < en) + [en]
             for idx_c in range(len(cuts) - 1):
                 a0, a1 = cuts[idx_c], cuts[idx_c + 1]
-                alen = a1 - a0 + 1
+                knots = np.flatnonzero(unique[a0:a1+1]) + a0
+                alen = len(knots)
                 if alen >= 5:
                     w_arc = self._odd_win(arc_win, alen, min(2, self.polyorder))
-                    sx = savgol_filter(x_clean[a0 : a1 + 1], w_arc, min(2, self.polyorder))
-                    sy = savgol_filter(y_clean[a0 : a1 + 1], w_arc, min(2, self.polyorder))
+                    sx, sy = [np.interp(times[a0:a1+1], times[knots],
+                                        _local_polynomial(times[knots], axis[knots], w_arc, min(2, self.polyorder))[0])
+                              for axis in (x_clean, y_clean)]
                     # Pin shared vertices tightly while smoothing flight interior
                     if alen >= 7:
                         x_smooth[a0 + 1 : a1] = sx[1:-1]
@@ -846,6 +1591,10 @@ class SavitzkyGolayBounceAnalyzer:
 
         return {
             "bounces": [ev.to_dict() for ev in ground_bounces],
+            "practice_bounces": [
+                {**ev.to_dict(), "bounce_kind": "pre_serve_dribble", "is_gameplay_bounce": False}
+                for ev in practice_bounces
+            ],
             "all_events": [ev.to_dict() for ev in all_events],
             "smoothed_stream": smoothed_stream,
         }

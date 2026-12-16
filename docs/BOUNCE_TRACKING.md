@@ -1,52 +1,82 @@
-# Bounce Tracking System (`bounce_detector.py`)
+# Reviewing ground contacts
 
-This document explains how `pickleball-vision-ai` detects, refines, and classifies ball bounces frame-by-frame.
+The tracker estimates where the ball touched the ground. A physical bounce
+can occur during a point, during a reset or before a serve. The total
+includes contacts outside the lines. A marker alone does not establish the
+start or winner of a rally.
 
----
+## Watch the detections
 
-## 1. Key Files & Classes
+From the repository root, use the original recording and its telemetry.
+The script reads the source path from the telemetry. Use `--source` if
+the recording moved.
 
-- **[pbbase/tracking/bounce_detector.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/tracking/bounce_detector.py)**:
-  - `BounceEvent`: Dataclass representing a validated impact (`frame_idx`, `timestamp_s`, `sub_frame_offset`, `pixel_xy`, `court_xy_ft`, `is_ground_bounce`, `confidence`, `vertical_accel`, `speed_mph`).
-  - `BallBounceDetector`: Real-time 5-point sliding-window detector used during Pass 1 perception.
-  - `SavitzkyGolayBounceAnalyzer`: Post-stream trajectory smoother and sub-pixel impact refiner run after Pass 1.
-- **[pbbase/pipeline.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/pipeline.py)**: Orchestrates Pass 1 (`BallBounceDetector.update`), ghost-track pruning, Savitzky-Golay refinement (`SavitzkyGolayBounceAnalyzer.analyze_stream`), and 3D ballistic reconstruction (`Ball3DReconstructor.reconstruct_stream`).
+```bash
+python scripts/review_bounces.py output-JSON/clip_base_telemetry.json outputs/contacts.mp4
+```
 
----
+To compare two analyses of the same recording, keep a copy of the earlier
+telemetry and supply it with `--previous`.
 
-## 2. Two-Stage Detection Pipeline
+```bash
+python scripts/review_bounces.py output-JSON/clip_base_telemetry.json outputs/changes.mp4 \
+    --previous previous_run/clip_base_telemetry.json
+```
 
-### Stage A — Pass-1 Real-Time 5-Point Detector (`BallBounceDetector`)
-1. **Sliding 5-Frame Buffer**: Buffers consecutive ball observations (`t in {-2, -1, 0, 1, 2}`).
-2. **Closed-Form Parabolic Fit**:
-   - `fit_parabola_5pt(ys)` fits `y(t) = a*t^2 + b*t + c` in image Y coordinates (downward is `+Y`).
-   - `fit_linear_5pt(xs)` fits `x(t) = m*t + c`.
-   - Upward bounce acceleration corresponds to `a < 0` with `|2a| >= min_accel_thresh` (default `2.0 px/frame²`) and sub-frame nadir `t* = -b / (2a)` within `[-max_subframe_offset, +max_subframe_offset]` (`1.3` frames).
-3. **Cooldown**: Enforces `min_frames_between_bounces = 6` to prevent duplicate triggers on the same bounce.
-4. **Ground vs. Volley Disambiguation (`_is_paddle_volley`)**: Checks proximity to player bounding boxes and shoe/torso regions so airborne paddle hits are flagged `is_ground_bounce = False`.
+The review shows the full court and a fixed close-up at quarter speed.
+The ring marks the estimated position on the nearest available image.
+The frame number refers to the event's stored marker. An impact can fall
+between images. The comparison pairs events within 120 milliseconds and
+labels added, retained and removed markers. These labels describe changes
+between runs. Check the footage for accuracy.
 
-### Stage B — Post-Pass Savitzky-Golay Refinement (`SavitzkyGolayBounceAnalyzer`)
-1. **Telecine & Gap Cleaning**:
-   - Collapses duplicate freeze-frame plateaus before differentiation.
-   - Bridges short gaps (`<= max_gap_frames`) between matching `track_id` observations.
-2. **Peak Detection & Exact Impact Snapping**:
-   - Computes Savitzky-Golay smoothed vertical position (`ys_sg`) and second derivative (`ay_sg`).
-   - Combines prominence peaks and vertical-acceleration peaks (`norm_accel >= min_accel_30fps`).
-   - `_snap_to_exact_impact_frame()` snaps each SG peak within `[fi_sg - 3, fi_sg + 2]` to the physical impact frame using downward velocity arrest (`dy_prev >= 6.0` and `dy_next <= max(1.5, 0.25 * dy_prev)`) or local raw vertical nadir.
-3. **Homography & Apron Bounds Filtering**:
-   - Projects `(sub_x, sub_y)` via `CourtCalibrator.pixel_to_court_ft()` to USAP feet `(X, Y)`.
-   - Rejects extreme backdrop outliers outside `X in [-6.0, 26.0] ft`, `Y in [-8.0, 52.0] ft`.
-4. **Volley / Return-Stroke Filtering**:
-   - `_is_airborne_volley()` and post-bounce return-stroke checks exclude mid-air paddle hits (including quick return strokes within `0.5 * fps` of a prior ground bounce when near a player box).
-5. **Piecewise Trajectory Smoothing**:
-   - Splits `savgol_filter` strictly at detected impact vertices (`arc_win = 7` for `<45 fps`, `11` for `>=45 fps`) so flight arcs are smooth while ground-bounce V-corners remain sharp and pinned to `ev.pixel_xy`.
+## How the detector works
 
----
+1. [Ball tracking and continuity](../pbbase/tracking/ball_trajectory.py) uses
+   presentation-time-scaled kinematic prediction, dual-hypothesis near-player
+   coasting, and tight velocity-aligned rescue for motion blur. During Pass 1
+   in [the pipeline](../pbbase/pipeline.py), active-track dropouts trigger a
+   zoomed neural crop check (`detect_patch`). [Track continuity recovery](../pbbase/tracking/ball_continuity.py)
+   then sweeps short remaining gaps (`<= 0.60 s`) in one forward pass using
+   motion-verified crop detections and color-motion spots selected by a
+   kinematic chain solver.
+2. [The bounce analyzer](../pbbase/tracking/bounce_detector.py) runs visible
+   V-turn detection first using local polynomials over unique measured
+   observations, followed by continuing-downward perspective velocity-arrest
+   detection (handling mid-interval impacts and brief VFR frame drops).
+3. Contact disambiguation separates ground bounces from airborne volleys and
+   low paddle scoops, while recognizing depth-separated foreground occlusion
+   (such as a far kitchen bounce seen behind a near-court player's upper head
+   edge). Stationary vertical pre-serve dribbles at a baseline are separated
+   into `practice_bounces` rather than gameplay `bounces`.
+4. [Video replay](../pbbase/tracking/bounce_replay.py) checks remaining short
+   gaps and baseline occlusions for moving spots matching the ball's observed
+   color without re-adding filtered pre-serve dribbles.
+5. At a visible turn, the detector intersects incoming and outgoing flights
+   in time (incorporating downward gravity curvature when supported by three
+   or more leg samples). Continuing-downward perspective arrests also emit
+   `subframe_pixel`, `subframe_court_ft` and `subframe_timestamp_s`, and
+   pose-calibrated runs record ball-radius-compensated `ground_contact_court_ft`.
+6. [The pipeline](../pbbase/pipeline.py) supplies accepted gameplay contacts
+   to 3D reconstruction, `contact_timeline` and the overlay.
 
-## 3. Telemetry & Visual Output
+## Benchmarking and checks
 
-- **JSON (`output-JSON/<stem>_base_telemetry.json`)**:
-  - Top-level `bounces`: List of confirmed ground bounces (`is_ground_bounce: True`).
-  - Per-frame `telemetry_stream[i]["bounce"]`: Bounce dict on the exact impact frame, or `None`.
-- **Video Overlay ([pbbase/court/broadcast_fx.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/court/broadcast_fx.py))**:
-  - Renders 6-zone bounce ripples on the court (In-bounds Green vs. Out-of-bounds Red) and forwards ground bounces to `CourtMinimap.add_bounce()`.
+Run the unit and regression tests:
+
+```bash
+python -m pytest pbbase/tests/test_bounce_replay.py pbbase/tests/test_contact_timeline.py pbbase/tests/test_bounce_continuity.py
+```
+
+Evaluate missed bounces, false positives, pre-serve dribble leakage, paddle
+confusion, landing errors and tracking continuity against a labeled manifest:
+
+```bash
+python scripts/benchmark_bounces.py data/bounce_benchmark.json --mode saved
+python scripts/benchmark_bounces.py data/bounce_benchmark.json --mode fresh --split unseen
+```
+
+Sub-frame positions remain estimates. Fully obscured bounces, nearly vertical
+shots, weak color contrast, heavy recorder frame drops and a moving camera
+remain difficult. A single image near a painted line may be insufficient to
+decide a close call.

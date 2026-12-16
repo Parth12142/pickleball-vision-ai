@@ -214,6 +214,7 @@ def test_occluded_tape_stall_requires_the_same_roll_on_the_hitters_side(conditio
 
 
 @pytest.mark.parametrize("condition", [
+    "roll", "new_flight", "fast_tail", "later_bounce_after_roll",
     "mesh_drop_far", "dribble_over_to_near", "clears_above_tape", "no_stall", "no_hitter", "later_bounce",
 ])
 def test_net_mesh_drop_detects_sharp_stall_and_drop_on_hitters_side(condition):
@@ -247,5 +248,16 @@ def test_net_mesh_drop_detects_sharp_stall_and_drop_on_hitters_side(condition):
     # Deliberately place drifted 3-D court_ft on the wrong side ("A") to prove image hitter works.
     track = [(i, [14.0, 35.0]) for i, p in enumerate(pixels) if p is not None]
     bounces = [{"frame_idx": 16, "court_ft": [13.0, 34.0]}] if condition == "later_bounce" else []
+    if condition in ("roll", "new_flight", "fast_tail", "later_bounce_after_roll"):
+        for i in range(36, 42):
+            point = (784 + (i-36)*0.5, 315)
+            if i == 40 and condition == "new_flight":
+                point = (786, 230)
+            if i == 40 and condition == "fast_tail":
+                point = (810, 310)
+            frames[i] = {"ball": {"pixel": point, "track_id": 4 if i < 39 else 5}, "players": []}
+            track.append((i, [14, 26]))
+        if condition == "later_bounce_after_roll":
+            bounces.append({"frame_idx": 38, "court_ft": [14, 26]})
     result = net_recovery.observed_net_mesh_drop(track, bounces, frames, projection, 30.3)
-    assert result == ((8, "B") if condition == "mesh_drop_far" else None)
+    assert result == ((8, "B") if condition in ("mesh_drop_far", "roll") else None)

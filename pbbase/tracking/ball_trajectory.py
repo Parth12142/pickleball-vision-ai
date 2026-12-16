@@ -46,6 +46,8 @@ class BallTrajectoryTracker:
         self.last_pos: Optional[Dict[str, Any]] = None
         self.last_observed_pos: Optional[Dict[str, Any]] = None
         self.velocity: List[float] = [0.0, 0.0]
+        self.observed_velocity: List[float] = [0.0, 0.0]
+        self.track_obs_count: int = 0
         self.consecutive_lost: int = 0
         self.coast_near_player: bool = False
         self.track_id: int = 0
@@ -61,6 +63,8 @@ class BallTrajectoryTracker:
         self.last_pos = None
         self.last_observed_pos = None
         self.velocity = [0.0, 0.0]
+        self.observed_velocity = [0.0, 0.0]
+        self.track_obs_count = 0
         self.consecutive_lost = 0
         self.coast_near_player = False
         self.track_id += 1
@@ -304,6 +308,110 @@ class BallTrajectoryTracker:
         return ((cx - x) * vx + (cy - y) * vy > 0
                 and residual <= self.tight_gate_px * scale_px * max(0.65, fps_ratio))
 
+    def _ballistic_prediction(
+        self,
+        timestamp_s: float,
+        scale_px: float,
+    ) -> Optional[Tuple[float, float]]:
+        """Un-damped kinematic continuation from the last observed detection."""
+        if self.last_observed_pos is None or self.track_obs_count < 2:
+            return None
+        dt_obs = timestamp_s - self.last_observed_pos["timestamp_s"]
+        if not (0.001 < dt_obs < 0.35):
+            return None
+        steps = dt_obs * 30.0
+        ox, oy = self.last_observed_pos["pixel"]
+        ovx, ovy = self.observed_velocity
+        bx = ox + ovx * steps
+        by = oy + ovy * steps + 0.5 * self.gravity_px * scale_px * (steps ** 2)
+        return float(bx), float(by)
+
+    def predict_search_roi(
+        self,
+        timestamp_s: float,
+        court_calibrator: Optional[CourtCalibrator],
+        frame_shape: Tuple[int, int],
+    ) -> Optional[Tuple[int, int, int, int]]:
+        """Compute a prediction-centered crop [x0, y0, x1, y1] for active-track dropout rescue."""
+        if self.last_pos is None or self.last_observed_pos is None:
+            return None
+        h, w = frame_shape[:2]
+        scale_px = (
+            court_calibrator.get_court_pixel_scale((h, w))
+            if court_calibrator is not None
+            else 1.0
+        )
+        dt_frame = timestamp_s - self.last_pos["timestamp_s"]
+        fps_ratio = float(np.clip(dt_frame * 30.0, 0.45, 2.0)) if (0.001 < dt_frame < 0.25) else 1.0
+        eff_gravity = self.gravity_px * scale_px * (fps_ratio ** 2)
+        pred_x = self.last_pos["pixel"][0] + self.velocity[0] * fps_ratio
+        pred_y = self.last_pos["pixel"][1] + self.velocity[1] * fps_ratio + 0.5 * eff_gravity
+
+        xs = [pred_x]
+        ys = [pred_y]
+        ballistic = self._ballistic_prediction(timestamp_s, scale_px)
+        if ballistic is not None:
+            xs.append(ballistic[0])
+            ys.append(ballistic[1])
+
+        radius = max(96, int(round((115.0 + 24.0 * self.consecutive_lost) * max(0.55, scale_px))))
+        x0 = max(0, int(round(min(xs))) - radius)
+        x1 = min(w, int(round(max(xs))) + radius)
+        y0 = max(0, int(round(min(ys))) - radius)
+        y1 = min(h, int(round(max(ys))) + radius)
+        if x1 - x0 < 32 or y1 - y0 < 32:
+            return None
+        return (x0, y0, x1, y1)
+
+    def has_gated_candidate(
+        self,
+        candidates: List[Dict[str, Any]],
+        timestamp_s: float,
+        court_calibrator: Optional[CourtCalibrator],
+        frame: Optional[np.ndarray] = None,
+        players: Optional[List[Dict[str, Any]]] = None,
+    ) -> bool:
+        """Fast pre-check: True if any clean full-frame candidate already falls inside the active gate."""
+        if self.last_pos is None or not candidates:
+            return False
+        scale_px = (
+            court_calibrator.get_court_pixel_scale(frame.shape[:2])
+            if (frame is not None and court_calibrator is not None)
+            else 1.0
+        )
+        hotspot_tol = max(1.5, 1.9 * scale_px)
+        dt_frame = timestamp_s - self.last_pos["timestamp_s"]
+        fps_ratio = float(np.clip(dt_frame * 30.0, 0.45, 2.0)) if (frame is not None and 0.001 < dt_frame < 0.25) else 1.0
+        step_scale = (scale_px * max(0.65, fps_ratio)) if frame is not None else 1.0
+        eff_gravity = self.gravity_px * scale_px * (fps_ratio ** 2) if frame is not None else self.gravity_px
+        eff_max_jump = self.max_jump_px * step_scale
+        eff_tight_gate = self.tight_gate_px * step_scale
+        gate_limit = max(eff_max_jump, 130.0 * step_scale) if (self.consecutive_lost > 0 and self.coast_near_player) else eff_max_jump
+        if self.track_obs_count == 1:
+            gate_limit *= 1.35
+
+        pred_x = self.last_pos["pixel"][0] + self.velocity[0] * fps_ratio
+        pred_y = self.last_pos["pixel"][1] + self.velocity[1] * fps_ratio + 0.5 * eff_gravity
+        ballistic = self._ballistic_prediction(timestamp_s, scale_px) if self.consecutive_lost > 0 else None
+
+        for c in candidates:
+            cx, cy = c["center_px"]
+            conf = float(c.get("conf", 0.0))
+            if conf < self.min_gated_conf:
+                continue
+            if frame is not None and self._is_static_hotspot(cx, cy, tol_px=hotspot_tol):
+                continue
+            if self._is_achromatic_player_decoy(frame, cx, cy, players):
+                continue
+            dist_pred = float(np.hypot(cx - pred_x, cy - pred_y))
+            dist_b = float(np.hypot(cx - ballistic[0], cy - ballistic[1])) if ballistic is not None else dist_pred
+            dist = min(dist_pred, dist_b)
+            if conf < self.min_active_conf and dist > eff_tight_gate:
+                continue
+            if dist < gate_limit:
+                return True
+        return False
+
     def process_candidates(
         self,
         candidates: List[Dict[str, Any]],
@@ -359,10 +467,27 @@ class BallTrajectoryTracker:
                 ]
                 self.reset(preserve_hotspots=True)
 
-        # Case 1: Initial track start (no active track) — require clean init confidence (no low-conf bleacher jump-starts)
+        # Case 1: Initial track start (no active track) — require clean init confidence,
+        # or a 2-frame moving pair corroborated by the previous frame's raw detections.
         if self.last_pos is None:
-            valid_cands = [c for c in clean_cands
-                           if id(c) not in outside_extensions and c.get("conf", 0.0) >= self.min_init_conf]
+            valid_cands = []
+            pair_velocity: Dict[int, Tuple[float, float]] = {}
+            for c in clean_cands:
+                if id(c) in outside_extensions:
+                    continue
+                conf_c = float(c.get("conf", 0.0))
+                if conf_c >= self.min_init_conf:
+                    valid_cands.append(c)
+                elif frame is not None and conf_c >= self.min_active_conf and prior_raw_cands:
+                    cx_c, cy_c = c["center_px"]
+                    best_prev = min(
+                        prior_raw_cands,
+                        key=lambda p: float(np.hypot(cx_c - p[0], cy_c - p[1])),
+                    )
+                    d_prev = float(np.hypot(cx_c - best_prev[0], cy_c - best_prev[1]))
+                    if (2.5 * scale_px) <= d_prev <= (65.0 * scale_px):
+                        valid_cands.append(c)
+                        pair_velocity[id(c)] = (cx_c - best_prev[0], cy_c - best_prev[1])
 
             if not valid_cands:
                 self.raw_history.append(None)
@@ -385,6 +510,7 @@ class BallTrajectoryTracker:
             best = max(valid_cands, key=_init_score)
             cx, cy = best["center_px"]
             court_ft = court_calibrator.pixel_to_court_ft(cx, cy)
+            init_v = list(pair_velocity.get(id(best), (0.0, 0.0)))
             point_data = {
                 "frame_idx": frame_idx,
                 "timestamp_s": timestamp_s,
@@ -392,14 +518,16 @@ class BallTrajectoryTracker:
                 "box": [round(float(v), 1) for v in best["box"]],
                 "conf": round(float(best["conf"]), 3),
                 "speed_mph": 0.0,
-                "speed_px_per_frame": 0.0,
+                "speed_px_per_frame": round(float(np.hypot(init_v[0], init_v[1])), 1),
                 "court_ft": (round(court_ft[0], 2), round(court_ft[1], 2)) if court_ft else None,
                 "interpolated": False,
                 "track_id": self.track_id,
             }
             self.last_pos = point_data
             self.last_observed_pos = point_data
-            self.velocity = [0.0, 0.0]
+            self.velocity = init_v
+            self.observed_velocity = list(init_v)
+            self.track_obs_count = 1
             self.consecutive_lost = 0
             self.coast_near_player = False
             self.stationary_streak = 0
@@ -421,26 +549,52 @@ class BallTrajectoryTracker:
             else self.max_coast_frames
         )
 
-        # Case 2: Track is currently active -> Predict next position
-        pred_x = self.last_pos["pixel"][0] + self.velocity[0]
-        pred_y = self.last_pos["pixel"][1] + self.velocity[1] + 0.5 * eff_gravity
+        # Case 2: Track is currently active -> Predict next position (VFR-scaled)
+        pred_x = self.last_pos["pixel"][0] + self.velocity[0] * fps_ratio
+        pred_y = self.last_pos["pixel"][1] + self.velocity[1] * fps_ratio + 0.5 * eff_gravity
+        ballistic = self._ballistic_prediction(timestamp_s, scale_px) if (frame is not None and self.consecutive_lost > 0) else None
 
-        # Expand gate moderately when recovering immediately after a clamped player-paddle coast
+        # Expand gate moderately when recovering after a near-player coast or on the
+        # first transition after track initialization (where velocity is not yet measured).
         gate_limit = max(eff_max_jump, 130.0 * step_scale) if (self.consecutive_lost > 0 and self.coast_near_player) else eff_max_jump
+        if self.track_obs_count == 1:
+            gate_limit *= 1.35
 
         best_cand = None
         best_cost = float("inf")
+        obs_speed = float(np.hypot(self.observed_velocity[0], self.observed_velocity[1]))
 
         for c in clean_cands:
             cx, cy = c["center_px"]
             conf = float(c.get("conf", 0.0))
-            dist = float(np.hypot(cx - pred_x, cy - pred_y))
+            dist_pred = float(np.hypot(cx - pred_x, cy - pred_y))
+            dist_b = float(np.hypot(cx - ballistic[0], cy - ballistic[1])) if ballistic is not None else dist_pred
+            dist = min(dist_pred, dist_b)
 
-            # Confidence tiering: low conf accepted ONLY inside tight prediction gate; avoid low-conf coast jumps
+            # Confidence tiering: low conf accepted inside tight prediction gate,
+            # including motion-blurred continuations during brief (<=2 frame) dropouts.
             if conf < self.min_active_conf:
-                if self.consecutive_lost > 0 or conf < self.min_gated_conf or dist > eff_tight_gate:
+                if self.consecutive_lost == 0:
+                    if conf < self.min_gated_conf or dist > eff_tight_gate:
+                        continue
+                elif self.consecutive_lost <= 2 and self.last_observed_pos is not None:
+                    dx_o = cx - self.last_observed_pos["pixel"][0]
+                    dy_o = cy - self.last_observed_pos["pixel"][1]
+                    d_o = float(np.hypot(dx_o, dy_o))
+                    aligned = (
+                        obs_speed >= 3.0 * scale_px
+                        and d_o >= 2.0 * scale_px
+                        and ((dx_o * self.observed_velocity[0] + dy_o * self.observed_velocity[1]) / (d_o * obs_speed)) > 0.70
+                    )
+                    if conf >= self.min_gated_conf and dist <= eff_tight_gate:
+                        pass
+                    elif conf >= 0.06 and aligned and dist <= 0.65 * eff_tight_gate:
+                        pass
+                    else:
+                        continue
+                else:
                     continue
-            if self.consecutive_lost > 0 and conf < 0.28 and dist > (eff_tight_gate * 1.15):
+            if self.consecutive_lost > 0 and conf < 0.28 and dist > (eff_tight_gate * 1.25):
                 continue
 
             if dist < gate_limit:
@@ -452,9 +606,23 @@ class BallTrajectoryTracker:
         # Subcase 2A: Candidate matched within kinematic gate
         if best_cand is not None:
             cx, cy = best_cand["center_px"]
-            vx = cx - self.last_pos["pixel"][0]
-            vy = cy - self.last_pos["pixel"][1]
-            px_speed = float(np.hypot(vx, vy))
+            if self.consecutive_lost > 0 and self.last_observed_pos is not None:
+                dt_obs = timestamp_s - self.last_observed_pos["timestamp_s"]
+                steps_obs = (
+                    float(np.clip(dt_obs * 30.0, 0.45, 8.0))
+                    if (frame is not None and 0.001 < dt_obs < 0.35)
+                    else float(max(1, frame_idx - self.last_observed_pos["frame_idx"]))
+                )
+                vx_step = (cx - self.last_observed_pos["pixel"][0]) / steps_obs
+                vy_step = (cy - self.last_observed_pos["pixel"][1]) / steps_obs
+                vx = cx - self.last_pos["pixel"][0]
+                vy = cy - self.last_pos["pixel"][1]
+            else:
+                vx = cx - self.last_pos["pixel"][0]
+                vy = cy - self.last_pos["pixel"][1]
+                vx_step = vx / fps_ratio
+                vy_step = vy / fps_ratio
+            px_speed = float(np.hypot(vx_step, vy_step))
 
             # Track stationary streak to detect static decoy lock-on
             if self.anchor_stationary_px is None:
@@ -468,9 +636,10 @@ class BallTrajectoryTracker:
 
             court_ft = court_calibrator.pixel_to_court_ft(cx, cy)
             speed_mph = 0.0
-            if court_ft and self.last_pos.get("court_ft"):
-                prev_c = self.last_pos["court_ft"]
-                dt = timestamp_s - self.last_pos["timestamp_s"]
+            ref_pos = self.last_observed_pos if (self.consecutive_lost > 0 and self.last_observed_pos) else self.last_pos
+            if court_ft and ref_pos.get("court_ft"):
+                prev_c = ref_pos["court_ft"]
+                dt = timestamp_s - ref_pos["timestamp_s"]
                 if 0.001 < dt < 0.5:
                     dist_ft = float(np.hypot(court_ft[0] - prev_c[0], court_ft[1] - prev_c[1]))
                     speed_mph = float(np.clip((dist_ft / dt) * 0.681818, 0.0, 75.0))
@@ -491,7 +660,12 @@ class BallTrajectoryTracker:
             if self.consecutive_lost > 0:
                 self._apply_retroactive_parabolic_fit(point_data, court_calibrator=court_calibrator)
 
-            self.velocity = [0.75 * vx + 0.25 * self.velocity[0], 0.75 * vy + 0.25 * self.velocity[1]]
+            if self.track_obs_count == 1 and self.velocity == [0.0, 0.0]:
+                self.velocity = [vx_step, vy_step]
+            else:
+                self.velocity = [0.75 * vx_step + 0.25 * self.velocity[0], 0.75 * vy_step + 0.25 * self.velocity[1]]
+            self.observed_velocity = list(self.velocity)
+            self.track_obs_count += 1
             self.consecutive_lost = 0
             self.coast_near_player = False
             self.last_pos = point_data
@@ -519,10 +693,10 @@ class BallTrajectoryTracker:
                 self.velocity[1] *= 0.30
             else:
                 self.velocity[0] *= (1.0 - self.drag_coeff)
-                self.velocity[1] += eff_gravity
+                self.velocity[1] += self.gravity_px * scale_px * fps_ratio if frame is not None else self.gravity_px
 
-            cx = self.last_pos["pixel"][0] + self.velocity[0]
-            cy = self.last_pos["pixel"][1] + self.velocity[1]
+            cx = self.last_pos["pixel"][0] + self.velocity[0] * fps_ratio
+            cy = self.last_pos["pixel"][1] + self.velocity[1] * fps_ratio
             px_speed = float(np.hypot(self.velocity[0], self.velocity[1]))
 
             court_ft = court_calibrator.pixel_to_court_ft(cx, cy)

@@ -25,12 +25,16 @@ import numpy as np
 from pbbase.court.homography import CourtCalibrator
 from pbbase.court.painted_lines import recover_opening_court, refine_painted_lines
 from pbbase.court.minimap import CourtMinimap
+from pbbase.court.scene_cut import BroadcastSceneMonitor
 from pbbase.feedback_store import preserve_review_before_tracking
-from pbbase.models.detector import PlayerDetector, BallDetector
+from pbbase.models.detector import PlayerDetector, BallDetector, _merge_ball_candidates, inference_device
 from pbbase.tracking.player_tracker import CanonicalPlayerTracker
+from pbbase.tracking.pose_state import PlayerPoseEnricher
+from pbbase.tracking.ball_continuity import recover_track_continuity
 from pbbase.tracking.ball_trajectory import BallTrajectoryTracker, get_speed_color
 from pbbase.tracking.bounce_detector import BallBounceDetector, SavitzkyGolayBounceAnalyzer
 from pbbase.tracking.bounce_replay import recover_bounces
+from pbbase.tracking.contacts import contact_timeline
 from pbbase.tracking.ball_3d_tracker import Ball3DReconstructor
 from pbbase.data.schema import SCHEMA_VERSION, SCHEMA_PRODUCER
 
@@ -167,20 +171,42 @@ def _prune_ghost_ball_tracks(telemetry_stream: List[Dict[str, Any]], scale_px: f
         pend = telemetry_stream[obs[-1]]["ball"]["pixel"]
         max_span = max(float(np.hypot(telemetry_stream[k]["ball"]["pixel"][0] - p0[0], telemetry_stream[k]["ball"]["pixel"][1] - p0[1])) for k in obs)
 
+        # Check whether a short 3-4 frame run is a smooth directional flight (e.g. fast drive)
+        smooth_moving = False
+        if len(obs) >= 3 and max_span >= (18.0 * norm_s) and max_conf >= 0.35:
+            pts_obs = [telemetry_stream[k]["ball"]["pixel"] for k in obs]
+            vecs = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts_obs, pts_obs[1:])]
+            cosines = []
+            for v1, v2 in zip(vecs, vecs[1:]):
+                n1, n2 = float(np.hypot(*v1)), float(np.hypot(*v2))
+                if n1 >= 1.5 * norm_s and n2 >= 1.5 * norm_s:
+                    cosines.append((v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2))
+            if cosines and (sum(cosines) / len(cosines)) >= 0.50:
+                smooth_moving = True
+
         drop_run = False
         if len(obs) == 1 and max_conf < 0.72:
             drop_run = True
         elif len(obs) <= 4:
-            if max_conf < 0.50:
+            if not smooth_moving and max_conf < 0.50:
                 drop_run = True
             elif max_span < (14.0 * norm_s) and max_conf < 0.68:
                 drop_run = True
             else:
-                prev_px = telemetry_stream[runs[r_idx - 1][1]]["ball"]["pixel"] if r_idx > 0 and telemetry_stream[runs[r_idx - 1][1]].get("ball") else None
-                next_px = telemetry_stream[runs[r_idx + 1][0]]["ball"]["pixel"] if (r_idx + 1) < len(runs) and telemetry_stream[runs[r_idx + 1][0]].get("ball") else None
-                jump_prev = float(np.hypot(p0[0] - prev_px[0], p0[1] - prev_px[1])) if prev_px else 0.0
-                jump_next = float(np.hypot(next_px[0] - pend[0], next_px[1] - pend[1])) if next_px else 0.0
-                if (prev_px and jump_prev > 115.0 * norm_s) and (next_px and jump_next > 115.0 * norm_s) and max_conf < 0.62:
+                prev_idx = runs[r_idx - 1][1] if r_idx > 0 else None
+                next_idx = runs[r_idx + 1][0] if (r_idx + 1) < len(runs) else None
+                prev_px = telemetry_stream[prev_idx]["ball"]["pixel"] if prev_idx is not None and telemetry_stream[prev_idx].get("ball") else None
+                next_px = telemetry_stream[next_idx]["ball"]["pixel"] if next_idx is not None and telemetry_stream[next_idx].get("ball") else None
+                gap_prev = max(1, obs[0] - prev_idx) if prev_idx is not None else 1
+                gap_next = max(1, next_idx - obs[-1]) if next_idx is not None else 1
+                speed_prev = (float(np.hypot(p0[0] - prev_px[0], p0[1] - prev_px[1])) / gap_prev) if prev_px else 0.0
+                speed_next = (float(np.hypot(next_px[0] - pend[0], next_px[1] - pend[1])) / gap_next) if next_px else 0.0
+                if (
+                    prev_px and next_px
+                    and speed_prev > 85.0 * norm_s
+                    and speed_next > 85.0 * norm_s
+                    and max_conf < 0.62
+                ):
                     drop_run = True
 
         if drop_run:
@@ -204,17 +230,20 @@ class BasePerceptionPipeline:
         court_corners: Optional[List[Tuple[float, float]]] = None,
         render_minimap: bool = False,
         minimap_position: str = "bottom-right",
+        device: str = "auto",
     ):
         resolved_ball_weights = ball_weights or _default_ball_weights()
         resolved_ball_imgsz = ball_imgsz if ball_imgsz is not None else (1312 if "best" in resolved_ball_weights else 1280)
 
+        self.device = inference_device(device)
         self.player_imgsz = int(player_imgsz)
         print(f"[BasePerceptionPipeline] Loading Player Model: {player_weights} (imgsz={self.player_imgsz}, conf={player_conf})")
-        self.player_detector = PlayerDetector(player_weights, conf_thresh=player_conf)
+        self.player_detector = PlayerDetector(player_weights, conf_thresh=player_conf, device=self.device)
         print(f"[BasePerceptionPipeline] Loading Ball Model  : {resolved_ball_weights} (imgsz={resolved_ball_imgsz}, multiscale={multiscale})")
         self.ball_detector = BallDetector(
             resolved_ball_weights,
             conf_thresh=ball_conf,
+            device=self.device,
             imgsz=resolved_ball_imgsz,
             multiscale=multiscale,
             patch_slices=ball_patch_slices,
@@ -263,6 +292,11 @@ class BasePerceptionPipeline:
         self.ball_tracker.reset()
         self.bounce_detector.reset()
         self.court_minimap.reset()
+        pose_enricher = getattr(self, "pose_enricher", None)
+        if pose_enricher is None:
+            pose_enricher = PlayerPoseEnricher(stride=3, device=self.device)
+            self.pose_enricher = pose_enricher
+        pose_enricher.reset()
         # Reset court calibration so a previous clip's corners never leak into this one
         self.court_calibrator = CourtCalibrator()
 
@@ -296,6 +330,8 @@ class BasePerceptionPipeline:
         paint_alignment = None
         first_time = None
         previous_time = None
+        scene_monitor = BroadcastSceneMonitor()
+        prev_court_visible = True
 
         # Feature timing accumulators (seconds)
         t_player_total = 0.0
@@ -334,18 +370,75 @@ class BasePerceptionPipeline:
                         self.court_calibrator.calibrate(refined, image_size=(w, h))
                 elif paint_alignment is not None:
                     self.court_calibrator.calibrate(refined, image_size=(w, h))
+                if self.court_calibrator.result.calibrated:
+                    scene_monitor.configure(self.court_calibrator.result.corners_px, (w, h))
             t_court_total += (time.time() - t_c_start)
 
-            # 2. Detect & Track Players
+            # 1b. Broadcast scene-cut & play-camera visibility gate
+            scene_state = scene_monitor.update(frame)
+            if not scene_state.court_visible:
+                if prev_court_visible:
+                    self.ball_tracker.reset()
+                    self.bounce_detector.reset()
+                    self.player_tracker.pause_for_cut()
+                    pose_enricher.reset()
+                prev_court_visible = False
+                frame_record = {
+                    "frame_idx": frame_idx,
+                    "timestamp_s": round(timestamp_s, 6),
+                    "court_calibrated": self.court_calibrator.result.calibrated,
+                    "court_visible": False,
+                    "players": [],
+                    "ball": None,
+                    "bounce": None,
+                }
+                if scene_state.camera_cut:
+                    frame_record["camera_cut"] = True
+                telemetry_stream.append(frame_record)
+                frame_idx += 1
+                if on_tracking_progress is not None:
+                    on_tracking_progress(frame_idx, frames_to_read)
+                continue
+            if not prev_court_visible or scene_state.camera_cut:
+                self.ball_tracker.reset()
+                self.bounce_detector.reset()
+            prev_court_visible = True
+
+            # 2. Detect & Track Players (+ lightweight strided pose state cues)
             t_p_start = time.time()
             raw_players = self.player_detector.detect(frame, imgsz=self.player_imgsz)
             active_players = self.player_tracker.update(raw_players, (h, w), timestamp_s, self.court_calibrator, frame=frame)
+            pose_enricher.enrich(frame, active_players, frame_idx)
             player_counts.append(len(active_players))
             t_player_total += (time.time() - t_p_start)
 
             # 3. Detect & Track Ball
             t_b_start = time.time()
             raw_ball_cands = self.ball_detector.detect(frame)
+            if (
+                self.ball_tracker.last_pos is not None
+                and hasattr(self.ball_detector, "detect_patch")
+                and not self.ball_tracker.has_gated_candidate(
+                    raw_ball_cands, timestamp_s, self.court_calibrator, frame=frame, players=active_players
+                )
+            ):
+                roi = self.ball_tracker.predict_search_roi(timestamp_s, self.court_calibrator, frame.shape[:2])
+                if roi is not None:
+                    rx0, ry0, rx1, ry1 = roi
+                    crop = frame[ry0:ry1, rx0:rx1]
+                    if crop.size > 0:
+                        patch_conf = max(0.08, min(0.14, float(self.ball_detector.conf_thresh)))
+                        roi_cands = []
+                        for pc in self.ball_detector.detect_patch(crop, conf=patch_conf):
+                            bx1, by1, bx2, by2 = pc["box"]
+                            roi_cands.append({
+                                "box": [float(bx1 + rx0), float(by1 + ry0), float(bx2 + rx0), float(by2 + ry0)],
+                                "conf": float(pc["conf"]),
+                                "center_px": (float(pc["center_px"][0] + rx0), float(pc["center_px"][1] + ry0)),
+                                "patch_origin": True,
+                            })
+                        if roi_cands:
+                            raw_ball_cands = _merge_ball_candidates(raw_ball_cands, roi_cands)
             ball_result = self.ball_tracker.process_candidates(
                 raw_ball_cands,
                 frame_idx,
@@ -375,6 +468,8 @@ class BasePerceptionPipeline:
                 "ball": ball_result,
                 "bounce": bounce_event.to_dict() if bounce_event is not None else None,
             }
+            if scene_state.camera_cut:
+                frame_record["camera_cut"] = True
             telemetry_stream.append(frame_record)
 
             frame_idx += 1
@@ -404,6 +499,9 @@ class BasePerceptionPipeline:
         _scrub_unconfirmed_coast_tails(telemetry_stream)
         scale_px_post = max(0.45, self.court_calibrator.get_court_pixel_scale((h, w)))
         _prune_ghost_ball_tracks(telemetry_stream, scale_px=scale_px_post)
+        recover_track_continuity(
+            video_path, self.ball_detector, telemetry_stream, self.court_calibrator, fps
+        )
 
         # =====================================================================
         # SAVITZKY-GOLAY BOUNCE REFINEMENT & 3D BALLISTIC RECONSTRUCTION
@@ -413,19 +511,33 @@ class BasePerceptionPipeline:
             telemetry_stream, self.court_calibrator, fps=fps
         )
         sg_bounces = sg_analysis.get("bounces", [b.to_dict() for b in self.bounce_detector.detected_bounces])
+        practice_bounces = sg_analysis.get("practice_bounces", [])
         recovered_bounces = recover_bounces(
-            video_path, self.ball_detector, telemetry_stream, sg_bounces, self.court_calibrator, fps)
+            video_path,
+            self.ball_detector,
+            telemetry_stream,
+            sg_bounces + practice_bounces,
+            self.court_calibrator,
+            fps,
+        )
         telemetry_stream = sg_analysis.get("smoothed_stream", telemetry_stream)
         for bounce in recovered_bounces:
             frame = telemetry_stream[bounce["frame_idx"]]
             frame["bounce"] = bounce
-            frame["ball"] = {**(frame.get("ball") or {}), "pixel": bounce["pixel"],
+            # The contact may be between frames. Keep the measured center
+            # and presentation timestamp on the frame itself.
+            frame["ball"] = {**(frame.get("ball") or {}), "pixel": bounce.get("observed_pixel", bounce["pixel"]),
                              "court_ft": bounce["court_ft"], "height_ft": 0.0,
-                             "frame_idx": bounce["frame_idx"], "timestamp_s": bounce["timestamp_s"],
+                             "frame_idx": bounce["frame_idx"], "timestamp_s": frame["timestamp_s"],
                              "interpolated": False}
         sg_bounces = sorted(sg_bounces + recovered_bounces, key=lambda bounce: bounce["frame_idx"])
+        contacts = contact_timeline(telemetry_stream, sg_bounces, fps)
         telemetry_stream, all_bounces = self.ball_3d_reconstructor.reconstruct_stream(
-            telemetry_stream, sg_bounces, self.court_calibrator
+            telemetry_stream,
+            sg_bounces,
+            self.court_calibrator,
+            contacts=contacts,
+            practice_bounces=practice_bounces,
         )
         t_3d_ms = round((time.time() - t_3d_start) * 1000, 1)
 
@@ -445,17 +557,27 @@ class BasePerceptionPipeline:
                 tid_s = b_s.get("track_id")
                 prev_b = telemetry_stream[idx_s - 1].get("ball") if idx_s > 0 else None
                 next_b = telemetry_stream[idx_s + 1].get("ball") if (idx_s + 1) < n_stream else None
+                dt_prev = (
+                    max(1.0, (frame_times[idx_s] - frame_times[idx_s - 1]) * 30.0)
+                    if idx_s > 0
+                    else 1.0
+                )
+                dt_next = (
+                    max(1.0, (frame_times[idx_s + 1] - frame_times[idx_s]) * 30.0)
+                    if (idx_s + 1) < n_stream
+                    else 1.0
+                )
                 isolated_prev = (
                     prev_b is None
                     or not prev_b.get("pixel")
                     or (tid_s is not None and prev_b.get("track_id") is not None and prev_b.get("track_id") != tid_s)
-                    or float(np.hypot(bx_s - prev_b["pixel"][0], by_s - prev_b["pixel"][1])) > iso_jump_px
+                    or float(np.hypot(bx_s - prev_b["pixel"][0], by_s - prev_b["pixel"][1])) > iso_jump_px * dt_prev
                 )
                 isolated_next = (
                     next_b is None
                     or not next_b.get("pixel")
                     or (tid_s is not None and next_b.get("track_id") is not None and next_b.get("track_id") != tid_s)
-                    or float(np.hypot(bx_s - next_b["pixel"][0], by_s - next_b["pixel"][1])) > iso_jump_px
+                    or float(np.hypot(bx_s - next_b["pixel"][0], by_s - next_b["pixel"][1])) > iso_jump_px * dt_next
                 )
                 if isolated_prev and isolated_next:
                     rec_s["ball"] = None
@@ -592,6 +714,9 @@ class BasePerceptionPipeline:
             "court": court_schema,
             "benchmark_summary": bench_schema,
             "bounces": all_bounces,
+            "practice_bounces": practice_bounces,
+            "contact_timeline": contacts,
+            "inference_device": self.device,
             "total_bounces_detected": len(all_bounces),
             # Top-level backward compatibility keys for reports & CLI runners
             "court_calibrated": self.court_calibrator.result.calibrated,
@@ -827,8 +952,14 @@ class BasePerceptionPipeline:
 
 
 def _timestamp_expression(timestamps):
-    """Build a balanced lookup of output presentation times in microseconds."""
-    times = [round((timestamp - timestamps[0]) * 1_000_000) for timestamp in timestamps]
+    """Build a balanced lookup of output presentation times in milliseconds."""
+    t0 = timestamps[0]
+    times = []
+    for timestamp in timestamps:
+        ms = round((timestamp - t0) * 1_000)
+        if times and ms <= times[-1]:
+            ms = times[-1] + 1
+        times.append(ms)
 
     def expression(first, stop):
         if stop - first == 1:
@@ -860,9 +991,10 @@ def encode_h264(raw_path: str, target_path: str, *, timestamps=None):
             if timestamps:
                 with TemporaryDirectory() as temp:
                     filters = Path(temp) / "timestamps.filter"
-                    filters.write_text(f"settb=1/1000000,setpts='{_timestamp_expression(timestamps)}'")
+                    filters.write_text(f"settb=1/1000,setpts='{_timestamp_expression(timestamps)}'")
                     timing = ["-filter_script:v", str(filters), "-fps_mode", "passthrough",
-                              "-enc_time_base", "1:1000000"]
+                              "-enc_time_base", "1:1000", "-video_track_timescale", "1000",
+                              "-use_editlist", "0", "-bf", "0"]
                     subprocess.run([*inputs, *timing, *cmd], check=True)
             else:
                 subprocess.run([*inputs, *cmd], check=True)

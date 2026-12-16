@@ -1,0 +1,355 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_38f1ebe1b77752538c4a6190.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 339,
+      "winner_team": "B",
+      "reason": "NET_FAULT",
+      "source": "reviewed",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          1
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_POINT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 385,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 384,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+    "rally_window": [
+      0,
+      384
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "limited",
+      "line_margin_ft": 0.48,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 9
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 384,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+      "rally_window": [
+        0,
+        384
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "limited",
+        "line_margin_ft": 0.48,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 9
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        384
+      ],
+      "events": [
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 9,
+          "timestamp_s": 0.375,
+          "court_ft": [
+            15.83,
+            35.41
+          ],
+          "pixel": [
+            876.9,
+            505.5
+          ]
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 104,
+          "timestamp_s": 4.3069,
+          "court_ft": [
+            17.24,
+            12.75
+          ],
+          "pixel": [
+            855.45,
+            274.71
+          ]
+        },
+        {
+          "frame_idx": 109,
+          "timestamp_s": 4.541667,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 4,
+          "pixel": [
+            834.0,
+            206.9
+          ],
+          "upward_reversal": false,
+          "impulse": 32.013
+        },
+        {
+          "frame_idx": 113,
+          "timestamp_s": 4.708333,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 4,
+          "pixel": [
+            931.6,
+            219.3
+          ],
+          "upward_reversal": false,
+          "impulse": 5.203
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 138,
+          "timestamp_s": 5.7553,
+          "court_ft": [
+            4.51,
+            25.62
+          ],
+          "pixel": [
+            493.61,
+            387.5
+          ]
+        },
+        {
+          "frame_idx": 148,
+          "timestamp_s": 6.166667,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 4,
+          "pixel": [
+            413.4,
+            360.8
+          ],
+          "upward_reversal": false,
+          "impulse": 3.368
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 166,
+          "timestamp_s": 6.9167,
+          "court_ft": [
+            8.6,
+            12.77
+          ],
+          "pixel": [
+            627.7,
+            274.9
+          ]
+        },
+        {
+          "frame_idx": 171,
+          "timestamp_s": 7.125,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 4,
+          "pixel": [
+            651.6,
+            222.1
+          ],
+          "upward_reversal": false,
+          "impulse": 2.537
+        },
+        {
+          "frame_idx": 189,
+          "timestamp_s": 7.875,
+          "kind": "volley",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 4,
+          "pixel": [
+            760.4,
+            327.2
+          ],
+          "upward_reversal": true,
+          "impulse": 4.086
+        },
+        {
+          "frame_idx": 203,
+          "timestamp_s": 8.458333,
+          "kind": "volley",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 4,
+          "pixel": [
+            624.3,
+            155.3
+          ],
+          "upward_reversal": false,
+          "impulse": 3.689
+        },
+        {
+          "frame_idx": 220,
+          "timestamp_s": 9.166667,
+          "kind": "volley",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 4,
+          "pixel": [
+            437.4,
+            267.1
+          ],
+          "upward_reversal": true,
+          "impulse": 6.299
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 268,
+          "timestamp_s": 11.1833,
+          "court_ft": [
+            3.71,
+            8.07
+          ],
+          "pixel": [
+            507.59,
+            241.94
+          ]
+        },
+        {
+          "frame_idx": 294,
+          "timestamp_s": 12.25,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 4,
+          "pixel": [
+            400.1,
+            371.2
+          ],
+          "upward_reversal": true,
+          "impulse": 9.396
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 315,
+          "timestamp_s": 13.1192,
+          "court_ft": [
+            17.89,
+            15.21
+          ],
+          "pixel": [
+            879.24,
+            293.51
+          ]
+        },
+        {
+          "frame_idx": 322,
+          "timestamp_s": 13.416667,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 4,
+          "pixel": [
+            941.8,
+            248.5
+          ],
+          "upward_reversal": false,
+          "impulse": 3.541
+        },
+        {
+          "frame_idx": 331,
+          "timestamp_s": 13.791667,
+          "kind": "volley",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 4,
+          "pixel": [
+            810.0,
+            333.4
+          ],
+          "upward_reversal": true,
+          "impulse": 4.936
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 340,
+          "timestamp_s": 14.1667,
+          "court_ft": [
+            12.42,
+            19.64
+          ],
+          "pixel": [
+            734.3,
+            330.3
+          ]
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 350,
+          "timestamp_s": 14.5833,
+          "court_ft": [
+            12.67,
+            24.64
+          ],
+          "pixel": [
+            747.2,
+            377.4
+          ]
+        },
+        {
+          "frame_idx": 364,
+          "timestamp_s": 15.166667,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 4,
+          "pixel": [
+            755.8,
+            410.1
+          ],
+          "upward_reversal": false,
+          "impulse": 5.953
+        }
+      ]
+    }
+  ],
+  "inference_device": "cpu",
+  "manual_reviewed_at_ns": 1797413149524913717
+}

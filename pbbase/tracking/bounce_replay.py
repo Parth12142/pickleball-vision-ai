@@ -1,32 +1,38 @@
 """Confirm missed ground contacts by replaying small regions of the source video."""
 
+from bisect import bisect_left
 from math import dist, isfinite
 
 import cv2
 import numpy as np
 
 from pbbase.court.homography import CourtGeometry
-from pbbase.tracking.bounce_detector import BounceEvent
+from pbbase.tracking.bounce_detector import (
+    BounceEvent, SavitzkyGolayBounceAnalyzer, _contact_intersection, away_from_receivers, lateral_rebound,
+)
 from pbbase.tracking.replay import seek_replay_frame
+from pbbase.tracking.timing import observed_pixel, stream_times
 
 
 def _observed_pixels(stream, start, end):
     samples = []
     for frame in range(max(0, start), min(len(stream), end + 1)):
-        ball = stream[frame].get("ball") or {}
-        pixel = ball.get("pixel")
-        if pixel and not ball.get("interpolated") and (
+        pixel = observed_pixel(stream[frame])
+        if pixel and (
             not samples or dist(pixel, samples[-1][1]) >= 0.7
         ):
             samples.append((frame, pixel))
     return samples
 
 
-def _rebounds(samples, fps, scale, *, lookaround_s=0.15, approach_samples=None):
-    span = max(2, round(fps * lookaround_s))
+def _rebounds(samples, times, scale, *, lookaround_s=0.15, approach_samples=None):
     for i, (frame, peak) in enumerate(samples[1:-1], 1):
-        before = [(f, p) for f, p in samples[max(0, i - span):i] if frame - f <= span]
-        after = [(f, p) for f, p in samples[i + 1:i + span + 1] if f - frame <= span]
+        lo, hi = i, i
+        while lo and times[frame] - times[samples[lo-1][0]] <= lookaround_s:
+            lo -= 1
+        while hi + 1 < len(samples) and times[samples[hi+1][0]] - times[frame] <= lookaround_s:
+            hi += 1
+        before, after = samples[lo:i], samples[i+1:hi+1]
         if not before or len(after) < 2:
             continue
         ft, a = (before[-approach_samples:] if approach_samples else before)[0]
@@ -35,39 +41,40 @@ def _rebounds(samples, fps, scale, *, lookaround_s=0.15, approach_samples=None):
         if (min(descent, ascent) < 4.5 * scale or peak[1] < before[-1][1][1] + scale
                 or after[0][1][1] > peak[1] - scale):
             continue
-        if (descent / (frame - ft) < 2.3 * scale * 30 / fps
-                or ascent / (gt - frame) < 2.3 * scale * 30 / fps):
+        incoming = 30 * (times[frame] - times[ft])
+        outgoing = 30 * (times[gt] - times[frame])
+        if min(descent / incoming, ascent / outgoing) < 2.3 * scale:
             continue
         # A horizontal reversal or a discontinuous jump usually indicates a
         # paddle contact or a switch to a different tracked object.
         if ((peak[0] - a[0]) * (b[0] - peak[0]) < -(3 * scale) ** 2
-                or max(dist(a, peak) / (frame - ft), dist(peak, b) / (gt - frame)) > 70 * scale * 30 / fps):
+                or max(dist(a, peak) / incoming, dist(peak, b) / outgoing) > 70 * scale):
             continue
-        yield frame, peak, descent / (frame - ft) + ascent / (gt - frame)
+        yield frame, peak, descent / incoming + ascent / outgoing
 
 
-def _near_player_body(pixel, players):
+def _near_player_body(pixel, players, *, include_reach=False):
     x, y = pixel
     for player in players:
         box = player.get("box")
         if box and len(box) == 4:
             left, top, right, bottom = box
-            if left - 4 <= x <= right + 4 and top <= y <= bottom - 0.18 * (bottom - top):
+            reach = max(4, 0.35 * (right - left)) if include_reach else 4
+            if left - reach <= x <= right + reach and top <= y <= bottom - 0.20 * (bottom - top):
                 return True
     return False
 
 
-def _missing_contact_seeds(samples, fps, scale):
-    max_gap = max(3, round(0.18 * fps))
+def _missing_contact_seeds(samples, times, scale):
     for a, b, c, d in zip(samples, samples[1:], samples[2:], samples[3:]):
-        gap = c[0] - b[0]
-        if not 2 <= gap <= max_gap or max(b[0] - a[0], d[0] - c[0]) > max_gap:
+        ta, tb, tc, td = (times[item[0]] for item in (a, b, c, d))
+        if c[0] - b[0] < 2 or max(tb-ta, tc-tb, td-tc) > 0.18:
             continue
-        incoming = (b[1][1] - a[1][1]) / (b[0] - a[0])
-        outgoing = (c[1][1] - d[1][1]) / (d[0] - c[0])
-        if min(incoming, outgoing) < 3 * scale * 30 / fps:
+        incoming = (b[1][1] - a[1][1]) / (tb-ta)
+        outgoing = (c[1][1] - d[1][1]) / (td-tc)
+        if min(incoming, outgoing) < 3 * scale * 30:
             continue
-        if dist(b[1], c[1]) / gap > 45 * scale * 30 / fps:
+        if dist(b[1], c[1]) / (tc-tb) > 45 * scale * 30:
             continue
         yield (b[0] + c[0]) // 2, tuple((x + y) / 2 for x, y in zip(b[1], c[1]))
 
@@ -103,17 +110,15 @@ def _recheck(capture, detector, stream, seed, radius, fps):
     return sorted(samples.items())
 
 
-def _baseline_occlusions(samples, calibrator, fps, scale):
+def _baseline_occlusions(samples, calibrator, times, scale):
     """Find short gaps with motion toward the floor followed by a rising ball."""
-    min_gap = max(3, round(0.18 * fps))
-    max_gap = round(0.42 * fps)
     for a, b, c, d in zip(samples, samples[1:], samples[2:], samples[3:]):
-        gap = c[0] - b[0]
-        if not min_gap < gap <= max_gap or max(b[0] - a[0], d[0] - c[0]) > min_gap:
+        ta, tb, tc, td = (times[item[0]] for item in (a, b, c, d))
+        gap = tc - tb
+        if not 0.18 < gap <= 0.42 or max(tb-ta, td-tc) > 0.18:
             continue
-        incoming = (b[1][1] - a[1][1]) / (b[0] - a[0])
-        outgoing = (c[1][1] - d[1][1]) / (d[0] - c[0])
-        if incoming < 2.3 * scale or outgoing <= 0 or c[1][1] >= b[1][1]:
+        incoming = (b[1][1] - a[1][1]) / (tb-ta)
+        if incoming < 2.3 * scale * 30 or d[1][1] >= c[1][1] or c[1][1] >= b[1][1]:
             continue
         x, y = calibrator.pixel_to_court_ft(*b[1]) or (float("inf"), float("inf"))
         if not (-4 <= x <= CourtGeometry.WIDTH_FT + 4
@@ -122,7 +127,7 @@ def _baseline_occlusions(samples, calibrator, fps, scale):
         lateral = c[1][0] - b[1][0]
         if not (a[1][0] - b[1][0]) * lateral < 0 or (d[1][0] - c[1][0]) * lateral <= 0:
             continue
-        if dist(b[1], c[1]) <= 45 * scale * 30 / fps * gap:
+        if dist(b[1], c[1]) <= 45 * scale * 30 * gap:
             yield b, c
 
 
@@ -164,7 +169,7 @@ def _moving_ball_colors(crop, previous, color, scale):
             and np.count_nonzero((labels == i) & (motion >= 17)) >= min(3, stat[4])]
 
 
-def _recheck_occlusion(capture, detector, stream, left, right, scale):
+def _recheck_occlusion(capture, detector, stream, left, right, scale, times):
     first, a = left
     last, b = right
     if not seek_replay_frame(capture, first, stream):
@@ -181,7 +186,7 @@ def _recheck_occlusion(capture, detector, stream, left, right, scale):
         ok, image = capture.read()
         if not ok:
             break
-        fraction = (frame - first) / (last - first)
+        fraction = (times[frame] - times[first]) / (times[last] - times[first])
         x = round(a[0] + fraction * (b[0] - a[0]))
         y = round((a[1] + b[1]) / 2)
         x0, x1 = max(0, x - radius), min(w, x + radius)
@@ -202,43 +207,202 @@ def _recheck_occlusion(capture, detector, stream, left, right, scale):
     return hits
 
 
-def _replay_event(stream, calibrator, fps, frame, pixel, acceleration):
-    if _near_player_body(pixel, stream[frame].get("players", [])):
+def _gap_measurements(capture, observations, times, scale):
+    """Read short detector outages in one forward pass, including track restarts.
+
+    A chord between detections only defines the search area. Never use its
+    interpolated positions as observations. Require a unique moving spot
+    consistent with the color of the ball at the ends of the gap.
+    """
+    gaps = [(a, b) for a, b in zip(observations, observations[1:])
+            if b[0] > a[0] + 1 and times[b[0]] - times[a[0]] <= 0.60
+            and abs(b[1][0] - a[1][0]) >= 6 * scale
+            and dist(a[1], b[1]) <= 1500 * scale * (times[b[0]] - times[a[0]])]
+    if not gaps or not hasattr(capture, "grab"):
+        return {}
+    recovered = {}
+    current = -1
+    for (left, a), (right, b) in gaps:
+        crops = []
+        while current < left:
+            if not capture.grab():
+                return recovered
+            current += 1
+        ok, previous = capture.retrieve()
+        if not ok:
+            return recovered
+        height, width = previous.shape[:2]
+        colors = [_ball_color(previous, a)]
+        while current < right:
+            ok, image = capture.read()
+            if not ok:
+                return recovered
+            current += 1
+            if current == right:
+                colors.append(_ball_color(image, b))
+                break
+            fraction = (times[current] - times[left]) / (times[right] - times[left])
+            x, y = [round(u + fraction * (v-u)) for u, v in zip(a, b)]
+            rx = round(17 * scale + 0.14 * abs(b[0] - a[0]))
+            ry = round(38 * scale + 0.24 * abs(b[1] - a[1]))
+            x0, x1 = max(0, x-rx), min(width, x+rx)
+            y0, y1 = max(0, y-ry), min(height, y+ry)
+            if x1 - x0 > 5 and y1 - y0 > 5:
+                crops.append((current, x0, y0, image[y0:y1, x0:x1].copy(),
+                              previous[y0:y1, x0:x1].copy()))
+            previous = image
+        color = max((c for c in colors if c is not None), key=lambda c: c[1], default=None)
+        if color is None:
+            continue
+        # Motion blur reduces saturation on the fastest leg.
+        color = (color[0], min(color[1], 135), color[2])
+        for frame, x0, y0, crop, prior in crops:
+            points = _moving_ball_colors(crop, prior, color, scale)
+            if len(points) == 1:
+                x, y = points[0]
+                recovered[frame] = (x + x0, y + y0)
+    return recovered
+
+
+def _gap_impacts(observations, recovered, times, scale, calibrator):
+    """Confirm a rebound at either edge or inside a short tracking outage."""
+    if not recovered:
+        return
+    samples = sorted(observations + list(recovered.items()))
+    for i in range(2, len(samples)-2):
+        window = samples[i-2:i+3]
+        measured = sum(f in recovered for f, _ in window)
+        if not 1 <= measured <= 3:
+            continue
+        frame, pixel = window[2]
+        landing = calibrator.pixel_to_court_ft(*pixel)
+        if not landing:
+            continue
+        near = CourtGeometry.NET_Y_FT < landing[1] < CourtGeometry.LENGTH_FT
+        timed = [(times[f], p) for f, p in window]
+        if not lateral_rebound(timed, scale, near_court=near):
+            continue
+        # A late rise after a small slowdown is not a continuing perspective
+        # descent. Let the visible turn take priority.
+        if window[3][1][1] > pixel[1] and i+3 < len(samples):
+            next_frame, following = samples[i+3]
+            if times[next_frame] - times[window[4][0]] <= 0.12 and following[1] < window[4][1][1]:
+                continue
+        dt, dy = np.diff([t for t, _ in timed]), np.diff([p[1] for _, p in timed])
+        velocity = dy / (30 * dt)
+        yield window, np.mean(velocity[:2]) - np.mean(velocity[2:])
+
+
+def _replay_event(stream, calibrator, times, frame, pixel, acceleration, samples, *, motion=False):
+    players = stream[frame].get("players", [])
+    center = next(i for i, (f, _) in enumerate(samples) if f == frame)
+    local = samples[max(0, center-2):center+3]
+    timed = [(times[f], p) for f, p in local]
+    timestamp, _, contact = _contact_intersection(timed, min(center, 2))
+    right = bisect_left(times, timestamp)
+    offset = right - frame
+    if right and times[right] != timestamp:
+        offset -= (times[right] - timestamp) / (times[right] - times[right-1])
+    point = calibrator.pixel_to_court_ft(*contact)
+    if not point:
         return None
-    point = calibrator.pixel_to_court_ft(*pixel)
-    if (point is None or not all(isfinite(p) for p in point)
+    near = point[1] > CourtGeometry.NET_Y_FT
+    scale = max(0.45, calibrator.get_court_pixel_scale())
+    # For V-turn replays, if the already-observed stream has an immediate
+    # neighboring detection strictly lower in the image, this frame is not the
+    # true local bottom (e.g., patch recheck dropped the real peak on a volley).
+    if not motion:
+        for nb in (frame - 1, frame + 1):
+            if 0 <= nb < len(stream) and abs(times[nb] - times[frame]) <= 0.06:
+                obs_nb = observed_pixel(stream[nb])
+                if obs_nb is not None and obs_nb[1] > pixel[1] + 2.0 * scale:
+                    return None
+    # Depth separation can explain overlap on the near side or a far kitchen
+    # bounce seen behind a near-court player's head edge.
+    overlaps = any(_near_player_body(p, players, include_reach=motion) for p in (pixel, contact))
+    foreground_far_bounce = (
+        overlaps
+        and not near
+        and SavitzkyGolayBounceAnalyzer._is_foreground_occlusion_ground_bounce(
+            stream, np.asarray(times), frame, contact, pixel, point, players, scale
+        )
+    )
+    if overlaps and not foreground_far_bounce and not (motion and near and away_from_receivers(point, players)):
+        return None
+    if _near_player_body(pixel, players, include_reach=True):
+        # An outstretched paddle contact beside a near-court player's upper body
+        # projects past the net on Z=0 because the ball is airborne (not a far
+        # floor bounce behind a foreground player's head).
+        if not near and not SavitzkyGolayBounceAnalyzer._is_foreground_occlusion_ground_bounce(
+            stream, np.asarray(times), frame, contact, pixel, point, players, scale
+        ):
+            for p in players:
+                p_ft = p.get("court_ft")
+                if p_ft and p_ft[1] > CourtGeometry.NET_Y_FT and _near_player_body(pixel, [p], include_reach=True):
+                    return None
+        # A paddle just outside the body box (even when an airborne volley near the
+        # kitchen projects slightly across the net) either launches the ball much
+        # faster upward than it arrived or sharply collapses horizontal speed.
+        ta, a = timed[0]
+        tb, b = timed[-1]
+        dt_in = max(1e-3, times[frame] - ta)
+        dt_out = max(1e-3, tb - times[frame])
+        down = (pixel[1] - a[1]) / dt_in
+        up = (pixel[1] - b[1]) / dt_out
+        dx_in = (pixel[0] - a[0]) / dt_in
+        dx_out = (b[0] - pixel[0]) / dt_out
+        if up > 1.75 * max(down, 1.0):
+            return None
+        if abs(dx_in) > 120.0 * scale and (dx_out / dx_in) < 0.35:
+            return None
+    if (not all(isfinite(p) for p in point)
             or not (-6 <= point[0] <= CourtGeometry.WIDTH_FT + 6
                     and -8 <= point[1] <= CourtGeometry.LENGTH_FT + 8)):
         return None
+    if SavitzkyGolayBounceAnalyzer.is_pre_serve_dribble(stream, np.asarray(times), frame, point, scale):
+        return None
     ball = stream[frame].get("ball") or {}
-    event = BounceEvent(frame, float(stream[frame].get("timestamp_s", frame / fps)),
-                        0.0, pixel, point, True, 0.78, acceleration, float(ball.get("speed_mph", 0)))
-    return {**event.to_dict(), "source": "bounce_replay"}
+    event = BounceEvent(frame, timestamp, offset, contact, point, True, 0.78, acceleration,
+                        float(ball.get("speed_mph", 0)))
+    return {**event.to_dict(), "source": "bounce_replay", "observed_pixel": list(pixel)}
 
 
 def recover_bounces(video_path, detector, stream, existing, calibrator, fps):
     """Add verified rebounds in frames the main trajectory pass missed."""
     if not calibrator.result.calibrated or not hasattr(detector, "detect_patch"):
         return []
-    min_gap = max(3, round(0.2 * fps))
+    times = stream_times(stream, fps)
     occupied = [int(event["frame_idx"]) for event in existing]
+
+    def occupied_near(frame):
+        return any(abs(times[frame] - times[f]) < 0.20 for f in occupied)
+
     scale = max(0.45, calibrator.get_court_pixel_scale())
     observations = _observed_pixels(stream, 0, len(stream))
-    possible = [(frame, pixel) for frame, pixel, _ in _rebounds(observations, fps, scale)]
-    possible.extend(_missing_contact_seeds(observations, fps, scale))
+    if len(observations) < 2:
+        return []
+    possible = [(frame, pixel) for frame, pixel, _ in _rebounds(observations, times, scale)]
+    possible.extend(_missing_contact_seeds(observations, times, scale))
     seeds = sorted({
         frame for frame, pixel in possible
-        if not any(abs(frame - f) < min_gap for f in occupied)
+        if not occupied_near(frame)
         and not _near_player_body(pixel, stream[frame].get("players", []))
     })
-    occlusions = list(_baseline_occlusions(observations, calibrator, fps, scale))
-    if not seeds and not occlusions:
-        return []
+    occlusions = list(_baseline_occlusions(observations, calibrator, times, scale))
     capture = cv2.VideoCapture(str(video_path))
     results = []
     try:
+        recovered = _gap_measurements(capture, observations, times, scale)
+        for window, acceleration in _gap_impacts(observations, recovered, times, scale, calibrator):
+            frame, pixel = window[2]
+            if not occupied_near(frame):
+                event = _replay_event(stream, calibrator, times, frame, pixel, acceleration, window, motion=True)
+                if event:
+                    event["motion_replay"] = True
+                    results.append(event)
+                    occupied.append(frame)
         for seed in seeds:
-            if any(abs(seed - f) < min_gap for f in occupied):
+            if occupied_near(seed):
                 continue
             for radius in (max(36, round(55 * scale)), max(52, round(78 * scale))):
                 samples = _recheck(capture, detector, stream, seed, radius, fps)
@@ -246,30 +410,29 @@ def recover_bounces(video_path, detector, stream, existing, calibrator, fps):
                 for item in samples:
                     if not unique or dist(item[1], unique[-1][1]) >= 0.7:
                         unique.append(item)
-                for frame, pixel, acceleration in _rebounds(unique, fps, scale):
-                    if abs(frame - seed) > 2:
+                for frame, pixel, acceleration in _rebounds(unique, times, scale):
+                    if abs(times[frame] - times[seed]) > 0.10 or occupied_near(frame):
                         continue
-                    event = _replay_event(stream, calibrator, fps, frame, pixel, acceleration)
+                    event = _replay_event(stream, calibrator, times, frame, pixel, acceleration, unique)
                     if event is None:
                         continue
                     results.append(event)
                     occupied.append(frame)
                     break
-                if any(abs(seed - f) < min_gap for f in occupied):
+                if occupied_near(seed):
                     break
         for left, right in occlusions:
-            if any(left[0] - min_gap < f < right[0] + min_gap for f in occupied):
+            if any(times[left[0]] - 0.20 < times[f] < times[right[0]] + 0.20 for f in occupied):
                 continue
-            hits = _recheck_occlusion(capture, detector, stream, left, right, scale)
+            hits = _recheck_occlusion(capture, detector, stream, left, right, scale, times)
             if len(hits) < 2:
                 continue
-            span = round(0.25 * fps)
             neighbors = [item for item in observations
-                         if left[0] - span <= item[0] <= right[0] + span]
+                         if times[left[0]] - 0.25 <= times[item[0]] <= times[right[0]] + 0.25]
             samples = sorted(neighbors + hits)
             recovered_frames = {f for f, _ in hits}
             for frame, pixel, acceleration in _rebounds(
-                samples, fps, scale, lookaround_s=0.32, approach_samples=3
+                samples, times, scale, lookaround_s=0.32, approach_samples=3
             ):
                 if frame not in recovered_frames:
                     continue
@@ -280,7 +443,7 @@ def recover_bounces(video_path, detector, stream, existing, calibrator, fps):
                 if any((q[1] - p[1]) * (1 if k < frame else -1) < -3 * scale
                        for (k, p), (_, q) in zip(gap, gap[1:])):
                     continue
-                event = _replay_event(stream, calibrator, fps, frame, pixel, acceleration)
+                event = _replay_event(stream, calibrator, times, frame, pixel, acceleration, samples)
                 if event:
                     event["occlusion_replay"] = True
                     results.append(event)

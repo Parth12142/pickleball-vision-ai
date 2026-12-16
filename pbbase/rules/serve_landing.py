@@ -32,16 +32,31 @@ def _serving_box(track, frames, landing, fps, landing_frame=None):
         return None
     flight = [(f, p) for f, p in track if f <= crossing_frame]
     max_gap = max(1, round(0.12 * fps))
-    if any(g - f > max_gap or dist(a, b) * fps > 180 * (g - f)
+    if any(g - f > max_gap or dist(a, b) * fps > 300 * (g - f)
            for (f, a), (g, b) in zip(flight, flight[1:])):
         return None
+    # Anchor the server check around the serve launch (allowing a pre-serve hold
+    # or toss at the baseline before the ball accelerates toward the net).
+    launch_frame = first
+    for f_pt, pt in flight:
+        if dist(pt, origin) <= 3.5:
+            launch_frame = f_pt
+        else:
+            break
     boxes = set()
     for frame, ball in flight:
-        if frame - first > round(0.25 * fps):
+        if frame < launch_frame - round(0.15 * fps):
+            continue
+        if frame - launch_frame > round(0.25 * fps):
             break
         for player in frames[frame].get("players", []):
             pos = player.get("court_ft")
-            if (not pos or player.get("is_coasting") or abs(pos[1] - baseline) > 4
+            if not pos or player.get("is_coasting"):
+                continue
+            # Servers legitimately stand up to ~7 ft behind the painted baseline,
+            # whereas players deep inside the court cannot be serving.
+            behind = (pos[1] - baseline) if near else (baseline - pos[1])
+            if (not (-3.5 <= behind <= 7.5)
                     or abs(pos[0] - _CENTER_X) <= _MIN_LINE_MARGIN_FT or dist(pos, ball) > 5):
                 continue
             boxes.add("RIGHT" if (pos[0] > _CENTER_X) == near else "LEFT")

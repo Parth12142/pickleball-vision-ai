@@ -42,8 +42,10 @@ if ROOT_DIR not in sys.path:
 import cv2
 import numpy as np
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
+from pbbase.rules.general_scoring import rally_contact_timelines
 from pbbase.pipeline import BasePerceptionPipeline, clip_lab_model_options
 from pbbase.review_reuse import matching_review
+from pbbase.video_ingest import convert_webm_to_mp4
 from frontend import clip_score_review
 from frontend.website_runs import index_upload
 import pbbase.patch_env
@@ -578,8 +580,10 @@ def run_pipeline_worker(
     global PIPELINE_STATUS
     from pbbase.rules.basic_scoring import score_clip_rallies
     from pbbase.rules.match_tracker import MatchScoreTracker
-    from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions
-    from pbbase.rules.score_timeline import apply_score_timeline
+    from pbbase.rules.general_scoring import (
+        inferred_timeline_events, no_rally_detected, report_score_decisions, serve_landing_reviews,
+    )
+    from pbbase.rules.score_timeline import apply_score_timeline, sync_multi_rally_two_bounce
     from run_base import verify_and_refine_telemetry
 
     serving_team_ab = _normalize_serving_team(serving_team)
@@ -662,6 +666,7 @@ def run_pipeline_worker(
                 meta["height"] if meta else None,
             ),
             multiscale=multiscale,
+            device=os.environ.get("PICKVIZ_DEVICE", "auto"),
             render_minimap=True,
         )
 
@@ -708,8 +713,12 @@ def run_pipeline_worker(
             serving_team_ab = detected_serving or "A"
             srv_num = 2
 
+        opening_serve_ok = any(
+            not r.get("debug_only") and (r.get("serve_landing") or {}).get("opening_supported")
+            for r in serve_landing_reviews(telem)
+        )
         rule_res = MatchScoreTracker().analyze_clip_telemetry(
-            telem, assume_serve_start=False, initial_serving_team=serving_team_ab, enable_nvz_faults=False
+            telem, assume_serve_start=opening_serve_ok, initial_serving_team=serving_team_ab, enable_nvz_faults=False
         )
         frame_rules = rule_res["frame_rules"]
         for rule in frame_rules:
@@ -729,6 +738,7 @@ def run_pipeline_worker(
             highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
             no_rally=not events and no_rally_detected(telem),
         )
+        sync_multi_rally_two_bounce(frame_rules, telem.get("bounces", []), audit)
 
         with open(score_report_path, "w", encoding="utf-8") as dst:
             json.dump({
@@ -745,6 +755,8 @@ def run_pipeline_worker(
                 "truncated": summary["truncated"],
                 "suggested_outcome": suggestions[0] if suggestions else None,
                 "suggested_outcomes": suggestions,
+                "rally_contacts": rally_contact_timelines(telem, decisions),
+                "inference_device": summary.get("inference_device"),
             }, dst, indent=2)
 
         _update_job_status(
@@ -780,6 +792,7 @@ def run_pipeline_worker(
                 "nvz_fault": bool(nvz_sum.get("fault_detected")),
                 "suggested_outcome": suggestions[0] if suggestions else None,
                 "suggested_outcomes": suggestions,
+                "inference_device": summary.get("inference_device"),
             },
             error=None,
         )
@@ -1240,8 +1253,11 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             if ext not in (".mp4", ".webm", ".mov"):
                 return self.send_json(400, {"ok": False, "error": "Choose an MP4, MOV, or WebM video."})
             auto_run = (self.headers.get("X-Auto-Run", "true") or "true").strip().lower() != "false"
-            base = f"upload_{secrets.token_hex(12)}{ext}"
+            token = secrets.token_hex(12)
+            base = f"upload_{token}{ext}"
             path = os.path.join(ROOT_DIR, "clips", base)
+            converted_path = None
+            ingest_info = None
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 remaining = length
@@ -1252,13 +1268,31 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                             raise ValueError("Upload was interrupted. Please try again.")
                         video.write(chunk)
                         remaining -= len(chunk)
+                if ext == ".webm":
+                    mp4_base = f"upload_{token}.mp4"
+                    mp4_path = os.path.join(ROOT_DIR, "clips", mp4_base)
+                    ingest_info = convert_webm_to_mp4(path, mp4_path)
+                    if ingest_info is not None and os.path.exists(mp4_path):
+                        converted_path = mp4_path
+                        try:
+                            os.remove(path)
+                        except OSError:
+                            pass
+                        base = mp4_base
+                        path = mp4_path
                 meta = get_clip_metadata(path)
                 if not meta:
                     raise ValueError("We could not read that video. Please try another file.")
                 extract_frame0_path(base)
                 index_upload(ROOT_DIR, base, original_name=decoded_fname)
+                extra = {
+                    "metadata": meta,
+                    "converted_from_webm": bool(ingest_info),
+                    "ingest": ingest_info,
+                    "quality_warning": ingest_info.get("warning") if ingest_info else None,
+                }
                 if not auto_run:
-                    return self.send_json(201, {"ok": True, "clip": base, "staged_only": True, "metadata": meta})
+                    return self.send_json(201, {"ok": True, "clip": base, "staged_only": True, **extra})
                 accepted, code, payload = _enqueue_pipeline_job(
                     base,
                     run_pipeline_worker,
@@ -1266,10 +1300,14 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                     initial_status="Starting analysis...",
                     initial_pct=5,
                 )
-                return self.send_json(code, {**payload, "metadata": meta})
+                return self.send_json(code, {**payload, **extra})
             except Exception as exc:
-                if os.path.exists(path):
-                    os.remove(path)
+                for cleanup in (path, converted_path):
+                    if cleanup and os.path.exists(cleanup):
+                        try:
+                            os.remove(cleanup)
+                        except OSError:
+                            pass
                 return self.send_json(400, {"ok": False, "error": str(exc)})
 
         if parsed == "/api/coach/analyze":
@@ -1310,6 +1348,10 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                                 raise CoachInputError("Upload was interrupted before completion. Please try again.")
                             fp.write(chunk)
                             remaining -= len(chunk)
+                    if ext == ".webm":
+                        mp4_file = Path(directory) / "stroke.mp4"
+                        if convert_webm_to_mp4(str(clip_file), str(mp4_file)):
+                            clip_file = mp4_file
                     res = analyze_stroke_clip(
                         clip_path=str(clip_file),
                         stroke=stroke,

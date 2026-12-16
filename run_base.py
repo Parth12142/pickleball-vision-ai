@@ -30,7 +30,9 @@ from pbbase.rules import MatchScoreTracker
 from pbbase.rules.basic_scoring import score_clip_rallies
 from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions
 from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
+from pbbase.tracking.contacts import contact_timeline
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
+from pbbase.tracking.timing import stream_times
 from scripts.render_broadcast_animation import apply_confirmed_score
 
 DEFAULT_CONFIG_PATH = os.path.join(PROJECT_ROOT, "config.yaml")
@@ -284,6 +286,7 @@ def verify_and_refine_telemetry(
     # 3. Bounce vs. paddle disambiguation & apron bounds check
     kept_bounces = []
     demoted_bounces = 0
+    times_arr = stream_times(stream, fps)
     for b in telem.get("bounces", []):
         if not b.get("is_ground_bounce", True):
             kept_bounces.append(b)
@@ -298,23 +301,23 @@ def verify_and_refine_telemetry(
             refined = True
             continue
 
-        in_paddle_zone = False
-        if px and 0 <= fi < len(stream):
-            for player in stream[fi].get("players", []):
-                box = player.get("box")
-                if not box or len(box) < 4:
-                    continue
-                bx1, by1, bx2, by2 = box
-                bw = max(12.0 * norm_s, bx2 - bx1)
-                bh = max(20.0 * norm_s, by2 - by1)
-                reach = max(16.0 * norm_s, 0.35 * bw)
-                if (bx1 - reach) <= float(px[0]) <= (bx2 + reach) and by1 <= float(px[1]) <= (by2 - 0.20 * bh):
-                    in_paddle_zone = True
-                    break
-
-        clear_rebound = SavitzkyGolayBounceAnalyzer._clear_ground_rebound(stream, fi, norm_s)
-        if (in_paddle_zone and not clear_rebound and b.get("source") != "bounce_replay"
-                and not SavitzkyGolayBounceAnalyzer._clear_perspective_rebound(stream, fi, cft, norm_s, fps)):
+        obs_px = (stream[fi].get("ball") or {}).get("pixel") if 0 <= fi < len(stream) else None
+        is_ground_ok = (
+            b.get("source") == "bounce_replay"
+            or not (px and 0 <= fi < len(stream))
+            or SavitzkyGolayBounceAnalyzer.is_ground_contact(
+                stream,
+                times_arr,
+                fi,
+                (float(px[0]), float(px[1])),
+                obs_px,
+                (float(cft[0]), float(cft[1])),
+                None,
+                norm_s,
+                fps,
+            )
+        )
+        if not is_ground_ok:
             demoted_bounces += 1
             if 0 <= fi < len(stream):
                 stream[fi]["bounce"] = None
@@ -328,6 +331,7 @@ def verify_and_refine_telemetry(
 
     # 4. Scoreboard / rally-outcome consistency
     if refined:
+        telem["contact_timeline"] = contact_timeline(stream, telem.get("bounces", []), fps)
         rule_res = MatchScoreTracker().analyze_clip_telemetry(telem, assume_serve_start=None)
 
     frame_rules = rule_res.get("frame_rules", [])

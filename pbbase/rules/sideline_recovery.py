@@ -5,8 +5,10 @@ from math import dist
 import cv2
 import numpy as np
 
-from pbbase.court.homography import CourtGeometry
+from pbbase.court.homography import CourtCalibrator, CourtGeometry
+from pbbase.court.painted_lines import _line_match
 from pbbase.rules.baseline_recovery import _past_far_players
+from pbbase.rules.general_scoring import court_team, outside_distance
 from pbbase.rules.net_recovery import _player_sides
 from pbbase.rules.shot_replay import direct_pixels, player_occlusion
 from pbbase.tracking.bounce_replay import _ball_color, _moving_ball_colors
@@ -439,4 +441,124 @@ def observed_wide_exit(track, bounces, frames, court, projection, fps, path):
     crossing = next((k for k, (px, _) in shot if (px - post) * direction > 0.07 * width), None)
     if crossing is not None:
         return hitter, crossing, more[-1][0]
+    return None
+
+
+def observed_painted_close_out(track, bounces, frames, court, fps, video_path, *, crossed_fn, returned_fn):
+    """Confirm a tight 0.15-0.55 ft out bounce directly against the painted boundary line.
+
+    Instead of lowering the global 0.50 ft calibration threshold (which risks
+    calling close IN line shots OUT when pins drift by a few pixels), this
+    measures the bounce pixel directly against the painted white line in the
+    actual bounce frame, requiring a sharp observed V-bounce and sustained
+    outward motion after impact.
+    """
+    if not video_path or not track or not bounces or not court.get("calibrated"):
+        return None
+    corners = court.get("corners_px")
+    if not corners or len(corners) != 4:
+        return None
+
+    corners_arr = np.asarray(corners, dtype=np.float32)
+    center = corners_arr.mean(axis=0)
+    cal = CourtCalibrator(corners)
+    W, L = CourtGeometry.WIDTH_FT, CourtGeometry.LENGTH_FT
+    previous = track[0][0] - 1
+
+    for bounce in bounces:
+        f_b = int(bounce["frame_idx"])
+        pt = bounce.get("court_ft")
+        px = bounce.get("pixel")
+        prior = previous
+        previous = f_b
+        if not pt or not px:
+            continue
+        out_d = outside_distance(pt)
+        if not (0.15 <= out_d <= 0.55):
+            continue
+        if not crossed_fn(track, f_b, pt, prior, fps) or returned_fn(track, f_b, pt, fps):
+            continue
+
+        b_row = (frames.get(f_b) or {}).get("ball") or {}
+        tid = b_row.get("track_id")
+        if tid is None or b_row.get("interpolated") or b_row.get("gap_redetected") or not b_row.get("pixel"):
+            continue
+        pre = [
+            (f, frames[f]["ball"]["pixel"])
+            for f in range(f_b - max(3, round(0.14 * fps)), f_b)
+            if f in frames and (frames[f].get("ball") or {}).get("pixel")
+            and not frames[f]["ball"].get("interpolated")
+            and not frames[f]["ball"].get("gap_redetected")
+            and frames[f]["ball"].get("track_id") == tid
+        ]
+        post = [
+            (f, frames[f]["ball"]["pixel"])
+            for f in range(f_b + 1, f_b + max(6, round(0.32 * fps)) + 1)
+            if f in frames and (frames[f].get("ball") or {}).get("pixel")
+            and not frames[f]["ball"].get("interpolated")
+            and not frames[f]["ball"].get("gap_redetected")
+            and frames[f]["ball"].get("track_id") == tid
+        ]
+        if len(pre) < 2 or len(post) < 3:
+            continue
+        gap_lim = max(2, round(0.08 * fps))
+        if f_b - pre[-1][0] > gap_lim or post[0][0] - f_b > gap_lim:
+            continue
+        if not (pre[-2][1][1] < pre[-1][1][1] < px[1] and px[1] - pre[-1][1][1] >= 2.0):
+            continue
+        if min(p[1] for _, p in post[:3]) > px[1] - 3.0:
+            continue
+
+        x, y = pt
+        edges = []
+        if x < 0:
+            edges.append(("left_sideline", corners_arr[0], corners_arr[3], (0.0, y), (-1.0, y)))
+        elif x > W:
+            edges.append(("right_sideline", corners_arr[1], corners_arr[2], (W, y), (W + 1.0, y)))
+        if y < 0:
+            edges.append(("far_baseline", corners_arr[0], corners_arr[1], (x, 0.0), (x, -1.0)))
+        elif y > L:
+            edges.append(("near_baseline", corners_arr[3], corners_arr[2], (x, L), (x, L + 1.0)))
+        if not edges:
+            continue
+
+        cap = cv2.VideoCapture(str(video_path))
+        try:
+            if not seek_replay_frame(cap, f_b, frames):
+                continue
+            ok, img = cap.read()
+        finally:
+            cap.release()
+        if not ok or img is None:
+            continue
+
+        lum = img.min(axis=2).astype(np.float32)
+        radius = max(5, round(0.013 * img.shape[1]))
+        bpx = np.asarray(px, dtype=np.float32)
+
+        for name, c_start, c_end, on_line_ft, one_ft_out in edges:
+            match = _line_match(lum, np.array([c_start, c_end]), radius)
+            if match is None:
+                continue
+            normal, offset, coverage = match
+            if coverage < 0.60:
+                continue
+            if float(center @ normal - offset) > 0:
+                normal, offset = -normal, -offset
+            outward_px = float(bpx @ normal - offset)
+            p0 = cal.court_to_pixel(*on_line_ft)
+            p1 = cal.court_to_pixel(*one_ft_out)
+            if not p0 or not p1:
+                continue
+            px_per_ft = abs(float((np.asarray(p1, dtype=np.float32) - np.asarray(p0, dtype=np.float32)) @ normal))
+            if px_per_ft < 3.0:
+                continue
+            # Ball center projects above ground contact; subtract ball radius on far_baseline.
+            effective_out_px = outward_px - (0.12 * px_per_ft if name == "far_baseline" else 0.0)
+            min_px = 4.0 if name == "far_baseline" else 6.0
+            if effective_out_px < max(min_px, 0.25 * px_per_ft):
+                continue
+            post_out = [float(np.asarray(p, dtype=np.float32) @ normal - offset) for _, p in post[:5]]
+            if post_out[-1] > outward_px + 2.0 and min(post_out) >= outward_px - 2.0:
+                return f_b, court_team(pt), "OUT_OF_BOUNDS"
     return None

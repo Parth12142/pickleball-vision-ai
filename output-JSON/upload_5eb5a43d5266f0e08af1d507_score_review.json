@@ -1,0 +1,145 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_5eb5a43d5266f0e08af1d507.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 88,
+      "winner_team": "A",
+      "reason": "NET_FAULT",
+      "source": "reviewed",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_POINT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 107,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 88,
+    "winner_team": "A",
+    "fault_type": "NET_FAULT",
+    "reason": "NET_FAULT",
+    "rally_window": [
+      0,
+      87
+    ],
+    "prediction_basis": "ball lost f88\u2013106 while approaching or near the net (confidence 0.20)",
+    "review_feedback": {
+      "reason": "NET_FAULT",
+      "matching_clips": 5
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 88,
+      "winner_team": "A",
+      "fault_type": "NET_FAULT",
+      "reason": "NET_FAULT",
+      "rally_window": [
+        0,
+        87
+      ],
+      "prediction_basis": "ball lost f88\u2013106 while approaching or near the net (confidence 0.20)",
+      "review_feedback": {
+        "reason": "NET_FAULT",
+        "matching_clips": 5
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        88
+      ],
+      "events": [
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 20,
+          "timestamp_s": 0.7858,
+          "court_ft": [
+            4.21,
+            49.61
+          ],
+          "pixel": [
+            390.65,
+            765.01
+          ]
+        },
+        {
+          "frame_idx": 45,
+          "timestamp_s": 1.869,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 2,
+          "pixel": [
+            538.2,
+            637.0
+          ],
+          "upward_reversal": true,
+          "impulse": 7.049
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 65,
+          "timestamp_s": 2.7594,
+          "court_ft": [
+            15.92,
+            1.52
+          ],
+          "pixel": [
+            800.67,
+            201.49
+          ]
+        },
+        {
+          "frame_idx": 71,
+          "timestamp_s": 3.002,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 2,
+          "pixel": [
+            819.6,
+            121.2
+          ],
+          "upward_reversal": false,
+          "impulse": 3.595
+        },
+        {
+          "kind": "net_fault",
+          "frame_idx": 88,
+          "timestamp_s": 3.7,
+          "winner_team": "A"
+        }
+      ]
+    }
+  ],
+  "inference_device": "cpu",
+  "manual_reviewed_at_ns": 1797400315162960107
+}

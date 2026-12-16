@@ -5,6 +5,7 @@ from math import dist
 from pbbase.court.homography import CourtGeometry
 from pbbase.rules.exchange_replay import replay_return
 from pbbase.rules.general_scoring import GROUPED_REVIEW_PREFIX, court_team
+from pbbase.rules.player_state import resetting
 from pbbase.rules.net_recovery import _net_section, net_projection
 from pbbase.rules.shot_replay import direct_pixels, replay_high_exchange
 
@@ -26,10 +27,8 @@ def opening_serve_from_reception(track, frames, bounces, fps):
     landing_depth = y if receiver == "B" else length - y
     # A clip can begin just after the serve has crossed the net, so an airborne
     # ball projects well past the net while still travelling deep into the box.
-    in_flight = (
-        abs(track[0][1][1] - CourtGeometry.NET_Y_FT) <= 3
-        or (first_depth >= 8 and first_depth - landing_depth >= 4)
-    )
+    inbound_flight = first_depth >= 8 and first_depth - landing_depth >= 4
+    in_flight = abs(track[0][1][1] - CourtGeometry.NET_Y_FT) <= 3 or inbound_flight
     if not (first - start <= fps and (in_flight or first - start >= 0.12 * fps)
             and 2 <= landing - first <= 0.60 * fps
             and landing - start <= 1.35 * fps):
@@ -39,7 +38,12 @@ def opening_serve_from_reception(track, frames, bounces, fps):
 
     # A toss or a first detection on a player is insufficient. Follow the
     # ball down and back up, still travelling into the receiver's lane.
-    pixels = direct_pixels(((f, p) for f, p in track if f <= landing + 0.2 * fps), frames)
+    raw_pixels = direct_pixels(((f, p) for f, p in track if f <= landing + 0.2 * fps), frames)
+    # Collapse consecutive identical pixels produced by VFR frame duplication.
+    pixels = []
+    for sample in raw_pixels:
+        if not pixels or sample[1] != pixels[-1][1] or sample[0] == landing:
+            pixels.append(sample)
     # A fitted sub-frame bounce can fall one sample before the visible turn.
     peaks = [i for i in range(2, len(pixels) - 2) if abs(pixels[i][0] - landing) <= 1
              and pixels[i-1][1][1] < pixels[i][1][1] > pixels[i+1][1][1]]
@@ -53,34 +57,61 @@ def opening_serve_from_reception(track, frames, bounces, fps):
                 or (q[1] - p[1]) * (1 if j < 2 else -1) <= 0):
             return None
 
-    # The serving pair waits deep on opposite wings. The receiving partner
-    # is already at the kitchen and the receiver is behind the landing.
-    roles = None
+    # The serving pair waits deep (either on opposite wings or stacked behind
+    # the diagonal baseline). The receiving partner is at the kitchen and the
+    # receiver is behind the landing.
     nvz_depth = CourtGeometry.NET_Y_FT - CourtGeometry.NVZ_DEPTH_FT
-    for f in (start, (start + landing) // 2, landing):
-        if f not in frames:
-            return None
-        players = [p for p in frames[f].get("players", []) if p.get("court_ft") and not p.get("is_coasting")]
-        if len(players) != 4:
-            return None
-        positions = {}
-        for p in players:
-            u, v = p["court_ft"]
-            depth = v if receiver == "B" else length - v
-            if -8 <= depth <= min(4, min(y, length - y)) and abs(u - x) <= 5 and (u - middle) * direction > 0:
-                role = "receiver"
-            elif nvz_depth - 5 <= depth <= nvz_depth + 3:
-                role = "partner"
-            elif length - 4 <= depth <= length + 8:
-                role = "left" if u < middle else "right"
+
+    def _matches_formation(sample_frames):
+        roles = None
+        for f in sample_frames:
+            if f not in frames:
+                return False
+            players = [p for p in frames[f].get("players", []) if p.get("court_ft") and not p.get("is_coasting")]
+            if len(players) != 4:
+                return False
+            positions = {}
+            servers = []
+            for p in players:
+                u, v = p["court_ft"]
+                depth = v if receiver == "B" else length - v
+                if -8 <= depth <= min(4, min(y, length - y)) and abs(u - x) <= 5 and (u - middle) * direction > 0:
+                    positions["receiver"] = p.get("id")
+                elif nvz_depth - 5 <= depth <= nvz_depth + 3:
+                    positions["partner"] = p.get("id")
+                elif length - 4 <= depth <= length + 8:
+                    servers.append((u, depth, p.get("id")))
+                else:
+                    return False
+            if len(servers) != 2 or "receiver" not in positions or "partner" not in positions:
+                return False
+            (u1, d1, id1), (u2, d2, id2) = sorted(servers, key=lambda item: item[0])
+            if u1 < middle <= u2:
+                positions["left"], positions["right"] = id1, id2
+            elif (inbound_flight and min(d1, d2) >= length + 0.5
+                  and (u1 - middle) * direction < 0 and (u2 - middle) * direction < 0
+                  and abs(u2 - u1) >= 2.0 and min(u1, width - u2) <= 5.0):
+                # Stacked serve: both servers stand behind the baseline on the
+                # diagonal half opposite the receiver, one near the sideline.
+                positions["stack_inner"], positions["stack_outer"] = (id1, id2) if direction < 0 else (id2, id1)
             else:
-                return None
-            positions[role] = p.get("id")
-        if (len(set(positions.values())) != 4 or None in positions.values()
-                or (roles is not None and positions != roles)):
-            return None
-        roles = positions
-    return "A" if receiver == "B" else "B"
+                return False
+            if (len(set(positions.values())) != 4 or None in positions.values()
+                    or (roles is not None and positions != roles)):
+                return False
+            roles = positions
+        return True
+
+    if _matches_formation((start, (start + landing) // 2, landing)):
+        return "A" if receiver == "B" else "B"
+    # If the far receiver was briefly missed at frame 0 before the serve arrived,
+    # verify the full 4-player formation across the observed reception flight.
+    start_players = [p for p in frames.get(start, {}).get("players", [])
+                     if p.get("court_ft") and not p.get("is_coasting")]
+    if len(start_players) < 4 and landing - first >= 4:
+        if _matches_formation((first, (first + landing) // 2, landing)):
+            return "A" if receiver == "B" else "B"
+    return None
 
 
 def _active_exchange(frames, end, start, projection, fps):
@@ -236,6 +267,31 @@ def join_continuous_play(decisions, telemetry, frames, starts, fps, video_path=N
                 event.update(serve_frame=earlier[0], serve_team=starts[earlier[0]])
         joined.append(event)
     return joined
+
+
+def allow_fallback(frames, window, fps, opening_supported, *, single_flight):
+    """Do not turn unverified between-point handling into a scoreboard event."""
+    if window[0] <= min(frames):
+        return True
+    if resetting(frames, window, fps):
+        return False
+    if opening_supported is False or (single_flight and opening_supported is not True):
+        # An unmistakable multi-exchange rally (>= 2 bounces, >= 3 s duration, and
+        # >= 3 net crossings) should still allow terminal fallback even when its
+        # opening serve was preceded by a dead-ball return or brief launch blur.
+        if single_flight or (window[1] - window[0]) < round(3.0 * fps):
+            return False
+        sides = [
+            court_team(ball["court_ft"])
+            for f in range(window[0], window[1] + 1)
+            if f in frames
+            and (ball := frames[f].get("ball")) and ball.get("court_ft")
+            and not ball.get("interpolated")
+            and abs(ball["court_ft"][1] - CourtGeometry.NET_Y_FT) >= 2.0
+        ]
+        crossings = sum(a != b for a, b in zip(sides, sides[1:]))
+        return crossings >= 3
+    return True
 
 
 def _dead_ball_toss(previous, pixels, frames, projection, fps):

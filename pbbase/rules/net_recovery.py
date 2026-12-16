@@ -8,6 +8,7 @@ import cv2
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.rules.shot_replay import direct_pixels, player_occlusion, subsequent_pixels
 from pbbase.tracking.replay import seek_replay_frame
+from pbbase.tracking.timing import sample_time
 
 
 def net_projection(telemetry):
@@ -350,25 +351,42 @@ def observed_net_mesh_drop(track, bounces, frames, projection, fps):
     """
     if not track or projection is None:
         return None
+    # Walk backwards through short, separate tracks. The approach, impact
+    # and immediate drop must belong to ONE track. A reacquired roll can
+    # corroborate a low drop but cannot supply a missing impact or stall.
     end = track[-1][0]
-    track_id = frames[end]["ball"].get("track_id")
-    if track_id is None:
-        return None
+    later = []
     pixels = []
+    track_id = None
     for f, _ in reversed(track):
         ball = frames[f]["ball"]
-        if (end - f > round(1.8 * fps) or ball.get("track_id") != track_id
-                or not ball.get("pixel") or ball.get("gap_redetected") or ball.get("interpolated")
-                or (pixels and pixels[-1][0] - f > max(3, round(0.18 * fps)))):
+        if (sample_time(frames[end], end, fps) - sample_time(frames[f], f, fps) > 3.2
+                or ball.get("track_id") is None or not ball.get("pixel")
+                or ball.get("gap_redetected") or ball.get("interpolated")):
             break
+        if pixels and (ball["track_id"] != track_id or pixels[-1][0] - f > max(3, round(0.18 * fps))):
+            result = _mesh_drop_segment(pixels[::-1], later, bounces, frames, projection, fps)
+            if result:
+                return result
+            if ball["track_id"] == track_id:
+                return None
+            later = pixels[::-1] + later
+            pixels = []
+        track_id = ball["track_id"]
         pixels.append((f, ball["pixel"]))
-    pixels.reverse()
+    return _mesh_drop_segment(pixels[::-1], later, bounces, frames, projection, fps)
+
+
+def _mesh_drop_segment(pixels, later, bounces, frames, projection, fps):
+    def elapsed(f, g):
+        return sample_time(frames[g], g, fps) - sample_time(frames[f], f, fps)
+
     if len(pixels) < 8:
         return None
 
     for i in range(2, len(pixels) - 4):
         f_imp, (x, y) = pixels[i]
-        if end - f_imp > round(0.85 * fps):
+        if not 0 < elapsed(f_imp, pixels[-1][0]) <= 0.85:
             continue
         if any(int(b["frame_idx"]) > f_imp for b in bounces):
             continue
@@ -381,47 +399,62 @@ def observed_net_mesh_drop(track, bounces, frames, projection, fps):
         if not (top + 0.16 * height <= y <= top + 0.50 * height):
             continue
 
-        lead = [p for p in pixels[:i + 1] if f_imp - p[0] <= round(0.22 * fps)]
+        lead = [p for p in pixels[:i + 1] if elapsed(p[0], f_imp) <= 0.23]
         if len(lead) < 3 or lead[0][1][1] > top - 0.12 * height:
             continue
-        if any(b[0] - a[0] > max(2, round(0.10 * fps)) or b[1][1] < a[1][1] - 0.02 * height
+        if any(not 0 < elapsed(a[0], b[0]) <= 0.11 or b[1][1] < a[1][1] - 0.02 * height
                for a, b in zip(lead, lead[1:])):
             continue
-        dt_in = f_imp - lead[0][0]
+        dt_in = elapsed(lead[0][0], f_imp)
         if dt_in <= 0:
             continue
         vx_in = (x - lead[0][1][0]) / dt_in
         vy_in = (y - lead[0][1][1]) / dt_in
         spd_in = hypot(vx_in, vy_in)
-        if spd_in * fps < 3.5 * height:
+        if spd_in < 3.5 * height:
             continue
 
         # Immediate mesh energy loss (~0.05-0.10s dwell) before gravity pulls the ball down.
-        stall_pts = [p for p in pixels[i + 1:] if p[0] - f_imp <= max(2, round(0.10 * fps))]
+        stall_pts = [p for p in pixels[i + 1:] if elapsed(f_imp, p[0]) <= 0.105]
         if len(stall_pts) < 2:
             continue
         f_st, (sx, sy) = stall_pts[-1]
-        if f_st - f_imp < max(2, round(0.05 * fps)) or not (y - 0.03 * height <= sy <= y + 0.20 * height):
+        if elapsed(f_imp, f_st) < 0.05 or not (y - 0.03 * height <= sy <= y + 0.20 * height):
             continue
-        spd_stall = hypot(sx - x, sy - y) / (f_st - f_imp)
+        spd_stall = hypot(sx - x, sy - y) / elapsed(f_imp, f_st)
         if spd_stall > 0.35 * spd_in:
             continue
-        if any(hypot(q[0] - p[0], q[1] - p[1]) / max(1, g - f) > 0.48 * spd_in
+        if any(hypot(q[0] - p[0], q[1] - p[1]) > 0.48 * spd_in * elapsed(f, g)
                or q[1] < p[1] - 0.03 * height
                for (f, p), (g, q) in zip([(f_imp, (x, y)), *stall_pts], stall_pts)):
             continue
 
         # Remaining tail drops toward the base and stays confined below the tape without regaining lateral speed.
         tail = pixels[i + 1:]
-        if len(tail) < 5 or tail[-1][0] - f_imp < round(0.25 * fps):
+        if len(tail) < 5 or elapsed(f_imp, tail[-1][0]) < (0.18 if later else 0.25):
             continue
+        if later:
+            drop = max(p[1] for _, p in tail)
+            if (elapsed(f_imp, later[-1][0]) > 1.6 or drop < top + 0.50 * height
+                    or drop - sy < 0.18 * height):
+                continue
+            # Allow a low bobble but veto a new flight, pickup, or camera cut.
+            if any(not 0 < elapsed(f, g) <= 0.85
+                   or dist(p, q) > height * (0.09 + 1.4 * elapsed(f, g))
+                   or abs(p[0] - q[0]) > height * (0.04 + 0.65 * elapsed(f, g))
+                   for (f, p), (g, q) in zip([tail[-1], *later], later)):
+                continue
+            if any(not (section := _net_section(projection, px))
+                   or py < section[0] + 0.12 * height for _, (px, py) in later):
+                continue
+            tail = tail + later
         if any(abs(px - x) > 0.55 * height or not (top + 0.12 * height <= py <= base + 0.12 * height)
                for _, (px, py) in tail):
             continue
         lowest_y = max(py for _, (_, py) in tail)
         if lowest_y - sy < 0.30 * height or lowest_y < top + 0.60 * height:
             continue
-        vx_tail = abs(tail[-1][1][0] - x) / max(1, tail[-1][0] - f_imp)
+        vx_tail = abs(tail[-1][1][0] - x) / elapsed(f_imp, tail[-1][0])
         if abs(vx_in) > 0 and vx_tail > 0.35 * abs(vx_in):
             continue
 
@@ -434,6 +467,133 @@ def observed_net_mesh_drop(track, bounces, frames, projection, fps):
         if hitter == "A" and lowest_y < base - 0.10 * height:
             continue
         return f_imp, hitter
+    return None
+
+
+def observed_net_mesh_bounce_out(track, bounces, frames, projection, fps):
+    """Detect a cross-court or glancing shot into the net that bounces dead below the tape.
+
+    Unlike a straight-on dead stop (`observed_net_mesh_drop`), a cross-court shot
+    hitting the mesh keeps sliding sideways along the net while losing most of its
+    speed and bouncing repeatedly strictly below the top net cord until the rally ends.
+    """
+    if not track or projection is None:
+        return None
+    from pbbase.tracking.contacts import paddle_contacts
+
+    end = track[-1][0]
+    end_t = sample_time(frames[end], end, fps)
+
+    def elapsed(f, g):
+        return sample_time(frames[g], g, fps) - sample_time(frames[f], f, fps)
+
+    # Collect trailing directly observed pixels over the final ~2.4 seconds,
+    # tolerating a brief player/mesh occlusion (<= 0.28 s) inside the dead bounce.
+    pixels = []
+    for f, _ in reversed(track):
+        ball = frames[f]["ball"]
+        if (end_t - sample_time(frames[f], f, fps) > 2.4
+                or not ball.get("pixel") or ball.get("gap_redetected") or ball.get("interpolated")):
+            continue
+        if pixels and elapsed(f, pixels[-1][0]) > 0.28:
+            break
+        pixels.append((f, ball["pixel"]))
+    pixels.reverse()
+    if len(pixels) < 14:
+        return None
+
+    hits = None
+    for i in range(4, len(pixels) - 10):
+        f_entry, (ex, ey) = pixels[i]
+        sec = _net_section(projection, ex)
+        if sec is None:
+            continue
+        top, base = sec
+        height = base - top
+        if height <= 0 or not (top + 0.12 * height <= ey <= top + 0.55 * height):
+            continue
+        if pixels[i - 1][1][1] > top + 0.08 * height:
+            continue
+        tail = pixels[i:]
+        tail_dt = elapsed(f_entry, tail[-1][0])
+        if tail_dt < 0.65 or len(tail) < 10:
+            continue
+
+        lead = [p for p in pixels[:i + 1] if 0.0 <= elapsed(p[0], f_entry) <= 0.50]
+        if len(lead) < 4:
+            continue
+        if min(p[1][1] for p in lead[:-1]) > top - 0.22 * height:
+            continue
+        dt_in = elapsed(lead[0][0], f_entry)
+        if dt_in <= 0.05:
+            continue
+        spd_in = dist(lead[0][1], (ex, ey)) / dt_in
+        if spd_in < 2.8 * height:
+            continue
+
+        confined = True
+        max_tail_y = ey
+        post_settle_min_y = float("inf")
+        for f_t, (px, py) in tail:
+            t_sec = _net_section(projection, px)
+            if t_sec is None:
+                confined = False
+                break
+            t_top, t_base = t_sec
+            t_h = t_base - t_top
+            if not (t_top + 0.12 * t_h <= py <= t_base + 0.16 * t_h):
+                confined = False
+                break
+            if py > max_tail_y:
+                max_tail_y = py
+            if elapsed(f_entry, f_t) >= 0.22 and py < post_settle_min_y:
+                post_settle_min_y = py
+        if not confined or post_settle_min_y < top + 0.28 * height:
+            continue
+
+        spd_tail = dist((ex, ey), tail[-1][1]) / tail_dt
+        if spd_tail > 0.45 * spd_in:
+            continue
+
+        # Require at least two distinct dead-ball vertical rebounds below the net tape.
+        ys_tail = [p[1][1] for p in tail]
+        rebounds = 0
+        state = "dropping"
+        ext_y = ys_tail[0]
+        for y_val in ys_tail[1:]:
+            if state == "dropping":
+                if y_val > ext_y:
+                    ext_y = y_val
+                elif ext_y - y_val >= (0.11 if rebounds == 0 else 0.09) * height:
+                    rebounds += 1
+                    state = "rising"
+                    ext_y = y_val
+            else:
+                if y_val < ext_y:
+                    ext_y = y_val
+                elif y_val - ext_y >= 0.11 * height:
+                    state = "dropping"
+                    ext_y = y_val
+        if rebounds < 2:
+            continue
+
+        pre_tape = [p for p in pixels[:i] if p[1][1] < top]
+        hitter = mesh_approach_hitter(pre_tape, frames, fps, height)
+        if hits is None:
+            hits = paddle_contacts({f: frames[f] for f, _ in track}, bounces, fps)
+        if hitter is None:
+            pre_hits = [h for h in hits if 0.0 < elapsed(h["frame_idx"], f_entry) <= 0.65]
+            if pre_hits:
+                hitter = pre_hits[-1]["team"]
+        if hitter is None:
+            continue
+        if any(h["frame_idx"] >= f_entry and h["team"] != hitter for h in hits):
+            continue
+        if hitter == "B" and max_tail_y > base + 0.06 * height:
+            continue
+        if hitter == "A" and max_tail_y < base - 0.10 * height:
+            continue
+        return f_entry, hitter
     return None
 
 

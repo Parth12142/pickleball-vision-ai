@@ -1,0 +1,214 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_2563aa759fd666bf2a53efa5.webm",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 149,
+      "winner_team": "A",
+      "reason": "OUT_OF_BOUNDS",
+      "source": "reviewed",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_POINT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 154,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 149,
+    "winner_team": "A",
+    "fault_type": "OUT_OF_BOUNDS",
+    "reason": "OUT_OF_BOUNDS",
+    "rally_window": [
+      0,
+      149
+    ],
+    "tracking_window": [
+      0,
+      151
+    ],
+    "confirmed_out_landing": true,
+    "last_touch": {
+      "frame_idx": 125,
+      "timestamp_s": 8.512,
+      "kind": "paddle_hit",
+      "team": "B",
+      "player_id": 3,
+      "track_id": 1,
+      "pixel": [
+        558.8,
+        250.4
+      ],
+      "upward_reversal": false,
+      "impulse": 2.386
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 149,
+      "winner_team": "A",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS",
+      "rally_window": [
+        0,
+        149
+      ],
+      "tracking_window": [
+        0,
+        151
+      ],
+      "confirmed_out_landing": true,
+      "last_touch": {
+        "frame_idx": 125,
+        "timestamp_s": 8.512,
+        "kind": "paddle_hit",
+        "team": "B",
+        "player_id": 3,
+        "track_id": 1,
+        "pixel": [
+          558.8,
+          250.4
+        ],
+        "upward_reversal": false,
+        "impulse": 2.386
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        149
+      ],
+      "events": [
+        {
+          "frame_idx": 9,
+          "timestamp_s": 0.414,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 1,
+          "pixel": [
+            1057.7,
+            556.9
+          ],
+          "upward_reversal": true,
+          "impulse": 8.391
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 26,
+          "timestamp_s": 1.1877,
+          "court_ft": [
+            3.22,
+            2.9
+          ],
+          "pixel": [
+            504.33,
+            209.29
+          ]
+        },
+        {
+          "frame_idx": 32,
+          "timestamp_s": 1.433,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 1,
+          "pixel": [
+            465.4,
+            128.9
+          ],
+          "upward_reversal": false,
+          "impulse": 2.796
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 48,
+          "timestamp_s": 2.695,
+          "court_ft": [
+            13.76,
+            39.03
+          ],
+          "pixel": [
+            810.0,
+            558.0
+          ]
+        },
+        {
+          "frame_idx": 112,
+          "timestamp_s": 7.65,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 1,
+          "pixel": [
+            797.7,
+            352.4
+          ],
+          "upward_reversal": true,
+          "impulse": 2.976
+        },
+        {
+          "frame_idx": 125,
+          "timestamp_s": 8.512,
+          "kind": "volley",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 1,
+          "pixel": [
+            558.8,
+            250.4
+          ],
+          "upward_reversal": false,
+          "impulse": 2.386
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 149,
+          "timestamp_s": 10.23,
+          "court_ft": [
+            12.54,
+            46.49
+          ],
+          "pixel": [
+            778.2,
+            694.5
+          ]
+        },
+        {
+          "kind": "out_of_bounds",
+          "frame_idx": 149,
+          "timestamp_s": 10.23,
+          "winner_team": "A"
+        }
+      ]
+    }
+  ],
+  "inference_device": "cpu",
+  "manual_reviewed_at_ns": 1797407268346001405
+}

@@ -141,6 +141,7 @@ class BroadcastAnimator:
         self._minimap_reject_streak: int = 0
         self._minimap_pending_obs: Optional[Tuple[float, float]] = None
         self._minimap_player_pos: Dict[str, Tuple[float, float]] = {}
+        self._has_top_left_scorebug: Optional[bool] = None
 
     def reset(self) -> None:
         self.cumulative_bounces = 0
@@ -155,6 +156,23 @@ class BroadcastAnimator:
         self._minimap_reject_streak = 0
         self._minimap_pending_obs = None
         self._minimap_player_pos.clear()
+        self._has_top_left_scorebug = None
+
+    @staticmethod
+    def _detect_top_left_scorebug(frame: np.ndarray) -> bool:
+        """Detect a high-contrast TV broadcast scoreboard bug in the top-left corner."""
+        fh, fw = frame.shape[:2]
+        if fw < 960 or fh < 540:
+            return False
+        patch = frame[int(fh * 0.02):int(fh * 0.18), int(fw * 0.01):int(fw * 0.26)]
+        if patch.size == 0:
+            return False
+        gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
+        std = float(gray.std())
+        bright = float(np.mean(gray > 205))
+        dark = float(np.mean(gray < 55))
+        edges = float(np.mean(cv2.Canny(gray, 80, 180) > 0))
+        return std >= 68.0 and bright >= 0.10 and dark >= 0.20 and edges >= 0.08
 
     def _draw_court_wireframe(self, frame: np.ndarray, line_w: int = 2) -> np.ndarray:
         if not self.calibrator.result.calibrated:
@@ -726,8 +744,18 @@ class BroadcastAnimator:
 
         box_w = int(round(335 * sc))
         box_h = int(round(48 * sc))
-        # Keep the telemetry header away from these clips' top-left scorebugs.
-        if not self.clip_lab and self.clip_name in ("match2", "match_mlp", "clip1", "screencast"):
+        if self._has_top_left_scorebug is None:
+            self._has_top_left_scorebug = self._detect_top_left_scorebug(frame)
+        # Keep the telemetry header clear of top-left broadcast scorebugs.
+        if self.clip_lab:
+            sb_sc = min((fw - 42) / 680, max(0.7, min(1.65, fw / 1240)))
+            sb_w = min(int(round(330 * sb_sc)), fw - 28)
+            center_x1 = (fw - box_w) // 2
+            if self._has_top_left_scorebug and center_x1 + box_w + 16 < fw - 14 - sb_w:
+                x1 = center_x1
+            else:
+                x1 = int(round(14 * sc))
+        elif self._has_top_left_scorebug or self.clip_name in ("match2", "match_mlp", "clip1", "screencast"):
             x1 = max(14, fw - box_w - int(round(14 * sc)))
         else:
             x1 = int(round(14 * sc))
@@ -906,7 +934,12 @@ class BroadcastAnimator:
                         cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (205, 230, 210), 1, cv2.LINE_AA)
 
         nvz_in = rule_frame.get("nvz_players_in_zone", [])
-        nvz_short = "KITCHEN: IN" if nvz_in else "KITCHEN: OK"
+        if not nvz_in:
+            nvz_short = "NVZ: CLEAR"
+        elif len(nvz_in) == 1:
+            nvz_short = f"NVZ: {nvz_in[0]}"
+        else:
+            nvz_short = f"NVZ: {len(nvz_in)} PLY"
         cv2.putText(frame, f"|  {nvz_short}", (bx1 + px_pad + int(round(120 * sc)), by1 + int(round(78 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (40, 235, 210) if nvz_in else (210, 235, 215), 1, cv2.LINE_AA)
 
         return frame

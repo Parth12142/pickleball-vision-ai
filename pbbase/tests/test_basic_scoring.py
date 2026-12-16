@@ -498,3 +498,30 @@ def test_airborne_tape_dip_does_not_suppress_net_tail_hypothesis():
     real_cross = [(70, (6.5, 18.5)), (71, (6.2, 20.5)), (73, (6.0, 23.0)), (75, (5.7, 25.5))]
     rev2, = lost_ball_reviews(real_cross, [(0, 75)], [], 93, 30)
     assert rev2["hypothesis"] is None
+
+
+def test_kitchen_line_bounce_launch_counts_as_origin_for_cross_net_out():
+    """A shot launched right from a kitchen-line bounce crosses the net in 1-2 frames."""
+    from pbbase.rules.basic_scoring import _flight_to_bounce
+
+    # Kitchen bounce at f164 (y=24.35), one frame f165 on side A (y=23.38), then crosses to side B -> f192 out.
+    track = [
+        (164, (13.6, 24.35)),
+        (165, (13.1, 23.38)),
+        (167, (12.0, 20.54)),
+        (168, (11.5, 19.55)),
+        (170, (10.5, 17.67)),
+        (173, (8.9, 14.26)),
+        (176, (7.4, 11.09)),
+        (179, (5.9, 8.18)),
+        (182, (4.5, 5.41)),
+        (185, (3.2, 2.78)),
+        (188, (1.7, -0.59)),
+        (190, (0.9, -2.10)),
+        (191, (0.5, -3.01)),
+        (192, (-0.13, -5.06)),
+    ]
+    assert _flight_to_bounce(track, 192, (-0.13, -5.06), 164, 30.3) is True
+    # Still requires crossing from the opposite side: a same-side bounce at f164 must NOT pass.
+    same_side = [(164, (13.6, 18.0)), (165, (13.1, 17.0)), *track[2:]]
+    assert _flight_to_bounce(same_side, 192, (-0.13, -5.06), 164, 30.3) is False

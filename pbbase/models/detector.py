@@ -5,15 +5,33 @@ Provides pure spatial perception without scoring or foul rules.
 import os
 from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
+import torch
 from ultralytics import YOLO
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
+def inference_device(requested="auto"):
+    """Fail clearly on a misconfigured GPU worker instead of silently queuing on CPU."""
+    name = str(requested).strip().lower()
+    if name == "auto":
+        return "cuda:0" if torch.cuda.is_available() else "cpu"
+    if name == "cpu":
+        return name
+    if name == "cuda":
+        name = "cuda:0"
+    if name.startswith("cuda:") and name[5:].isdigit():
+        index = int(name[5:])
+        if torch.cuda.is_available() and index < torch.cuda.device_count():
+            return f"cuda:{index}"
+        raise RuntimeError(f"Requested inference device {name} is unavailable to PyTorch.")
+    raise ValueError("Select auto, cpu, cuda or cuda:N for the inference device.")
+
+
 class PlayerDetector:
     """Detects human players on court using pretrained or fine-tuned YOLO26."""
-    def __init__(self, model_path: Optional[str] = None, conf_thresh: float = 0.25):
+    def __init__(self, model_path: Optional[str] = None, conf_thresh: float = 0.25, *, device=None):
         candidates = [
             model_path,
             os.path.join(REPO_ROOT, model_path) if model_path and not os.path.isabs(model_path) else None,
@@ -32,6 +50,7 @@ class PlayerDetector:
             raise FileNotFoundError(f"Player model weights not found at: {model_path or 'weights/player_yolo26_best.pt'}")
 
         self.model_path = resolved_path
+        self.device = device
         self.model = YOLO(resolved_path)
         self.conf_thresh = conf_thresh
 
@@ -45,6 +64,7 @@ class PlayerDetector:
             classes=[0],  # class 0 = person in COCO / player
             conf=self.conf_thresh,
             imgsz=imgsz,
+            device=self.device,
             verbose=False,
         )[0]
 
@@ -166,6 +186,7 @@ class BallDetector:
         patch_imgsz: int = 1280,
         iou_thresh: float = 0.25,
         dist_thresh_px: float = 24.0,
+        device=None,
     ):
         candidates = [
             model_path,
@@ -185,6 +206,7 @@ class BallDetector:
 
         if not resolved_path:
             raise FileNotFoundError(f"Ball model weights not found at: {model_path}")
+        self.device = device
         self.model = YOLO(resolved_path)
         self.conf_thresh = conf_thresh
         self.imgsz = imgsz
@@ -211,6 +233,7 @@ class BallDetector:
             classes=[self.ball_class_id],
             conf=conf_thresh,
             imgsz=imgsz,
+            device=self.device,
             verbose=False,
         )[0]
 

@@ -16,6 +16,8 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
+from pbbase.tracking.contacts import contact_timeline
+from pbbase.tracking.timing import repeated_pixel, stream_times
 
 
 @dataclass
@@ -124,6 +126,8 @@ class Ball3DReconstructor:
         clean_pts: List[Optional[Tuple[float, float]]],
         bounces: List[Dict[str, Any]],
         calibrator: CourtCalibrator,
+        contacts=None,
+        practice_bounces: Optional[List[Dict[str, Any]]] = None,
     ) -> Tuple[List[ShotAnchor], List[Dict[str, Any]]]:
         """
         Finds ordered ShotAnchors partitioning the rally into individual ballistic flights.
@@ -131,6 +135,18 @@ class Ball3DReconstructor:
         the hitting player's envelope rather than letting gap noise pull anchors astray.
         """
         n = len(telemetry_stream)
+        times = stream_times(telemetry_stream)
+        if contacts is None:
+            contacts = contact_timeline(telemetry_stream, bounces, 30)
+
+        def velocity(first, last):
+            # Velocity thresholds use equivalent 30 Hz steps.
+            return np.subtract(clean_pts[last], clean_pts[first]) / (30 * (times[last] - times[first]))
+
+        # Keep repeated frames in the output but give them no weight in
+        # velocity estimates, hit detection or the ballistic least squares.
+        clean_pts = [None if i and repeated_pixel(telemetry_stream[i-1], telemetry_stream[i]) else p
+                     for i, p in enumerate(clean_pts)]
         valid_frames = [i for i, p in enumerate(clean_pts) if p is not None]
         if not valid_frames:
             return [], bounces
@@ -149,7 +165,7 @@ class Ball3DReconstructor:
             if f_idx >= n:
                 continue
             px = tuple(b["pixel"])
-            ts = float(b.get("timestamp_s", f_idx / 30.0))
+            ts = float(b.get("timestamp_s", times[f_idx]))
             players = telemetry_stream[f_idx].get("players", [])
             is_ground = bool(b.get("is_ground_bounce", True))
 
@@ -176,6 +192,43 @@ class Ball3DReconstructor:
                 pixel_xy=(float(px[0]), float(px[1])),
             )
 
+        # Anchor filtered pre-serve / dead-ball dribbles at Z=0 so 3D ballistic
+        # fitting stays pinned near the baseline instead of drifting upward and
+        # projecting across the net, while keeping them out of gameplay bounces.
+        for pb in practice_bounces or []:
+            f_idx = int(pb["frame_idx"])
+            if f_idx >= n or f_idx in anchors or not pb.get("pixel"):
+                continue
+            px = tuple(pb["pixel"])
+            ts = float(pb.get("timestamp_s", times[f_idx]))
+            cft = calibrator.pixel_to_court_ft(px[0], px[1]) or tuple(pb.get("court_ft") or (0.0, 0.0))
+            anchors[f_idx] = ShotAnchor(
+                frame_idx=f_idx,
+                timestamp_s=ts,
+                kind="ground_bounce",
+                court_xy_ft=(float(cft[0]), float(cft[1])),
+                height_ft=0.0,
+                pixel_xy=(float(px[0]), float(px[1])),
+            )
+
+        # Direct strikes take precedence over the less certain occlusion
+        # anchors below, which are useful for rendering but never for scoring.
+        for hit in contacts:
+            k = hit["frame_idx"]
+            if hit["kind"] != "paddle_hit" or k in anchors or clean_pts[k] is None:
+                continue
+            player = next((p for p in telemetry_stream[k].get("players", [])
+                           if p.get("id") == hit["player_id"] and p.get("box") and p.get("court_ft")
+                           and not p.get("is_coasting")), None)
+            if player is None:
+                continue
+            px = clean_pts[k]
+            height = self._estimate_paddle_height_ft(px[1], player["box"])
+            ray = calibrator.pixel_to_court_at_height_ft(*px, height)
+            feet = player["court_ft"]
+            point = tuple((u + v) / 2 for u, v in zip(ray, feet)) if ray else tuple(feet)
+            anchors[k] = ShotAnchor(k, times[k], "paddle_hit", point, height, px)
+
         # 2. Detect post-bounce far-court return hits (local pixel-y minimum after a ground bounce)
         for gb_f in ground_bounce_frames:
             gb_anchor = anchors[gb_f]
@@ -187,12 +240,14 @@ class Ball3DReconstructor:
                         continue
                     if any(a_f > gb_f and a_f <= k for a_f in anchors.keys()):
                         break
-                    pre_pts = [clean_pts[j] for j in range(max(0, k - 4), k) if clean_pts[j] is not None]
-                    post_pts = [clean_pts[j] for j in range(k + 1, min(n, k + 5)) if clean_pts[j] is not None]
+                    pre_pts = [j for j in range(max(0, k - 4), k) if clean_pts[j] is not None]
+                    post_pts = [j for j in range(k + 1, min(n, k + 5)) if clean_pts[j] is not None]
                     if not pre_pts or not post_pts:
                         continue
-                    vy_in = (clean_pts[k][1] - pre_pts[0][1]) / max(1, k - max(0, k - 4))
-                    vy_out = (post_pts[-1][1] - clean_pts[k][1]) / max(1, min(n, k + 5) - 1 - k)
+                    if max(times[k] - times[pre_pts[0]], times[post_pts[-1]] - times[k]) > 0.25:
+                        continue
+                    vy_in = velocity(pre_pts[0], k)[1]
+                    vy_out = velocity(k, post_pts[-1])[1]
                     if vy_in < -0.8 * norm_px and vy_out > 0.3 * norm_px and clean_pts[k][1] < best_min_y:
                         players = telemetry_stream[k].get("players", [])
                         if any(self._dist_point_to_box(clean_pts[k][0], clean_pts[k][1], p["box"]) < eff_paddle_prox for p in players if p.get("box")):
@@ -208,7 +263,7 @@ class Ball3DReconstructor:
                     if cft:
                         anchors[best_f] = ShotAnchor(
                             frame_idx=best_f,
-                            timestamp_s=float(telemetry_stream[best_f].get("timestamp_s", best_f / 30.0)),
+                            timestamp_s=times[best_f],
                             kind="paddle_hit",
                             court_xy_ft=(float(cft[0]), float(cft[1])),
                             height_ft=p_h,
@@ -238,20 +293,22 @@ class Ball3DReconstructor:
             if not near_players:
                 continue
 
-            # For contiguous detections (gap == 1), compare immediate local tangent only so hits aren't triggered 3 frames early
+            if times[post_idx] - times[i] > 0.45:
+                continue
+            pre_ref = pre_far if pre_far is not None else pre_idx
+            v_in = velocity(pre_ref, i)
             if gap == 1:
-                pre_ref = pre_idx if (i - pre_idx) >= 2 or pre_far is None else pre_far
-                post_ref = next((j for j in range(post_idx + 1, min(n, post_idx + 3)) if clean_pts[j] is not None), post_idx)
-                v_in = np.array([p_curr[0] - clean_pts[pre_ref][0], p_curr[1] - clean_pts[pre_ref][1]]) / max(1, i - pre_ref)
-                v_out = np.array([clean_pts[post_ref][0] - p_curr[0], clean_pts[post_ref][1] - p_curr[1]]) / max(1, post_ref - i)
+                post_ref = next((j for j in range(post_idx + 1, min(n, post_idx + 3))
+                                 if clean_pts[j] is not None), post_idx)
+                v_out = velocity(i, post_ref)
             else:
-                pre_ref = pre_far if pre_far is not None else pre_idx
-                post_idx2 = next((j for j in range(post_idx + 2, min(n, post_idx + 6)) if clean_pts[j] is not None), post_idx)
-                v_in = np.array([p_curr[0] - clean_pts[pre_ref][0], p_curr[1] - clean_pts[pre_ref][1]]) / max(1, i - pre_ref)
-                if post_idx2 > post_idx:
-                    v_out = np.array([clean_pts[post_idx2][0] - clean_pts[post_idx][0], clean_pts[post_idx2][1] - clean_pts[post_idx][1]]) / max(1, post_idx2 - post_idx)
-                else:
-                    v_out = np.array([clean_pts[post_idx][0] - p_curr[0], clean_pts[post_idx][1] - p_curr[1]]) / max(1, gap)
+                post_ref = next((j for j in range(post_idx + 2, min(n, post_idx + 6))
+                                 if clean_pts[j] is not None), post_idx)
+                v_out = velocity(post_idx if post_ref > post_idx else i, post_ref)
+            ids = {(telemetry_stream[j].get("ball") or {}).get("track_id")
+                   for j in (pre_ref, i, post_idx, post_ref)}
+            if len(ids - {None}) > 1 or max(times[i] - times[pre_ref], times[post_ref] - times[post_idx]) > 0.25:
+                continue
 
             n_in, n_out = np.linalg.norm(v_in), np.linalg.norm(v_out)
             if n_in > 3.0 * norm_px and n_out > 2.5 * norm_px:
@@ -273,8 +330,8 @@ class Ball3DReconstructor:
                         if best_p and best_p.get("box"):
                             bx1, by1, bx2, by2 = best_p["box"]
                             pred_px = (
-                                float(np.clip(p_curr[0] + v_in[0] * (hit_frame - i), bx1 - 15.0 * norm_px, bx2 + 15.0 * norm_px)),
-                                float(np.clip(p_curr[1] + v_in[1] * (hit_frame - i), by1, by2 - 0.15 * (by2 - by1))),
+                                float(np.clip(p_curr[0] + v_in[0] * 30 * (times[hit_frame] - times[i]), bx1 - 15.0 * norm_px, bx2 + 15.0 * norm_px)),
+                                float(np.clip(p_curr[1] + v_in[1] * 30 * (times[hit_frame] - times[i]), by1, by2 - 0.15 * (by2 - by1))),
                             )
                             hit_px = pred_px
                             players_hit = telemetry_stream[hit_frame].get("players", near_players)
@@ -284,9 +341,9 @@ class Ball3DReconstructor:
                         best_i = i
                         if i + 1 < n and clean_pts[i + 1] is not None and cos_theta > -0.7:
                             # If ball moved along v_in direction to i+1 before snapping back, advance hit_frame to i+1
-                            step1 = np.array([clean_pts[i + 1][0] - p_curr[0], clean_pts[i + 1][1] - p_curr[1]])
+                            step1 = velocity(i, i + 1)
                             if np.dot(step1, v_in) > 0 and i + 2 < n and clean_pts[i + 2] is not None:
-                                step2 = np.array([clean_pts[i + 2][0] - clean_pts[i + 1][0], clean_pts[i + 2][1] - clean_pts[i + 1][1]])
+                                step2 = velocity(i + 1, i + 2)
                                 if np.dot(step1, step2) < np.dot(v_in, step1):
                                     best_i = i + 1
                                     hit_px = clean_pts[best_i]
@@ -309,7 +366,7 @@ class Ball3DReconstructor:
                     if cft:
                         anchors[hit_frame] = ShotAnchor(
                             frame_idx=hit_frame,
-                            timestamp_s=float(telemetry_stream[hit_frame].get("timestamp_s", hit_frame / 30.0)),
+                            timestamp_s=times[hit_frame],
                             kind="paddle_hit",
                             court_xy_ft=(float(cft[0]), float(cft[1])),
                             height_ft=p_h,
@@ -327,7 +384,7 @@ class Ball3DReconstructor:
             if cft:
                 anchors[f_start] = ShotAnchor(
                     frame_idx=f_start,
-                    timestamp_s=float(telemetry_stream[f_start].get("timestamp_s", f_start / 30.0)),
+                    timestamp_s=times[f_start],
                     kind="endpoint",
                     court_xy_ft=(float(cft[0]), float(cft[1])),
                     height_ft=h_start,
@@ -348,7 +405,7 @@ class Ball3DReconstructor:
             if cft:
                 anchors[f_end] = ShotAnchor(
                     frame_idx=f_end,
-                    timestamp_s=float(telemetry_stream[f_end].get("timestamp_s", f_end / 30.0)),
+                    timestamp_s=times[f_end],
                     kind="endpoint",
                     court_xy_ft=(float(cft[0]), float(cft[1])),
                     height_ft=h_end,
@@ -376,11 +433,12 @@ class Ball3DReconstructor:
         t1, t2 = a1.timestamp_s, a2.timestamp_s
         dt_total = max(1e-3, t2 - t1)
 
+        segment_times = stream_times(telemetry_stream[k1:k2+1])
         obs_k, obs_t, obs_u, obs_v = [], [], [], []
         for k in range(k1, k2 + 1):
-            if clean_pts[k] is not None:
+            if clean_pts[k] is not None and not (k and repeated_pixel(telemetry_stream[k-1], telemetry_stream[k])):
                 obs_k.append(k)
-                obs_t.append(float(telemetry_stream[k].get("timestamp_s", k / 30.0)))
+                obs_t.append(segment_times[k-k1])
                 obs_u.append(clean_pts[k][0])
                 obs_v.append(clean_pts[k][1])
 
@@ -522,7 +580,7 @@ class Ball3DReconstructor:
         segment_out: Dict[int, Tuple[float, float, float, bool]] = {}
 
         for k in range(k1, k2 + 1):
-            t = float(telemetry_stream[k].get("timestamp_s", k / 30.0))
+            t = segment_times[k-k1]
             dt = max(0.0, t - t1)
             tau = np.clip(dt / dt_total, 0.0, 1.0)
             s_tau = (1.0 - np.exp(-k_d * tau)) / (1.0 - np.exp(-k_d)) if abs(k_d) > 1e-3 else tau
@@ -565,8 +623,10 @@ class Ball3DReconstructor:
             ys_seg = [segment_out[k][1] for k in ks]
             for idx_s in range(1, len(ks) - 1):
                 k_curr = ks[idx_s]
-                sx = 0.22 * xs_seg[idx_s - 1] + 0.56 * xs_seg[idx_s] + 0.22 * xs_seg[idx_s + 1]
-                sy = 0.22 * ys_seg[idx_s - 1] + 0.56 * ys_seg[idx_s] + 0.22 * ys_seg[idx_s + 1]
+                t0, tm, t2 = segment_times[idx_s-1:idx_s+2]
+                frac = (tm - t0) / (t2 - t0)
+                sx, sy = (0.56 * axis[idx_s] + 0.44 * ((1-frac)*axis[idx_s-1] + frac*axis[idx_s+1])
+                          for axis in (xs_seg, ys_seg))
                 segment_out[k_curr] = (float(sx), float(sy), segment_out[k_curr][2], segment_out[k_curr][3])
 
         return segment_out
@@ -576,6 +636,7 @@ class Ball3DReconstructor:
         telemetry_stream: List[Dict[str, Any]],
         bounces: List[Dict[str, Any]],
         calibrator: CourtCalibrator,
+        *, contacts=None, practice_bounces: Optional[List[Dict[str, Any]]] = None,
     ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """
         Post-processes the full rally telemetry_stream so camera reticle AND 2D minimap
@@ -587,86 +648,60 @@ class Ball3DReconstructor:
 
         scale_px = calibrator.get_court_pixel_scale()
         clean_pts = self._scrub_outliers(telemetry_stream, scale_px=scale_px)
-        anchors, updated_bounces = self._find_shot_anchors(telemetry_stream, clean_pts, bounces, calibrator)
+        anchors, updated_bounces = self._find_shot_anchors(
+            telemetry_stream,
+            clean_pts,
+            bounces,
+            calibrator,
+            contacts,
+            practice_bounces=practice_bounces,
+        )
 
         if len(anchors) < 2:
             return telemetry_stream, updated_bounces
 
-        # Estimate stream FPS and max allowable occlusion interpolation gap (~0.45s)
-        dt_avg = (
-            (float(telemetry_stream[-1].get("timestamp_s", 1.0)) - float(telemetry_stream[0].get("timestamp_s", 0.0)))
-            / max(1, len(telemetry_stream) - 1)
-            if len(telemetry_stream) > 1
-            else (1.0 / 30.0)
-        )
-        eff_fps = float(np.clip(1.0 / max(1e-3, dt_avg), 15.0, 120.0))
-        max_interp_gap_frames = max(12, int(round(0.45 * eff_fps)))
+        times = stream_times(telemetry_stream)
+        max_gap_s = 0.45
         obs_indices = [i for i, p in enumerate(clean_pts) if p is not None]
 
         norm_px = max(0.45, scale_px)
         img_sz = calibrator.result.image_size
 
-        def _gap_span_at(k_idx: int) -> int:
+        def _gap_span_at(k_idx: int) -> float:
             if clean_pts[k_idx] is not None:
                 return 0
             # Binary search in obs_indices
             pos = int(np.searchsorted(obs_indices, k_idx))
             if pos == 0 or pos >= len(obs_indices):
                 return 999999
-            return int(obs_indices[pos] - obs_indices[pos - 1])
+            return times[obs_indices[pos]] - times[obs_indices[pos - 1]]
 
-        def _segment_has_break(a1: ShotAnchor, a2: ShotAnchor) -> bool:
-            if (a2.timestamp_s - a1.timestamp_s) > 2.4:
-                return True
-            prev_obs_k = None
-            for kk in range(a1.frame_idx, a2.frame_idx + 1):
-                if clean_pts[kk] is not None:
-                    if prev_obs_k is not None:
-                        df = kk - prev_obs_k
-                        if df > max_interp_gap_frames:
-                            return True
-                        p0, p1 = clean_pts[prev_obs_k], clean_pts[kk]
-                        dist_px = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
-                        if df > 1 and dist_px > max(95.0 * norm_px, 42.0 * norm_px * df):
-                            return True
-                        tid0 = (telemetry_stream[prev_obs_k].get("ball") or {}).get("track_id")
-                        tid1 = (telemetry_stream[kk].get("ball") or {}).get("track_id")
-                        if tid0 is not None and tid1 is not None and tid0 != tid1 and (df > 1 or dist_px > 85.0 * norm_px):
-                            return True
-                    prev_obs_k = kk
-            return False
+        def _broken(first, last):
+            dt = times[last] - times[first]
+            p0, p1 = clean_pts[first], clean_pts[last]
+            distance = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
+            tid0 = telemetry_stream[first]["ball"].get("track_id")
+            tid1 = telemetry_stream[last]["ball"].get("track_id")
+            gap = last > first + 1
+            return (dt > max_gap_s or (gap and distance > norm_px * max(95, 42 * dt * 30))
+                    or (tid0 is not None and tid1 is not None and tid0 != tid1
+                        and (gap or distance > 85 * norm_px)))
 
         def _split_broken_runs(a1: ShotAnchor, a2: ShotAnchor) -> List[List[int]]:
-            runs: List[List[int]] = []
-            curr: List[int] = []
-            for kk in range(a1.frame_idx, a2.frame_idx + 1):
-                if clean_pts[kk] is None:
+            runs = []
+            for k in range(a1.frame_idx, a2.frame_idx + 1):
+                if clean_pts[k] is None:
                     continue
-                if curr:
-                    prev_k = curr[-1]
-                    df = kk - prev_k
-                    p0, p1 = clean_pts[prev_k], clean_pts[kk]
-                    dist_px = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
-                    tid0 = (telemetry_stream[prev_k].get("ball") or {}).get("track_id")
-                    tid1 = (telemetry_stream[kk].get("ball") or {}).get("track_id")
-                    if (
-                        df > max_interp_gap_frames
-                        or (df > 1 and dist_px > max(95.0 * norm_px, 42.0 * norm_px * df))
-                        or (tid0 is not None and tid1 is not None and tid0 != tid1 and (df > 1 or dist_px > 85.0 * norm_px))
-                    ):
-                        runs.append(curr)
-                        curr = [kk]
-                        continue
-                curr.append(kk)
-            if curr:
-                runs.append(curr)
+                if not runs or _broken(runs[-1][-1], k):
+                    runs.append([])
+                runs[-1].append(k)
             return runs
 
         def _make_airborne_gap_anchor(frame_k: int, ref_anchor: ShotAnchor, descending_to_ref: bool) -> Optional[ShotAnchor]:
             px = clean_pts[frame_k]
             if px is None:
                 return None
-            t_k = float(telemetry_stream[frame_k].get("timestamp_s", frame_k / eff_fps))
+            t_k = times[frame_k]
             dt_ref = abs(ref_anchor.timestamp_s - t_k)
             if descending_to_ref and ref_anchor.kind == "ground_bounce":
                 h_est = float(np.clip(0.5 * self.gravity_ft_s2 * (dt_ref ** 2) + 8.0 * dt_ref, 3.0, 16.0))
@@ -704,20 +739,20 @@ class Ball3DReconstructor:
         prev_state: Optional[Tuple[float, float, float]] = None
         for i in range(len(anchors) - 1):
             a1, a2 = anchors[i], anchors[i + 1]
-            if _segment_has_break(a1, a2):
+            runs = _split_broken_runs(a1, a2)
+            if len(runs) > 1 or a2.timestamp_s - a1.timestamp_s > 2.4:
                 if not calibrator.result.pose_calibrated:
                     prev_state = None
                     continue
                 # Reconstruct unbroken leading/trailing runs around an out-of-frame gap
                 # (e.g., high lob descending into a far bounce) instead of dropping them to flat z=2.5 ft.
-                runs = _split_broken_runs(a1, a2)
                 end_state: Optional[Tuple[float, float, float]] = None
                 for run in runs:
                     if len(run) < 3 or run[-1] <= run[0]:
                         continue
                     r0, r1 = run[0], run[-1]
-                    t0 = float(telemetry_stream[r0].get("timestamp_s", r0 / eff_fps))
-                    t1 = float(telemetry_stream[r1].get("timestamp_s", r1 / eff_fps))
+                    t0 = times[r0]
+                    t1 = times[r1]
                     if (t1 - t0) > 2.4:
                         continue
                     if r0 == a1.frame_idx:
@@ -793,7 +828,7 @@ class Ball3DReconstructor:
             else:
                 # Do not fabricate balls across long untracked non-rally intervals (> 0.45s gap)
                 gap_span = _gap_span_at(k)
-                if gap_span > max_interp_gap_frames:
+                if gap_span > max_gap_s:
                     continue
 
                 pos = int(np.searchsorted(obs_indices, k))
@@ -805,15 +840,17 @@ class Ball3DReconstructor:
                     tid_n = (telemetry_stream[inx].get("ball") or {}).get("track_id")
                     p_prev, p_next = clean_pts[ip], clean_pts[inx]
                     chord_dist = float(np.hypot(p_next[0] - p_prev[0], p_next[1] - p_prev[1]))
-                    if (tid_p is not None and tid_n is not None and tid_p != tid_n) or chord_dist > max(95.0 * norm_px, 42.0 * norm_px * (inx - ip)):
+                    if (tid_p is not None and tid_n is not None and tid_p != tid_n) or chord_dist > max(95.0 * norm_px, 42.0 * norm_px * 30 * (times[inx] - times[ip])):
                         if ball is not None and ball.get("interpolated", False):
                             rec["ball"] = None
                         continue
-                    frac = (k - ip) / max(1, inx - ip)
+                    frac = (times[k] - times[ip]) / (times[inx] - times[ip])
                     chord_pt = (p_prev[0] + frac * (p_next[0] - p_prev[0]), p_prev[1] + frac * (p_next[1] - p_prev[1]))
 
                 px_proj = calibrator.court_3d_to_pixel(mx, my, mz)
-                px_ok = px_proj is not None
+                # Without camera pose the projection assumes z=0, so use
+                # the observed image chord at the frame's presentation time.
+                px_ok = px_proj is not None and calibrator.result.pose_calibrated
                 if px_ok and img_sz is not None:
                     iw, ih = img_sz
                     if px_proj[0] < -20.0 or px_proj[0] > (iw + 20.0) or px_proj[1] < -20.0 or px_proj[1] > (ih + 20.0):
@@ -826,11 +863,14 @@ class Ball3DReconstructor:
                 if px_ok:
                     px_list = [round(px_proj[0], 1), round(px_proj[1], 1)]
                 elif chord_pt is not None:
-                    # The chord estimates the screen position during occlusion.
-                    # The ground point still comes from the fitted trajectory.
+                    # On a flat calibration keep minimap and image coordinates in sync.
+                    if not calibrator.result.pose_calibrated:
+                        xy = calibrator.pixel_to_court_ft(*chord_pt)
+                        if xy:
+                            mx_r, my_r = (round(v, 2) for v in xy)
                     existing_px = ball.get("pixel") if ball else None
                     dev_lim = max(42.0 * norm_px, 0.40 * chord_dist + 18.0 * norm_px)
-                    if existing_px and float(np.hypot(existing_px[0] - chord_pt[0], existing_px[1] - chord_pt[1])) <= dev_lim:
+                    if calibrator.result.pose_calibrated and existing_px and float(np.hypot(existing_px[0] - chord_pt[0], existing_px[1] - chord_pt[1])) <= dev_lim:
                         px_list = [round(float(existing_px[0]), 1), round(float(existing_px[1]), 1)]
                     else:
                         px_list = [round(chord_pt[0], 1), round(chord_pt[1], 1)]
@@ -853,7 +893,7 @@ class Ball3DReconstructor:
                     tid_inherit = (telemetry_stream[obs_indices[pos - 1]].get("ball") or {}).get("track_id") if pos > 0 else None
                     rec["ball"] = {
                         "frame_idx": k,
-                        "timestamp_s": rec.get("timestamp_s", round(k / eff_fps, 3)),
+                        "timestamp_s": times[k],
                         "pixel": px_list,
                         "box": box_list,
                         "conf": 0.0,

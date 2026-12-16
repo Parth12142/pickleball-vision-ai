@@ -104,3 +104,104 @@ def test_small_ball_color_requires_a_bright_core_on_blue_court(case):
         frame[7, 6:9] = (120, 225, 146)
     color = bounce_replay._ball_color(frame, (7, 7))
     assert bool(22 <= color[0] <= 75) == (case == "center")
+
+
+@pytest.mark.parametrize("case", ["visible", "near_receiver", "far_paddle", "reversed", "lost", "ambiguous", "long_gap"])
+def test_motion_replay_checks_the_video_across_track_changes(monkeypatch, case):
+    # The last two visual observations before impact are missing in the tracker.
+    # The landing continues *down* the image as the ball comes toward the camera.
+    times = [0, .033, .069, .109, .142, .182, .224]
+    if case == "long_gap":
+        times[3:] = [t + .7 for t in times[3:]]
+    ys = [226, 255, 284, 316, 318, 324, 332]
+    if case == "far_paddle":
+        ys = [20, 49, 78, 110, 96, 83, 73]
+    xs = [250, 263, 277, 293, 306, 321, 339]
+    if case == "reversed":
+        xs[4:] = [280, 265, 252]
+    stream, images = [], []
+    for i, (x, y) in enumerate(zip(xs, ys)):
+        image = np.zeros((460, 800, 3), np.uint8)
+        if case != "lost" or i not in (1, 2):
+            bounce_replay.cv2.circle(image, (x, y), 3, (45, 232, 166), -1)
+        if case == "ambiguous":
+            bounce_replay.cv2.circle(image, (x, y+14), 3, (45, 232, 166), -1)
+        images.append(image)
+        players = []
+        if case in ("far_paddle", "near_receiver"):
+            players = [{"box": [276, y-72, 355, y+92],
+                        "court_ft": [8, 20] if case == "far_paddle" else [8, 33]}]
+        stream.append({"frame_idx": i, "timestamp_s": times[i], "players": players,
+                       "ball": None if i in (1, 2) else {"track_id": 1 if i == 0 else 2, "pixel": [x, y]}})
+
+    class Capture:
+        index = -1
+
+        def grab(self):
+            self.index += 1
+            return self.index < len(images)
+
+        def retrieve(self):
+            return True, images[self.index]
+
+        def read(self):
+            return self.grab(), images[self.index]
+
+        def release(self):
+            pass
+
+    class Detector:
+        def detect_patch(self, *_args, **_kwargs):
+            return []
+
+    # Isolate motion recovery from the separate neural crop recheck.
+    monkeypatch.setattr(bounce_replay.cv2, "VideoCapture", lambda _: Capture())
+    monkeypatch.setattr(bounce_replay, "_recheck", lambda *_: [])
+    cal = CourtCalibrator([(0, 0), (800, 0), (800, 440), (0, 440)])
+    events = bounce_replay.recover_bounces("source.webm", Detector(), stream, [], cal, 30)
+    if case == "visible":
+        event, = events
+        assert event["motion_replay"] and event["frame_idx"] == 3
+        assert event["observed_pixel"] == [293, 316]
+        assert not bounce_replay.recover_bounces("source.webm", Detector(), stream, events, cal, 30)
+    else:
+        assert events == []
+
+
+@pytest.mark.parametrize("case", ["separated", "reachable", "coasting", "direction_change", "different_track"])
+def test_shallow_turn_overlapping_a_receiver_needs_continuous_motion_and_depth(case):
+    cal = CourtCalibrator([(0, 0), (800, 0), (800, 440), (0, 440)])
+    player = {"box": [296, 260, 398, 435], "court_ft": [8, 35 if case == "reachable" else 43],
+              "is_coasting": case == "coasting"}
+    stream = []
+    for i, y in enumerate([193, 220, 252, 284, 320, 321, 317, 314, 312, 311]):
+        x = 248 + 12*i
+        if case == "direction_change" and i > 5:
+            x = 308 - 12*(i-5)
+        stream.append({"frame_idx": i, "timestamp_s": i/30, "players": [player],
+                       "ball": {"pixel": [x, y], "track_id": 2 if case == "different_track" and i > 5 else 1}})
+    result = SavitzkyGolayBounceAnalyzer().analyze_stream(stream, cal, fps=30)
+    assert [b["frame_idx"] for b in result["bounces"]] == ([5] if case == "separated" else [])
+
+
+@pytest.mark.parametrize("upward", [False, True])
+def test_replay_distinguishes_paddle_acceleration_from_ground_bounce(upward):
+    cal = CourtCalibrator([(0, 0), (800, 0), (800, 440), (0, 440)])
+    ys = [300, 310, 320, 279, 236] if upward else [262, 291, 320, 305, 294]
+    samples = [(i, (340 + i * 5, y)) for i, y in enumerate(ys)]
+    stream = [{"players": [{"box": [212, 196, 330, 412]}]} for _ in ys]
+    event = bounce_replay._replay_event(stream, cal, [0, .034, .075, .112, .146], 2,
+                                        samples[2][1], 40, samples)
+    assert (event is None) == upward
+
+
+def test_replay_intersection_preserves_measured_center_and_timestamp_grid():
+    cal = CourtCalibrator([(0, 0), (800, 0), (800, 440), (0, 440)])
+    times = [0, .034, .079, .135, .167]
+    samples = [(i, (100 + 150 * t, 305 + (680 if t < .09 else -240) * (t - .09)))
+               for i, t in enumerate(times)]
+    event = bounce_replay._replay_event([{} for _ in times], cal, times, 2, samples[2][1], 30, samples)
+    assert event["timestamp_s"] == pytest.approx(.09)
+    assert event["sub_frame_offset"] == pytest.approx(.196, abs=.001)
+    assert event["observed_pixel"] == list(samples[2][1])
+    assert event["pixel"] == [113.5, 305]

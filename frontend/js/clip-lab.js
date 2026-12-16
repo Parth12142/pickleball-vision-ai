@@ -24,6 +24,28 @@ let scorePreviewRevision = 0;
 let reviewDirty = false;
 let padLeftPx = 0;
 let totalViewportWidth = 1280;
+let lastPreflight = null;
+let ingestInfo = null;
+let ingestWarning = null;
+
+function mergeIngestPreflight(preflight) {
+  const base = preflight && typeof preflight === 'object' ? preflight : null;
+  const warnings = base && Array.isArray(base.warnings) ? [...base.warnings] : [];
+  const tips = base && Array.isArray(base.tips) ? [...base.tips] : [];
+  if (ingestWarning && !warnings.includes(ingestWarning)) {
+    warnings.unshift(ingestWarning);
+  } else if (ingestInfo && ingestInfo.mode && ingestInfo.mode.startsWith('cfr_')) {
+    const tip = `Converted WebM to smooth ${ingestInfo.output_fps} FPS MP4 for playback and tracking.`;
+    if (!tips.includes(tip)) tips.unshift(tip);
+  }
+  if (!base && !warnings.length && !tips.length) return null;
+  return {
+    ...(base || {}),
+    status: warnings.length > 0 ? 'warn' : (base ? base.status : 'ok'),
+    warnings,
+    tips,
+  };
+}
 
 function showError(message = '') {
   $('clip-error').textContent = message;
@@ -103,6 +125,9 @@ function reset() {
   suggestedPoints = [];
   input.value = '';
   saved = false;
+  lastPreflight = null;
+  ingestInfo = null;
+  ingestWarning = null;
   $('clip-submit').disabled = true;
   $('clip-selected').hidden = true;
   $('clip-output').pause();
@@ -341,7 +366,8 @@ async function loadCourt() {
     image.src = `/api/frame0?clip=${encodeURIComponent(clip)}&t=${Date.now()}`;
   });
   updatePins();
-  renderPreflight(calibration.preflight || null);
+  lastPreflight = calibration.preflight || null;
+  renderPreflight(mergeIngestPreflight(lastPreflight));
   showPanel('clip-workbench');
 }
 
@@ -784,7 +810,8 @@ $('clip-submit').addEventListener('click', async () => {
   busy = true;
   showError();
   showPanel('clip-progress');
-  setProgress('Uploading your clip…', 0);
+  const isWebm = /\.webm$/i.test(selected.name);
+  setProgress(isWebm ? 'Uploading & converting WebM to smooth MP4…' : 'Uploading your clip…', 0);
   try {
     const data = await jsonRequest('/api/clips/upload', {
       method: 'POST',
@@ -801,6 +828,8 @@ $('clip-submit').addEventListener('click', async () => {
       );
     }
     clip = data.clip;
+    ingestInfo = data.converted_from_webm ? (data.ingest || null) : null;
+    ingestWarning = data.quality_warning || null;
     $('clip-frame-limit').value = '';
     setProgress('Detecting court lines on frame 0…', 50);
     await loadCourt();
@@ -927,6 +956,6 @@ $('clip-edit').addEventListener('click', async () => {
     return;
   }
   updatePins();
-  renderPreflight(calibration.preflight || null);
+  renderPreflight(mergeIngestPreflight(lastPreflight));
   showPanel('clip-workbench');
 });

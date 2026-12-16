@@ -4,6 +4,9 @@ from math import dist
 
 from pbbase.court.homography import CourtGeometry
 from pbbase.rules.match_tracker import _resolve_fps, infer_rally_outcomes
+from pbbase.rules.player_state import resetting
+from pbbase.tracking.contacts import last_touch, observed_contacts
+from pbbase.tracking.timing import sample_time
 from pbbase.rules.score_timeline import UNKNOWN_START_REASON
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON, serve_landing_suggestion
 
@@ -95,7 +98,13 @@ def general_rally_windows(telemetry):
     bounces = [int(b["frame_idx"]) for b in telemetry.get("bounces", []) if b.get("is_ground_bounce", True)]
     groups = [[observations[0]]]
     for observation in observations[1:]:
-        if observation[0] - groups[-1][-1][0] > gap:
+        prev_f = groups[-1][-1][0]
+        curr_f = observation[0]
+        cut_between = any(
+            stream.get(f, {}).get("camera_cut") or stream.get(f, {}).get("court_visible") is False
+            for f in range(prev_f + 1, curr_f + 1)
+        )
+        if curr_f - prev_f > gap or cut_between:
             groups.append([])
         groups[-1].append(observation)
 
@@ -106,6 +115,13 @@ def general_rally_windows(telemetry):
         if end - start < round(0.25 * fps) or len(group) < 4:
             continue
         crossed = any(court_team(point) != court_team(first) for _, point in group)
+        # Between rallies (once play has already started), baseline-only handling or
+        # dribbling that stays strictly near one baseline (> 13 ft from the net)
+        # without ever crossing is dead-ball setup, not a playable rally.
+        if (windows and not crossed
+                and (all(point[1] > CourtGeometry.NET_Y_FT + 13.0 for _, point in group)
+                     or all(point[1] < CourtGeometry.NET_Y_FT - 13.0 for _, point in group))):
+            continue
         bounced = any(start <= bounce <= end for bounce in bounces)
         if not (crossed or bounced):
             if group is groups[0] and len(groups) > 1 and _before_opening_serve(group, groups[1], stream, fps):
@@ -121,6 +137,17 @@ def general_rally_windows(telemetry):
                 if player.get("court_ft") and not player.get("is_coasting")
             )
             if not departed:
+                continue
+        # Ignore only short, single-flight handling with sustained reset
+        # evidence. Preserve an observed serve or a continuing exchange.
+        if (windows and end - start <= 2 * fps
+                and sum(start <= b <= end for b in bounces) <= 1
+                and resetting(stream, (start, end), fps)):
+            sides = [court_team(p) for _, p in group if abs(p[1] - CourtGeometry.NET_Y_FT) > 2]
+            opening = next((b for b in telemetry.get("bounces", [])
+                            if start <= b["frame_idx"] <= end and b.get("court_ft")), None)
+            if (sum(a != b for a, b in zip(sides, sides[1:])) <= 1 and opening
+                    and not serve_landing_suggestion(telemetry.get("court", {}), opening, group, stream, fps)["opening_supported"]):
                 continue
         if start == observations[0][0] and start - min(stream) <= gap:
             start = min(stream)
@@ -484,9 +511,15 @@ def _terminal_decisions(telemetry, suggestions, starting_state_known, windows):
     frames = {int(frame["frame_idx"]): frame for frame in stream}
     decisions = []
     unconfirmed_openings = set()
+    hits = [h for h in observed_contacts(telemetry) if h["kind"] == "paddle_hit"]
     for event in suggestions:
         frame = event["frame_idx"]
         window = next((w for w in windows if w[0] <= frame <= w[1]), (frame, frame))
+        if event["fault_type"] == "OUT_OF_BOUNDS" and frame in bounces:
+            previous = max((f for f in bounces if window[0] <= f < frame), default=window[0] - 1)
+            touch = last_touch(hits, frames, previous, frame, fps)
+            if touch:
+                event = {**event, "winner_team": "B" if touch["team"] == "A" else "A", "last_touch": touch}
         confidence, evidence = _confidence(event, window, observations, bounces, fps, int(stream[-1]["frame_idx"]))
         if confidence >= SCORE_THRESHOLD and event["fault_type"] == "NET_FAULT":
             impact = net_impact_frame(stream, frame, window[0], fps)
@@ -575,7 +608,8 @@ def inferred_timeline_events(decisions):
     """Serialize through the established nullable-winner event fields."""
     return [{"frame_idx": e["frame_idx"], "winner_team": e["winner_team"], "source": "inferred",
              "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team",
-                                                            "next_serve", "review_feedback", "prediction_basis")
+                                                            "next_serve", "serve_formation", "review_feedback",
+                                                            "prediction_basis")
                                        if key in e}}
             for e in decisions]
 
@@ -584,10 +618,49 @@ def report_score_decisions(decisions):
     return [{key: event[key] for key in ("frame_idx", "winner_team", "fault_type", "reason",
                                         "redetected_ball_frames", "serve_frame", "serve_team", "next_serve_frame",
                                         "rally_window", "tracking_window", "net_mesh_contact", "net_rebound", "next_serve",
-                                        "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
+                                        "serve_formation", "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
                                         "observed_in_bounds", "sideline_crossing_frame", "wide_exit_frame",
                                         "replayed_departure_frame", "replayed_landing_frame", "rebound_frame",
                                         "ball_gap", "ball_gaps", "prediction_basis", "net_drop_frame", "first_landing_frame",
-                                        "deflected_return", "review_feedback")
+                                        "deflected_return", "review_feedback", "last_touch", "close_landing")
              if key in event}
             for event in decisions]
+
+
+def rally_contact_timelines(telemetry, decisions):
+    """Bound each observed sequence by its supported serve and outcome, if known."""
+    frames = {row["frame_idx"]: row for row in telemetry["telemetry_stream"]}
+    fps = _resolve_fps(telemetry)
+    contacts = observed_contacts(telemetry)
+    rallies = []
+    linked = {d.get("same_rally_review_frame") for d in decisions}
+    for row in decisions:
+        window = row.get("rally_window")
+        if not window or row["frame_idx"] in linked or row.get("reason") == PENDING_SERVE_REASON:
+            continue
+        start, end = window
+        if row.get("winner_team"):
+            end = row["frame_idx"]
+        events = []
+        launch = row.get("serve_frame")
+        if launch in frames and row.get("serve_team"):
+            events.append({"kind": "serve", "team": row["serve_team"], "frame_idx": launch,
+                           "timestamp_s": sample_time(frames[launch], launch, fps)})
+        for event in contacts:
+            f = event["frame_idx"]
+            if not start <= f <= end or (f == launch and event["kind"] == "paddle_hit"):
+                continue
+            if (event["kind"] == "paddle_hit" and events
+                    and events[-1]["kind"] in ("paddle_hit", "volley", "serve")
+                    and events[-1]["team"] != event["team"]
+                    and (events[-1]["kind"] == "serve" or last_touch([events[-1]], frames, start - 1, f, fps))):
+                event = {**event, "kind": "volley"}
+            events.append(event)
+        if row.get("winner_team") and end in frames:
+            timestamp = sample_time(frames[end], end, fps)
+            if events and events[-1]["frame_idx"] == end:
+                timestamp = events[-1]["timestamp_s"]
+            events.append({"kind": row["fault_type"].lower(), "frame_idx": end,
+                           "timestamp_s": timestamp, "winner_team": row["winner_team"]})
+        rallies.append({"rally_window": [start, end], "events": events})
+    return rallies

@@ -1,0 +1,240 @@
+{
+  "source": "upload_760718ec173aecd643ceb59c.webm",
+  "frames": 780,
+  "effective_fps": 23.52,
+  "markers": [
+    {
+      "change": "Retained",
+      "frame_idx": 52,
+      "timestamp_s": 2.2181,
+      "sub_frame_offset": -0.062,
+      "pixel": [
+        534.1,
+        204.07
+      ],
+      "court_ft": [
+        4.39,
+        2.48
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 19.5,
+      "speed_mph": 17.8,
+      "source": "bounce_replay",
+      "observed_pixel": [
+        533.5848445892334,
+        202.70933532714844
+      ]
+    },
+    {
+      "change": "Added",
+      "frame_idx": 82,
+      "timestamp_s": 3.4424,
+      "sub_frame_offset": -0.906,
+      "pixel": [
+        909.51,
+        513.63
+      ],
+      "court_ft": [
+        16.68,
+        36.12
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.819,
+      "vertical_accel": 10.41,
+      "speed_mph": 5.9
+    },
+    {
+      "change": "Retained",
+      "frame_idx": 217,
+      "timestamp_s": 9.0809,
+      "sub_frame_offset": -0.154,
+      "pixel": [
+        542.12,
+        635.85
+      ],
+      "court_ft": [
+        7.09,
+        43.47
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.65,
+      "vertical_accel": 25.95,
+      "speed_mph": 21.6
+    },
+    {
+      "change": "Retained",
+      "frame_idx": 272,
+      "timestamp_s": 11.458,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        620.14,
+        650.35
+      ],
+      "court_ft": [
+        8.96,
+        44.22
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 31.99,
+      "speed_mph": 20.3,
+      "source": "bounce_replay",
+      "observed_pixel": [
+        620.13596534729,
+        650.3534870147705
+      ]
+    },
+    {
+      "change": "Retained",
+      "frame_idx": 342,
+      "timestamp_s": 14.5117,
+      "sub_frame_offset": 0.627,
+      "pixel": [
+        827.21,
+        187.1
+      ],
+      "court_ft": [
+        17.22,
+        -0.53
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.754,
+      "vertical_accel": 5.24,
+      "speed_mph": 18.6
+    },
+    {
+      "change": "Added",
+      "frame_idx": 371,
+      "timestamp_s": 15.7128,
+      "sub_frame_offset": -0.849,
+      "pixel": [
+        659.0,
+        543.39
+      ],
+      "court_ft": [
+        9.86,
+        38.1
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 15.42,
+      "speed_mph": 0.0,
+      "source": "bounce_replay",
+      "observed_pixel": [
+        651.5,
+        540.1
+      ],
+      "motion_replay": true
+    },
+    {
+      "change": "Removed",
+      "frame_idx": 376,
+      "timestamp_s": 15.973,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        624.62,
+        547.87
+      ],
+      "court_ft": [
+        8.96,
+        38.38
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 48.38,
+      "speed_mph": 7.2,
+      "source": "bounce_replay"
+    },
+    {
+      "change": "Added",
+      "frame_idx": 646,
+      "timestamp_s": 27.441,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        830.2,
+        470.0
+      ],
+      "court_ft": [
+        14.76,
+        32.95
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 18.21,
+      "speed_mph": 0.0,
+      "source": "bounce_replay",
+      "observed_pixel": [
+        830.2,
+        470.0
+      ],
+      "motion_replay": true
+    },
+    {
+      "change": "Retained",
+      "frame_idx": 680,
+      "timestamp_s": 28.941,
+      "sub_frame_offset": 0.0,
+      "pixel": [
+        542.6,
+        212.4
+      ],
+      "court_ft": [
+        4.84,
+        3.88
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.893,
+      "vertical_accel": 5.56,
+      "speed_mph": 28.3
+    },
+    {
+      "change": "Added",
+      "frame_idx": 738,
+      "timestamp_s": 31.3392,
+      "sub_frame_offset": -0.579,
+      "pixel": [
+        494.69,
+        352.49
+      ],
+      "court_ft": [
+        4.28,
+        22.41
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 19.77,
+      "speed_mph": 13.5,
+      "source": "bounce_replay",
+      "observed_pixel": [
+        492.0,
+        348.6
+      ],
+      "motion_replay": true
+    },
+    {
+      "change": "Added",
+      "frame_idx": 751,
+      "timestamp_s": 31.932,
+      "sub_frame_offset": -0.164,
+      "pixel": [
+        347.4,
+        363.72
+      ],
+      "court_ft": [
+        -0.5,
+        23.57
+      ],
+      "is_ground_bounce": true,
+      "confidence": 0.78,
+      "vertical_accel": 11.69,
+      "speed_mph": 12.0,
+      "source": "bounce_replay",
+      "observed_pixel": [
+        345.3,
+        362.4
+      ],
+      "motion_replay": true
+    }
+  ]
+}

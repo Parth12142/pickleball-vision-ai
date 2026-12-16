@@ -1,0 +1,294 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_789c9388a7882ab4a07feca1.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 327,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 328,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 327,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce",
+    "rally_window": [
+      0,
+      327
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "low",
+      "line_margin_ft": 1.06,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 34
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 327,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce",
+      "rally_window": [
+        0,
+        327
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "low",
+        "line_margin_ft": 1.06,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 34
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        327
+      ],
+      "events": [
+        {
+          "frame_idx": 17,
+          "timestamp_s": 0.708333,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 1,
+          "pixel": [
+            1068.3,
+            549.6
+          ],
+          "upward_reversal": true,
+          "impulse": 10.429
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 34,
+          "timestamp_s": 1.4167,
+          "court_ft": [
+            4.23,
+            3.71
+          ],
+          "pixel": [
+            527.1,
+            213.8
+          ]
+        },
+        {
+          "frame_idx": 77,
+          "timestamp_s": 3.208333,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 4,
+          "pixel": [
+            385.1,
+            528.3
+          ],
+          "upward_reversal": false,
+          "impulse": 9.14
+        },
+        {
+          "frame_idx": 99,
+          "timestamp_s": 4.125,
+          "kind": "volley",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 4,
+          "pixel": [
+            475.5,
+            257.9
+          ],
+          "upward_reversal": false,
+          "impulse": 2.77
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 143,
+          "timestamp_s": 5.9702,
+          "court_ft": [
+            1.97,
+            14.12
+          ],
+          "pixel": [
+            449.04,
+            284.33
+          ]
+        },
+        {
+          "frame_idx": 149,
+          "timestamp_s": 6.208333,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 4,
+          "pixel": [
+            408.4,
+            238.5
+          ],
+          "upward_reversal": false,
+          "impulse": 3.035
+        },
+        {
+          "frame_idx": 169,
+          "timestamp_s": 7.041667,
+          "kind": "volley",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 4,
+          "pixel": [
+            744.6,
+            373.4
+          ],
+          "upward_reversal": true,
+          "impulse": 5.203
+        },
+        {
+          "frame_idx": 198,
+          "timestamp_s": 8.25,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 4,
+          "pixel": [
+            975.1,
+            495.2
+          ],
+          "upward_reversal": true,
+          "impulse": 6.325
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 227,
+          "timestamp_s": 9.4583,
+          "court_ft": [
+            16.33,
+            14.94
+          ],
+          "pixel": [
+            835.4,
+            290.2
+          ]
+        },
+        {
+          "frame_idx": 239,
+          "timestamp_s": 9.958333,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 4,
+          "pixel": [
+            828.7,
+            240.0
+          ],
+          "upward_reversal": false,
+          "impulse": 2.841
+        },
+        {
+          "frame_idx": 271,
+          "timestamp_s": 11.291667,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 4,
+          "pixel": [
+            543.4,
+            259.3
+          ],
+          "upward_reversal": true,
+          "impulse": 8.887
+        },
+        {
+          "frame_idx": 286,
+          "timestamp_s": 11.916667,
+          "kind": "volley",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 4,
+          "pixel": [
+            829.0,
+            356.7
+          ],
+          "upward_reversal": true,
+          "impulse": 5.269
+        },
+        {
+          "frame_idx": 293,
+          "timestamp_s": 12.208333,
+          "kind": "volley",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 4,
+          "pixel": [
+            781.2,
+            196.9
+          ],
+          "upward_reversal": false,
+          "impulse": 6.184
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 307,
+          "timestamp_s": 12.7917,
+          "court_ft": [
+            21.96,
+            20.22
+          ],
+          "pixel": [
+            1010.2,
+            333.8
+          ]
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 320,
+          "timestamp_s": 13.3355,
+          "court_ft": [
+            25.24,
+            19.65
+          ],
+          "pixel": [
+            1101.39,
+            328.69
+          ]
+        }
+      ]
+    }
+  ],
+  "inference_device": "cpu"
+}
