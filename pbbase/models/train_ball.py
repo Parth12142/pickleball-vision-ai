@@ -29,6 +29,51 @@ FALLBACK_WEIGHTS = os.path.join(ROOT, "weights", "yolo26n.pt")
 OUTPUT_WEIGHTS = os.path.join(ROOT, "weights", "ball_yolo26_tuned.pt")
 
 
+def train_step4(root, run_dir, *, device="0", batch=8, epochs=8, freeze=10, imgsz=1280, workers=2):
+    """Train or resume a separate candidate. The active detector is always read-only."""
+    import yaml
+
+    root, run_dir = Path(root).resolve(), Path(run_dir).resolve()
+    base = root / "weights/ball_yolo26_tuned.pt"
+    if not base.is_file():
+        raise FileNotFoundError(base)
+    data = root / "data.yaml"
+    data.write_text(yaml.safe_dump({
+        "path": str(root), "train": "images/train", "val": "images/val", "names": {0: "ball"},
+    }))
+    best = run_dir / "weights/best.pt"
+    last = run_dir / "weights/last.pt"
+    model = YOLO(str(last if last.is_file() else base))
+    if model.names != {0: "ball"}:
+        raise ValueError(f"Wrong ball checkpoint: {model.names}")
+    print(f"Starting from {model.ckpt_path} ({model.model.yaml.get('yaml_file')})")
+    common = dict(data=str(data), device=device, batch=batch, workers=workers, cache="ram", plots=False)
+    if last.is_file():
+        epoch = model.ckpt["epoch"]
+        args = model.ckpt["train_args"]
+        if (args["epochs"], args["imgsz"], args["freeze"]) != (epochs, imgsz, freeze):
+            raise ValueError("Run settings changed. Use a new run directory.")
+        # Ultralytics strips the optimizer and sets epoch=-1 on normal completion.
+        if epoch == -1 or epoch + 1 >= epochs:
+            if not best.is_file():
+                raise FileNotFoundError(best)
+            print(f"Run complete. Reusing {best}")
+            return best
+        model.train(resume=True, **common)
+    else:
+        model.train(
+            **common, project=str(run_dir.parent), name=run_dir.name, exist_ok=True,
+            epochs=epochs, imgsz=imgsz, freeze=freeze, patience=3, amp=device != "cpu",
+            optimizer="AdamW", lr0=0.00025, lrf=0.1, warmup_epochs=1.0, warmup_bias_lr=0.0,
+            nbs=16, rect=True, mosaic=0.0, close_mosaic=0, flipud=0.0, scale=0.10,
+            translate=0.03, degrees=2.0, hsv_h=0.02, hsv_s=0.45, hsv_v=0.30,
+            save=True, seed=42,
+        )
+    if not best.is_file():
+        raise FileNotFoundError(best)
+    return best
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="YOLO26 Ball Detector Training & Hyperparameter Sweep")
     # Basic dataset & model options

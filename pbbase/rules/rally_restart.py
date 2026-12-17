@@ -3,11 +3,16 @@
 from math import dist
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.rules.anti_split import (
+    is_continuous_live_rally_return,
+    is_live_airborne_shot_not_serve_setup,
+)
 from pbbase.rules.exchange_replay import replay_return
 from pbbase.rules.general_scoring import GROUPED_REVIEW_PREFIX, court_team
 from pbbase.rules.player_state import resetting
 from pbbase.rules.net_recovery import _net_section, net_projection
-from pbbase.rules.shot_replay import direct_pixels, replay_high_exchange
+from pbbase.rules.rally_boundaries import elapsed
+from pbbase.rules.shot_replay import direct_pixels, replay_high_exchange, subsequent_pixels
 
 
 def opening_serve_from_reception(track, frames, bounces, fps):
@@ -230,9 +235,91 @@ def _gaps(event):
     return event.get("ball_gaps") or ([event["ball_gap"]] if "ball_gap" in event else [])
 
 
+def _with_gaps(event, start, end, gaps):
+    result = {**event, "rally_window": (start, end), "ball_gap": gaps[0]}
+    if len(gaps) > 1:
+        result["ball_gaps"] = gaps
+    if event.get("reason", "").startswith(GROUPED_REVIEW_PREFIX):
+        result["reason"] = f"{GROUPED_REVIEW_PREFIX} f{event['frame_idx']} (window f{start}–{end})"
+    return result
+
+
+def _advancing_receiver(frames, end, last, sign, fps):
+    """Follow one receiver from the lost ball to the return without an ID jump."""
+    x, y = frames[end]["ball"]["pixel"]
+    receivers = {}
+    for player in frames[end].get("players", []):
+        if (player.get("id") is None or not player.get("court_ft") or not player.get("box")
+                or player.get("is_coasting")
+                or sign * (player["court_ft"][1] - CourtGeometry.NET_Y_FT) <= CourtGeometry.NVZ_DEPTH_FT):
+            continue
+        left, top, right, bottom = player["box"]
+        if left <= x <= right and top - 0.1 * (bottom - top) <= y <= bottom:
+            receivers[player["id"]] = player["court_ft"]
+    if len(receivers) != 1:
+        return False
+    pid, origin = next(iter(receivers.items()))
+    position = origin
+    for k in range(end + 1, last + 1):
+        point = next((p.get("court_ft") for p in frames.get(k, {}).get("players", [])
+                      if p.get("id") == pid and not p.get("is_coasting")), None)
+        if not point or dist(position, point) * fps > 36:
+            return False
+        position = point
+    return sign * (origin[1] - position[1]) >= 3
+
+
+def _include_trailing_return(event, frames, fps):
+    """Keep a brief return in the replay when a pending rally loses the ball at a player.
+
+    A fragment shorter than the minimum rally duration cannot start its own
+    rally. Keep the original review and never infer an outcome from the gap.
+    """
+    window = event.get("rally_window")
+    guesses = event.get("hypotheses") or []
+    if (not window or event.get("winner_team") or len(guesses) != 1 or not frames
+            or event.get("confirmed_out_landing") or event.get("same_rally_review_frame") is not None
+            or event.get("next_serve") or event.get("next_serve_frame") is not None):
+        return event
+    start, end = window
+    guess = guesses[0]
+    if (guess.get("reason") != "NET_FAULT" or guess.get("verified") or guess.get("actionable")
+            or guess.get("frame_idx") != end + 1):
+        return event
+    tail = subsequent_pixels(frames, end, round(3 * fps))
+    if len(tail) < 5:
+        return event
+    first, last = tail[0][0], tail[-1][0]
+    gap = end + 1, first - 1
+    if (not fps < first - end <= 1.5 * fps or last - first >= round(0.25 * fps)
+            or tuple(guess.get("evidence_span") or ()) != gap):
+        return event
+    # The incoming ball crosses the net towards the receiver. A separate
+    # direct track then moves back towards the net while that player advances.
+    lead = direct_pixels(((k, None) for k in range(max(start, end - round(0.2 * fps)), end + 1)
+                          if k in frames), frames)
+    if (len(lead) < 5 or lead[-1][0] != end or len(_pixel_runs(lead, frames, fps)) != 1
+            or len(_pixel_runs(tail, frames, fps)) != 1):
+        return event
+    net = CourtGeometry.NET_Y_FT
+    incoming, returning = ([frames[k]["ball"].get("court_ft") for k, _ in leg] for leg in (lead, tail))
+    if not all(incoming) or not all(returning):
+        return event
+    sign = 1 if incoming[-1][1] > net else -1
+    if (sign * (incoming[0][1] - net) >= 0 or sign * (incoming[-1][1] - net) < 1
+            or sign * (returning[0][1] - returning[-1][1]) < 1
+            or not 0 <= sign * (returning[-1][1] - net) <= CourtGeometry.NVZ_DEPTH_FT
+            or any((b[1] - a[1]) * direction <= 0 for leg, direction in ((incoming, sign), (returning, -sign))
+                   for a, b in zip(leg, leg[1:]))):
+        return event
+    if not _advancing_receiver(frames, end, last, sign, fps):
+        return event
+    return _with_gaps(event, start, last, [*_gaps(event), gap])
+
+
 def join_continuous_play(decisions, telemetry, frames, starts, fps, video_path=None):
     """Join an interrupted exchange, retaining its final call or review."""
-    if len(decisions) < 2:
+    if not decisions:
         return decisions
     joined = []
     for event in decisions:
@@ -257,15 +344,11 @@ def join_continuous_play(decisions, telemetry, frames, starts, fps, video_path=N
                 break
             joined.pop()
             gaps = [*_gaps(previous), (earlier[1] + 1, window[0] - 1), *_gaps(event)]
-            event = {**event, "rally_window": (earlier[0], window[1]), "ball_gap": gaps[0]}
-            if len(gaps) > 1:
-                event["ball_gaps"] = gaps
-            if event.get("reason", "").startswith(GROUPED_REVIEW_PREFIX):
-                event["reason"] = (f"{GROUPED_REVIEW_PREFIX} f{event['frame_idx']} "
-                                   f"(window f{earlier[0]}–{window[1]})")
+            event = _with_gaps(event, earlier[0], window[1], gaps)
             if earlier[0] in starts:
                 event.update(serve_frame=earlier[0], serve_team=starts[earlier[0]])
         joined.append(event)
+    joined[-1] = _include_trailing_return(joined[-1], frames, fps)
     return joined
 
 
@@ -395,10 +478,85 @@ def _collected_after_pass(previous, pixels, frames, fps):
                and abs(p["court_ft"][1]) < 4 and _ball_at_player(last, p) for p in last.get("players", []))
 
 
+def _walking_back(frames, first, toss, last, fps):
+    """Trace one member of a kitchen pair back to the baseline during a toss."""
+    net = CourtGeometry.NET_Y_FT
+    step = max(1, round(0.15 * fps))
+    by_id = {}
+    for f in range(first, last + 1, step):
+        players = {p["id"]: p["court_ft"][1] - net for p in frames.get(f, {}).get("players", [])
+                   if p.get("id") is not None and p.get("court_ft") and not p.get("is_coasting")}
+        for pid, offset in players.items():
+            depth = abs(offset)
+            if pid in by_id:
+                prev, deepest, seen = by_id[pid]
+                if (f - seen <= 2 * step and abs(offset - prev) <= 12 * (f - seen) / fps
+                        and depth >= deepest - 1):
+                    if f >= toss and depth >= net - 2:
+                        return True
+                    by_id[pid] = offset, max(depth, deepest), f
+                    continue
+                del by_id[pid]
+            if (f <= toss and 6 <= depth <= 11 and any(other != pid and v * offset > 0 and 6 <= abs(v) <= 11
+                                                      for other, v in players.items())):
+                by_id[pid] = offset, depth, f
+    return False
+
+
+def _reset_toss(pixels, frames, previous_end, starts, projection, fps):
+    """An isolated toss at the kitchen during a visible reset, never a serve."""
+    if not projection or len(pixels) < 7:
+        return False
+    first, last = pixels[0][0], pixels[-1][0]
+    next_serve = min((s for s in starts if s > last), default=None)
+    if (not fps < first - previous_end <= 4 * fps or last - first > 1.5 * fps
+            or (next_serve is None and max(frames) - last > 0.15 * fps)
+            or (next_serve is not None and next_serve - last > 8 * fps)):
+        return False
+    # A handoff may be interrupted by occlusion. Require one compact arc
+    # with no second stroke, starting in reach of a player at the kitchen.
+    ((left, _), (right, _)) = projection[0]
+    xs = [x for _, (x, _) in pixels]
+    if right <= left or max(xs) - min(xs) > 0.35 * (right - left):
+        return False
+    runs = _pixel_runs(pixels, frames, fps)
+    arc = max(runs, key=len)
+    f, (x, y) = arc[0]
+    section = _net_section(projection, x)
+    if (not section or len(runs) > 2 or len(arc) < 7 or len(arc) < 0.65 * len(pixels)
+            or not any(p.get("court_ft") and not p.get("is_coasting")
+                       and abs(abs(p["court_ft"][1] - CourtGeometry.NET_Y_FT) - CourtGeometry.NVZ_DEPTH_FT) <= 3
+                       and _ball_at_player(frames[f], p) for p in frames[f].get("players", []))):
+        return False
+    top, bottom = section
+    height = bottom - top
+    ys = [p[1] for _, p in arc]
+    peak = ys.index(min(ys))
+    if (not top - height <= y <= bottom or not 2 <= peak <= len(arc) - 3
+            or min(y, ys[-1]) - ys[peak] < 0.12 * height
+            or any((b - a) * (-1 if i < peak else 1) < -0.02 * height
+                   for i, (a, b) in enumerate(zip(ys, ys[1:])))):
+        return False
+    return _walking_back(frames, max(previous_end, first - round(3 * fps)), first,
+                         min(next_serve or max(frames), last + round(3 * fps)), fps)
+
+
+def _pixel_runs(pixels, frames, fps):
+    """Split direct observations at ID changes and tracking gaps."""
+    runs = []
+    previous = None
+    for f, point in pixels:
+        tid = frames[f]["ball"].get("track_id")
+        if not runs or tid is None or tid != previous or f - runs[-1][-1][0] > max(2, round(0.1 * fps)):
+            runs.append([])
+        runs[-1].append((f, point))
+        previous = tid
+    return runs
+
+
 def without_pickup_reviews(decisions, telemetry, frames, starts, fps, observed_serves=()):
     """Remove unscored handling between rallies only with evidence of a pickup or serve."""
-    if not observed_serves and not any(d.get("net_mesh_contact") or d.get("observed_in_bounds")
-                                       for d in decisions[:-1]):
+    if len(decisions) < 2:
         return decisions
     projection = net_projection(telemetry)
     result = []
@@ -410,6 +568,11 @@ def without_pickup_reviews(decisions, telemetry, frames, starts, fps, observed_s
             track = ((f, None) for f in range(window[0], window[1] + 1) if f in frames)
             pixels = direct_pixels(track, frames)
             following = decisions[i+1].get("rally_window") if i + 1 < len(decisions) else None
+            prior = result[-1].get("rally_window") if result else None
+            if (prior and not event.get("hypotheses") and not event.get("confirmed_out_landing")
+                    and "same_rally_review_frame" not in event and "serve_frame" not in event
+                    and _reset_toss(pixels, frames, prior[1], starts, projection, fps)):
+                continue
             if (following and following[0] in observed_serves and not event.get("hypotheses")
                     and _baseline_dribble(pixels, frames, following[0], starts[following[0]], fps)):
                 continue
@@ -521,6 +684,47 @@ def _launched_serve(track, frames, side, fps):
     return False
 
 
+def _serve_across_contact_gap(track, index, frames, fps, side):
+    """Recover an occluded serve from the image when fitted depth stalls at contact.
+
+    A ball held above the baseline can project several feet inside the court.
+    Look for the same player preparing it, a descending toss and a sharp
+    upward departure. The caller still requires an uninterrupted net crossing.
+    """
+    launch, _ = track[index]
+    departure, _ = track[index + 1]
+    if departure - launch > round(0.25 * fps):
+        return None
+    setup = launch - max(2, round(0.25 * fps))
+    samples = track[max(0, index - (launch - setup)):index + 1]
+    pixels = direct_pixels(samples, frames)
+    if (len(pixels) < 4 or pixels[0][0] != setup or len(pixels) != launch - setup + 1
+            or not direct_pixels([track[index + 1]], frames)):
+        return None
+    baseline = CourtGeometry.LENGTH_FT if side == "A" else 0
+    holder = None
+    track_id = frames[launch]["ball"].get("track_id")
+    for f, _ in pixels:
+        row = frames[f]
+        players = [p for p in row.get("players", []) if p.get("id") is not None
+                   and p.get("box") and p.get("court_ft") and not p.get("is_coasting")
+                   and abs(p["court_ft"][1] - baseline) <= 6
+                   and _ball_at_player(row, p, padding=0.10 * (p["box"][3] - p["box"][1]))]
+        if len(players) != 1 or track_id is None or row["ball"].get("track_id") != track_id:
+            return None
+        holder = holder or players[0]
+        if players[0]["id"] != holder["id"] or dist(players[0]["court_ft"], holder["court_ft"]) > 2:
+            return None
+    height = holder["box"][3] - holder["box"][1]
+    x, y = pixels[-1][1]
+    u, v = frames[departure]["ball"]["pixel"]
+    if (height <= 0 or y - pixels[-3][1][1] < 0.025 * height
+            or not pixels[-3][1][1] < pixels[-2][1][1] < y
+            or not 0.25 * height <= y - v <= height or abs(x - u) > height):
+        return None
+    return setup
+
+
 def serve_restarts(track, frames, fps, *, connected):
     """Find a baseline setup followed by a continuous flight across the net."""
     setup_frames = max(2, round(0.25 * fps))
@@ -538,29 +742,38 @@ def serve_restarts(track, frames, fps, *, connected):
         missed_contact = gap > max(1, round(0.10 * fps))
         if gap > round(0.55 * fps):
             continue
-        if not any(
+        near_server = any(
             (point := player.get("court_ft")) and not player.get("is_coasting")
             and abs(point[1] - baseline) <= (6 if missed_contact else 4)
             and (dist(point, ball) <= 4
                  or (missed_contact and _ball_at_player(frames[launch], player)))
             for player in frames[launch].get("players", [])
-        ):
-            continue
+        )
         direction = -1 if side == "A" else 1
-        if direction * (next_ball[1] - ball[1]) < (0.8 * gap if missed_contact else 0.35):
-            continue
-
-        setup = launch
-        setup_radius = 3.0 if missed_contact else 1.6
         lookback = round(0.6 * fps)
-        for f, point in reversed(track[max(0, i - lookback):i]):
-            if dist(point, ball) > setup_radius or setup - f > max(1, round(0.12 * fps)):
-                break
-            setup = f
+        setup = launch
+        if near_server and direction * (next_ball[1] - ball[1]) >= (0.8 * gap if missed_contact else 0.35):
+            setup_radius = 3.0 if missed_contact else 1.6
+            for f, point in reversed(track[max(0, i - lookback):i]):
+                if dist(point, ball) > setup_radius or setup - f > max(1, round(0.12 * fps)):
+                    break
+                setup = f
         if launch - setup < setup_frames:
+            if not missed_contact:
+                continue
+            setup = _serve_across_contact_gap(track, i, frames, fps, side)
+            if setup is None:
+                continue
+        # A player following a return towards the net can overlap an
+        # airborne ball for the entire apparent setup.
+        if ((frames[setup].get("ball") or {}).get("pixel")
+                and _advancing_receiver(frames, setup, launch, -direction, fps)):
             continue
         incoming = track[max(0, i - lookback - round(fps)):i]
-        if _incoming_rally_shot(incoming, setup, side, fps, connected):
+        if (_incoming_rally_shot(incoming, setup, side, fps, connected)
+                or _incoming_image_flight(incoming, setup, launch, side, frames, fps)
+                or is_live_airborne_shot_not_serve_setup(track, setup, launch, frames, fps)
+                or is_continuous_live_rally_return(incoming, setup, side, frames, fps, connected)):
             continue
 
         crossed = 0
@@ -593,6 +806,39 @@ def _ball_at_player(frame, player, *, padding=0):
     left, top, right, bottom = box
     reach = 0.25 * (right - left) + padding
     return left - reach <= x <= right + reach and top <= y <= bottom
+
+
+def _incoming_image_flight(track, setup, launch, serving, frames, fps):
+    """A depth fit can jump between halves while a return stays visible in the image."""
+    receiver = frames[launch]
+    heights = [p["box"][3] - p["box"][1] for p in receiver.get("players", [])
+               if p.get("box") and p.get("court_ft") and court_team(p["court_ft"]) == serving
+               and not p.get("is_coasting") and _ball_at_player(receiver, p)]
+    if not heights or elapsed(frames, setup, launch, fps) > 0.6:
+        return False
+    height = max(heights)
+    # Work backwards to a visible opponent. The image must show a continuous
+    # approach into setup, even across a short loss and a changed track ID.
+    pixels = direct_pixels([(f, p) for f, p in track if f <= setup], frames)
+    if len(pixels) < 6 or pixels[-1][0] != setup:
+        return False
+    end_y = pixels[-1][1][1]
+    direction = 1 if serving == "A" else -1
+    for i in range(len(pixels) - 2, -1, -1):
+        f, p = pixels[i]
+        g, q = pixels[i + 1]
+        dt = elapsed(frames, f, g, fps)
+        if (elapsed(frames, f, setup, fps) > 0.85 or dt > 0.2
+                or (q[1] - p[1]) * direction < -2 or dist(p, q) > height * (5 * dt + 0.05)):
+            break
+        if len(pixels) - i < 6 or direction * (end_y - p[1]) < 0.8 * height:
+            continue
+        row = frames[f]
+        if any(player.get("court_ft") and not player.get("is_coasting")
+               and court_team(player["court_ft"]) != serving and _ball_at_player(row, player)
+               for player in row.get("players", [])):
+            return True
+    return False
 
 
 def _incoming_rally_shot(track, setup, serving, fps, connected):
@@ -634,7 +880,8 @@ def serve_bounded_windows(windows, track, frames, fps, *, connected):
                 continue
             before = [(f, point) for f, point in track if start <= f < setup]
             baseline = CourtGeometry.LENGTH_FT if serving == "A" else 0
-            had_play = any(abs(point[1] - baseline) > 12 for _, point in before)
+            into_court = -1 if serving == "A" else 1
+            had_play = any(into_court * (point[1] - baseline) > 12 for _, point in before)
             if had_play and len(before) >= 4 and before[-1][0] - before[0][0] >= round(0.25 * fps):
                 segments.append((start, before[-1][0]))
             starts[launch] = serving

@@ -6,10 +6,45 @@ const readout = document.getElementById('clip-frame-readout');
 const list = document.getElementById('clip-calls');
 let timeline;
 let pendingFrame = null;
+let replayEnd = null;
+let replayCallback = null;
 
 function timeAt(frame) {
   return timeline.frame_timestamps?.[frame] ?? frame / timeline.fps;
 }
+
+function cancelReplay() {
+  replayEnd = null;
+  if (replayCallback !== null) video.cancelVideoFrameCallback(replayCallback);
+  replayCallback = null;
+}
+
+function checkReplayEnd(time) {
+  if (replayEnd === null) return;
+  if (time >= replayEnd - 0.0005) {
+    cancelReplay();
+    video.pause();
+  } else if (video.requestVideoFrameCallback) {
+    replayCallback = video.requestVideoFrameCallback((_, frame) => checkReplayEnd(frame.mediaTime));
+  }
+}
+
+function playRally(start, end) {
+  cancelReplay();
+  pendingFrame = null;
+  video.currentTime = timeAt(start);
+  replayEnd = timeAt(end);
+  if (video.requestVideoFrameCallback) {
+    replayCallback = video.requestVideoFrameCallback((_, frame) => checkReplayEnd(frame.mediaTime));
+  }
+  video.play().catch(cancelReplay);
+}
+
+video.addEventListener('timeupdate', () => {
+  if (!video.requestVideoFrameCallback) checkReplayEnd(video.currentTime);
+});
+video.addEventListener('ended', cancelReplay);
+video.addEventListener('emptied', cancelReplay);
 
 function frameAtPlayhead() {
   let lo = timeline.first_frame;
@@ -44,6 +79,7 @@ function applyJump(frame) {
 }
 
 export function jumpToCall(frame) {
+  cancelReplay();
   if (!timeline || !Number.isInteger(frame) || frame < timeline.first_frame || frame > timeline.last_frame) return;
   if (video.readyState < 1) {
     pendingFrame = frame;
@@ -140,6 +176,7 @@ function correctionForm(event, call, onSave, cancel) {
 }
 
 export function showRallyCalls(review, teamName, onSave) {
+  cancelReplay();
   timeline = review;
   pendingFrame = null;
   updateReadout();
@@ -168,6 +205,14 @@ export function showRallyCalls(review, teamName, onSave) {
     const confirmed = event.source === 'reviewed' && call;
     const card = element('article', '', 'clip-call');
     const head = element('div', '', 'clip-call-head');
+    const rallyWindow = review.rally_windows?.[linkedEnding?.frame_idx ?? event.frame_idx]
+      ?? review.rally_windows?.[event.frame_idx];
+    function addRallyReplay(actions) {
+      if (!rallyWindow || rallyWindow[1] <= rallyWindow[0]) return;
+      const [start, end] = rallyWindow;
+      const range = timeAt(start).toFixed(2) + '–' + timeAt(end).toFixed(2) + ' s';
+      actions.append(button('Play rally · ' + range, () => playRally(start, end)));
+    }
     const time = timeAt(event.frame_idx).toFixed(2);
     if (linkedEnding) {
       const endTime = timeAt(linkedEnding.frame_idx).toFixed(2);
@@ -215,11 +260,13 @@ export function showRallyCalls(review, teamName, onSave) {
         button('View serve', () => jumpToCall(event.frame_idx)),
         button('View ending', () => jumpToCall(linkedEnding.frame_idx)),
         button('Replay ending', () => {
+          cancelReplay();
           pendingFrame = null;
           video.currentTime = Math.max(0, timeAt(linkedEnding.frame_idx) - 1.6);
           video.play().catch(() => video.pause());
         })
       );
+      addRallyReplay(actions);
       card.append(actions);
       list.append(card);
       continue;
@@ -269,11 +316,13 @@ export function showRallyCalls(review, teamName, onSave) {
       card.append(form);
       form.querySelector('select').focus({preventScroll: true});
     });
-    actions.append(edit, button('View frame', () => jumpToCall(event.frame_idx)), button('Replay', () => {
+    actions.append(edit, button('View frame', () => jumpToCall(event.frame_idx)), button('Replay ending', () => {
+      cancelReplay();
       pendingFrame = null;
       video.currentTime = Math.max(0, timeAt(event.frame_idx) - 1.6);
       video.play().catch(() => video.pause());
     }));
+    addRallyReplay(actions);
     card.append(actions);
     list.append(card);
   }

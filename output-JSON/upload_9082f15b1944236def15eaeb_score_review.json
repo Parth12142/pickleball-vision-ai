@@ -1,0 +1,122 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_9082f15b1944236def15eaeb.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 163,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 169,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 163,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce",
+    "rally_window": [
+      0,
+      163
+    ]
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 163,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce",
+      "rally_window": [
+        0,
+        163
+      ]
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        163
+      ],
+      "events": [
+        {
+          "frame_idx": 24,
+          "timestamp_s": 1.0,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 2,
+          "pixel": [
+            446.7,
+            138.5
+          ],
+          "upward_reversal": false,
+          "impulse": 2.799
+        },
+        {
+          "frame_idx": 75,
+          "timestamp_s": 3.125,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 3,
+          "pixel": [
+            567.8,
+            207.1
+          ],
+          "upward_reversal": true,
+          "impulse": 1.961
+        },
+        {
+          "frame_idx": 107,
+          "timestamp_s": 4.458333,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 3,
+          "pixel": [
+            757.8,
+            237.4
+          ],
+          "upward_reversal": true,
+          "impulse": 3.728
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 151,
+          "timestamp_s": 6.2917,
+          "court_ft": [
+            -1.8,
+            37.18
+          ],
+          "pixel": [
+            176.7,
+            477.5
+          ]
+        }
+      ]
+    }
+  ],
+  "inference_device": "cpu"
+}

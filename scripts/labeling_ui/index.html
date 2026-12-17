@@ -71,6 +71,13 @@
   <form class="panel editor" id="editor">
     <div class="row section-title"><h2>Clip settings</h2><button id="save" disabled>Save labels</button></div>
     <fieldset id="fields" disabled>
+      <div id="blind" hidden>
+        <h2>Blind evaluation</h2>
+        <p class="muted">Use the same game ID for every segment from one match. Verify each rally before marking the clip complete.</p>
+        <label>Game ID <input id="game-id" type="text" maxlength="120"></label>
+        <p>Recording conditions</p>
+        <div id="conditions" class="grid"></div>
+      </div>
       <div class="grid">
         <label>Scoring format <select id="format"></select></label>
         <label>Starting serving team <select id="serving"></select></label>

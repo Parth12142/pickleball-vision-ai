@@ -4,6 +4,8 @@ from collections import Counter
 from math import dist
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.rules.verified_faults import apply_verified_rules
+from pbbase.tracking.physics_3d import verify_ground_contact_vs_airborne_3d
 from pbbase.tracking.contacts import last_touch, observed_contacts, paddle_contacts
 from pbbase.tracking.timing import sample_time
 from pbbase.feedback_store import feedback_for_clip
@@ -12,18 +14,22 @@ from pbbase.rules.baseline_recovery import (
     near_baseline_rebound, observed_deep_winner, observed_far_lob_out, observed_far_out, observed_passing_winner,
     replay_far_out, replay_passing_winner,
 )
+from pbbase.rules.double_bounce import detect_double_bounce, detect_unreturned_winner
 from pbbase.rules.exchange_replay import far_baseline_reception
 from pbbase.rules.general_scoring import OUT_MARGIN_FT, court_team, general_rally_windows, observed_positions, outside_distance
-from pbbase.rules.general_scoring import continue_past_serve_review, score_decisions
+from pbbase.rules.general_scoring import PENDING_SERVE_REASON, continue_past_serve_review, score_decisions
 from pbbase.rules.lob_recovery import replay_lob_out
 from pbbase.rules.match_consistency import describe_serve_formation
 from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.near_pass import replay_near_pass
+from pbbase.rules.net_dead_ball import far_side_net_fault, low_block_fault, straight_on_net_fault
+from pbbase.tracking.trajectory_physics import recover_incoming_flight_from_pixels
 from pbbase.rules.net_motion import recover_net_drop, replay_far_mesh_rebound, replay_near_mesh_rebound
 from pbbase.rules.net_recovery import (
-    net_projection, observed_net_mesh_bounce_out, observed_net_mesh_drop, observed_net_mesh_stop,
+    _player_sides, net_projection, observed_net_mesh_bounce_out, observed_net_mesh_drop, observed_net_mesh_stop,
     observed_net_rebound, observed_net_retrieval, observed_net_roll, recover_net_fault, recover_net_mesh_stop,
 )
+from pbbase.rules.rally_boundaries import elapsed, trim_dead_bounces, visible_net_landing
 from pbbase.rules.rally_feedback import MIN_MATCHING_CLIPS, describe_ending, matching_feedback, observed_feedback_net_winner
 from pbbase.rules.rally_restart import (
     join_continuous_play, opening_serve_from_reception, serve_after_pickup, serve_bounded_windows,
@@ -31,7 +37,7 @@ from pbbase.rules.rally_restart import (
 )
 from pbbase.rules.score_timeline import UNKNOWN_START_REASON
 from pbbase.rules.serve_landing import _landing_projection, serve_landing_suggestion
-from pbbase.rules.shot_replay import replay_out_shot
+from pbbase.rules.shot_replay import direct_pixels, replay_out_shot
 from pbbase.rules.sideline_recovery import (
     observed_block_deflection, observed_painted_close_out, observed_wide_exit,
 )
@@ -123,6 +129,43 @@ def _returned_after_bounce(track, frame, point, fps, *, allow_contact_gap=False)
                 return True
         else:
             across = 0
+    return False
+
+
+def _receiver_recrossed(track, frame, point, frames, fps):
+    """Veto a projected out when the receiver plays an immediate full return.
+
+    A brief loss above the baseline can produce impossible court depths.
+    Require the ball at the receiver and a new uninterrupted flight from
+    deep in that half across the net. Never bridge a cut or a long pause.
+    """
+    receiver = court_team(point)
+    direction = 1 if receiver == "B" else -1
+    net = CourtGeometry.NET_Y_FT
+    tail = [(f, p) for f, p in track if frame < f <= frame + round(1.6 * fps) and f in frames]
+    observed = dict(direct_pixels(tail, frames))
+    contacts = [f for f, p in tail if f in observed and court_team(p) == receiver
+                and elapsed(frames, frame, f, fps) <= 0.50 and _player_sides(frames[f], observed[f]) == {receiver}]
+    if len(contacts) < 2:
+        return False
+    hit = contacts[-1]
+    flight = []
+    for f, p in tail:
+        if f <= hit or f not in observed:
+            continue
+        depth = direction * (p[1] - net)
+        if (flight and (not _connected(flight[-1], (f, p), fps)
+                        or direction * (p[1] - flight[-1][1][1]) < -0.5)):
+            flight.clear()
+        if not flight and not (-net <= depth <= -8 and elapsed(frames, hit, f, fps) <= 0.55):
+            continue
+        flight.append((f, p))
+        if len(flight) >= 6 and 5 <= depth <= net:
+            start = flight[0][0]
+            return (elapsed(frames, frame, f, fps) <= 1.6
+                    and direction * (observed[f][1] - observed[start][1]) > 0
+                    and not any(frames.get(k, {}).get("camera_cut") or frames.get(k, {}).get("court_visible") is False
+                                for k in range(frame, f + 1)))
     return False
 
 
@@ -240,7 +283,7 @@ def _unreturned_at_baseline(track, frame, landing, frames, fps):
     return tail[-1][0]
 
 
-def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_recovered=False, hits=None):
+def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_recovered=False, hits=None, extra_evidence=None):
     candidates = []
     recoil = _net_recoil(track, fps) if not gap_recovered else None
     recoil = recoil or _net_drop(track, frames, net_projection, fps)
@@ -250,18 +293,60 @@ def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_reco
 
     if hits is None:
         hits = paddle_contacts({f: frames[f] for f, _ in track}, bounces, fps)
+
+    # Check verified unreturned winners (including shots where a dead ball later
+    # bounced off a back wall/barrier) BEFORE later dead-ball out bounces can hijack them.
+    unreturned = detect_unreturned_winner(
+        track, bounces, frames, court, net_projection, fps,
+        crossed_fn=_flight_to_bounce, returned_fn=_returned_after_bounce, hits=hits,
+    )
+    if unreturned is not None:
+        esc_frame, esc_winner, esc_ev = unreturned
+        candidates.append((esc_frame, esc_winner, "UNRETURNED_WINNER"))
+        if extra_evidence is not None:
+            extra_evidence[(esc_frame, esc_winner, "UNRETURNED_WINNER")] = esc_ev
+
+    double_bnc = detect_double_bounce(
+        track, bounces, frames, court, net_projection, fps,
+        crossed_fn=_flight_to_bounce, hits=hits,
+    )
+    if double_bnc is not None:
+        db_frame, db_winner, db_ev = double_bnc
+        candidates.append((db_frame, db_winner, "DOUBLE_BOUNCE"))
+        if extra_evidence is not None:
+            extra_evidence[(db_frame, db_winner, "DOUBLE_BOUNCE")] = db_ev
+
     previous = track[0][0] - 1
     for index, bounce in enumerate(bounces):
         frame, point = int(bounce["frame_idx"]), bounce["court_ft"]
         crossed = _flight_to_bounce(track, frame, point, previous, fps)
         is_out = outside_distance(point) > 0.5
-        if (is_out and (crossed or _out_flight_from_pixels(track, bounce, previous, frames, court, fps))
-                and not _returned_after_bounce(track, frame, point, fps)):
+        phys_flight = None
+        if is_out and not crossed:
+            phys_flight = recover_incoming_flight_from_pixels(
+                track, bounce, previous, frames, court, net_projection, fps, hits=hits,
+            )
+        if (is_out and (crossed or _out_flight_from_pixels(track, bounce, previous, frames, court, fps)
+                        or phys_flight is not None)
+                and not _returned_after_bounce(track, frame, point, fps)
+                and not _receiver_recrossed(track, frame, point, frames, fps)):
             # A crossing proves arrival, not an untouched shot. A defender
             # can pop the ball behind their own baseline without recrossing.
-            touch = last_touch(hits, frames, previous, frame, fps)
-            winner = _opponent(touch["team"]) if touch else court_team(point)
-            candidates.append((frame, winner, "OUT_OF_BOUNDS"))
+            touch_after = max(previous, phys_flight["origin_frame"] - 1) if phys_flight is not None else previous
+            touch = last_touch(hits, frames, touch_after, frame, fps)
+            if touch:
+                winner = _opponent(touch["team"])
+            elif phys_flight is not None:
+                winner = phys_flight["winner_team"]
+            else:
+                winner = court_team(point)
+            cand = (frame, winner, "OUT_OF_BOUNDS")
+            candidates.append(cand)
+            if phys_flight is not None and extra_evidence is not None:
+                extra_evidence[cand] = {
+                    "confirmed_out_landing": True,
+                    "physics_incoming_flight": phys_flight,
+                }
             break
         previous = frame
         if not crossed:
@@ -283,7 +368,8 @@ def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_reco
     return min(candidates, default=None)
 
 
-def _recover_ending(track, bounces, frames, court, projection, fps, video_path):
+def _recover_ending(track, bounces, frames, court, projection, fps, video_path, *,
+                    ball_detector=None, frame_cache=None):
     """Try direct image evidence only after the normal rules and replays abstain."""
     rebound = (observed_net_rebound(track, bounces, frames, projection, fps)
                or observed_net_mesh_drop(track, bounces, frames, projection, fps)
@@ -367,11 +453,12 @@ def _recover_ending(track, bounces, frames, court, projection, fps, video_path):
     trapped = (observed_net_retrieval(track, frames, projection, fps)
                or replay_far_mesh_rebound(track, bounces, frames, projection, fps, video_path)
                or replay_near_mesh_rebound(track, bounces, frames, projection, fps, video_path))
+    evidence = {}
     drop = (trapped or observed_net_roll(track, frames, projection, fps)
-            or recover_net_drop(track, bounces, frames, projection, fps, video_path))
+            or recover_net_drop(track, bounces, frames, projection, fps, video_path, evidence=evidence))
     if drop is not None:
         impact, hitter = drop
-        evidence = {"net_mesh_contact": True}
+        evidence["net_mesh_contact"] = True
         if trapped:
             evidence["net_rebound"] = True
         return (impact, _opponent(hitter), "NET_FAULT"), evidence
@@ -382,6 +469,32 @@ def _recover_ending(track, bounces, frames, court, projection, fps, video_path):
         return (track[-1][0], "B", "UNRETURNED_WINNER"), {
             "observed_in_bounds": True, "replayed_departure_frame": departure,
             "replayed_landing_frame": landing, "wide_exit_frame": exit_frame,
+        }
+    blocked = low_block_fault(track, bounces, frames, projection, fps, video_path)
+    if blocked:
+        hit, impact, drop, second = blocked
+        return (impact, "B", "NET_FAULT"), {
+            "net_mesh_contact": True, "net_rebound": True, "replayed_departure_frame": hit,
+            "net_drop_frame": drop, "second_rebound_frame": second,
+        }
+    straight = straight_on_net_fault(track, bounces, frames, projection, fps, video_path)
+    if straight:
+        hit, impact, drop, second, ev = straight
+        proof = {
+            "net_mesh_contact": True, "net_rebound": True, "replayed_departure_frame": hit,
+            "net_drop_frame": drop, **ev,
+        }
+        if second is not None:
+            proof["second_rebound_frame"] = second
+        return (impact, "B", "NET_FAULT"), proof
+    far_net = far_side_net_fault(
+        track, bounces, frames, projection, fps, video_path,
+        ball_detector=ball_detector, frame_cache=frame_cache,
+    )
+    if far_net:
+        impact, hitter, ev = far_net
+        return (impact, _opponent(hitter), "NET_FAULT"), {
+            "net_mesh_contact": True, **ev,
         }
     return None, {}
 
@@ -400,7 +513,8 @@ def _unresolved_reason(track, bounces, fps):
     return "REVIEW: rally ending could not be determined"
 
 
-def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, rally_windows=None):
+def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, rally_windows=None,
+                            frame_cache=None):
     """Return the first serving side and at most one result per observed rally."""
     stream = telemetry["telemetry_stream"]
     frames = {int(frame["frame_idx"]): frame for frame in stream}
@@ -432,7 +546,7 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
                         "reason": reason}] if frames else [])
 
     projection = net_projection(telemetry)
-    hits = [h for h in observed_contacts(telemetry) if h["kind"] == "paddle_hit"]
+    hits = [h for h in observed_contacts(telemetry) if h["kind"] in ("paddle_hit", "paddle_contact")]
     decisions = []
     for index, (start, end) in enumerate(windows):
         track = [(f, p) for f, p in observations if start <= f <= end]
@@ -444,7 +558,8 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
                 decisions[-1]["next_serve_frame"] = start
                 track = [(f, p) for f, p in track if f >= start]
         bounces = [bounce for bounce in ground if start <= int(bounce["frame_idx"]) <= end]
-        fault = _rally_fault(track, bounces, frames, court, projection, fps, hits=hits)
+        fault_evidence = {}
+        fault = _rally_fault(track, bounces, frames, court, projection, fps, hits=hits, extra_evidence=fault_evidence)
         mesh_stop = observed_net_mesh_stop(track, frames, projection, fps)
         mesh_fault = None
         if mesh_stop is not None:
@@ -487,7 +602,7 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
                 patched_bounces.sort(key=lambda bounce: int(bounce["frame_idx"]))
                 fault = _rally_fault(
                     extended, patched_bounces, patched_frames, court, projection, fps,
-                    gap_recovered=True)
+                    gap_recovered=True, extra_evidence=fault_evidence)
         if fault is None:
             mesh_stop = recover_net_mesh_stop(track, frames, projection, fps, video_path, ball_detector)
             if mesh_stop is not None:
@@ -495,9 +610,12 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
                 if not any(int(bounce["frame_idx"]) > impact for bounce in bounces):
                     mesh_fault = (impact, _opponent(hitter), "NET_FAULT")
                     fault = mesh_fault
-        evidence = {}
+        evidence = dict(fault_evidence.get(fault, {})) if fault else {}
         if fault is None and occluded_landing is None:
-            fault, evidence = _recover_ending(track, bounces, frames, court, projection, fps, video_path)
+            fault, evidence = _recover_ending(
+                track, bounces, frames, court, projection, fps, video_path,
+                ball_detector=ball_detector, frame_cache=frame_cache,
+            )
         frame, winner, reason = fault or (end, None, "REVIEW")
         decision = {"frame_idx": frame, "winner_team": winner, "fault_type": reason,
                     "reason": reason if fault else _unresolved_reason(track, bounces, fps)}
@@ -514,12 +632,19 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
                                 reason=f"REVIEW: landing within {abs(margin):.2f} ft of the court line")
         if reason in ("OUT_OF_BOUNDS", "NET_FAULT"):
             previous = max((b["frame_idx"] for b in bounces if b["frame_idx"] < frame), default=start - 1)
+            phys_origin = (evidence.get("physics_incoming_flight") or {}).get("origin_frame")
+            if phys_origin is not None:
+                previous = max(previous, int(phys_origin) - 1)
             touch = last_touch(hits, frames, previous, frame, fps)
             if reason == "NET_FAULT" and touch and touch["team"] == _opponent(winner):
                 decision["last_touch"] = touch
             elif reason == "OUT_OF_BOUNDS" and touch and any(b["frame_idx"] == frame for b in bounces):
                 decision.update(last_touch=touch, confirmed_out_landing=True, winner_team=_opponent(touch["team"]))
         decision.update(evidence)
+        if reason == "NET_FAULT" and "net_drop_frame" not in decision:
+            landing = visible_net_landing(frame, end, frames, projection, fps)
+            if landing is not None:
+                decision["net_drop_frame"] = landing
         if occluded_landing is not None and fault is None:
             decision.update(frame_idx=occluded_landing, confirmed_out_landing=True,
                             reason="REVIEW: out bounce recovered, but the hitter is unconfirmed")
@@ -799,7 +924,7 @@ def _conflicting_hypothesis(ending, hypothesis, frames, telemetry, fps):
             or (not mesh and frame < impact - tolerance))
 
 
-def _end_rally_windows(decisions):
+def _end_rally_windows(decisions, supported=()):
     """End play at the confirmed event, preserving the full track used to verify it.
 
     Run after serve, review and feedback matching, which all need the original
@@ -807,10 +932,48 @@ def _end_rally_windows(decisions):
     grouped until the user resolves them.
     """
     counts = Counter(tuple(d["rally_window"]) for d in decisions if d.get("rally_window"))
+    openings = {d["frame_idx"]: d for d in decisions
+                if not d["winner_team"] and d.get("reason") == PENDING_SERVE_REASON}
+    drops = {tuple(d["rally_window"]): d for d in supported
+             if d.get("rally_window") and d.get("net_drop_frame") and d.get("fault_type") == "NET_FAULT"}
     for event in decisions:
         window = event.get("rally_window")
-        if (not window or not event["winner_team"] or counts[tuple(window)] != 1
+        if not window:
+            continue
+        # A configured score can leave a net fault unresolved even when
+        # both passes agree on the ending. Keep the full review evidence
+        # and its original marker separate from the shorter playback.
+        supported_drop = drops.get(tuple(window))
+        options = event.get("hypotheses") or []
+        if (supported_drop and not event["winner_team"] and counts[tuple(window)] == 1
+                and event["frame_idx"] == window[1] and len(options) == 1
+                and options[0].get("reason") == "NET_FAULT"
+                and options[0].get("winner_team") == supported_drop["winner_team"]
+                and window[0] <= supported_drop["frame_idx"] < supported_drop["net_drop_frame"] < window[1]):
+            landing = supported_drop["net_drop_frame"]
+            event.update(tracking_window=window, rally_window=(window[0], landing), net_drop_frame=landing)
+            continue
+        drop = event.get("net_drop_frame")
+        playback_end = event["frame_idx"]
+        if (event.get("fault_type") == "NET_FAULT" and drop and playback_end <= drop <= window[1]):
+            playback_end = drop
+        # A disputed serve changes who gets the point. Both cards can
+        # still share the same visible end without resolving that dispute.
+        opening = openings.get(event.get("same_rally_review_frame"))
+        if (opening and event["winner_team"] and counts[tuple(window)] == 2
+                and opening.get("rally_window") == window and event["fault_type"] != "SERVE_FAULT"
+                and window[0] <= opening["frame_idx"] < event["frame_idx"] and playback_end < window[1]):
+            for row in (opening, event):
+                row.update(tracking_window=window, rally_window=(window[0], playback_end))
+            continue
+        if (not event["winner_team"] or counts[tuple(window)] != 1
                 or "same_rally_review_frame" in event or not window[0] <= event["frame_idx"] <= window[1]):
+            continue
+        # A shot obscured beside a post can be seen dropping in replay.
+        # Include the verified drop without moving the call off the contact.
+        if (event.get("net_mesh_contact") and event["frame_idx"] == window[1]
+                and drop and drop > window[1] and not any(window[1] < start <= drop for start, _ in counts)):
+            event.update(tracking_window=window, rally_window=(window[0], drop))
             continue
         # The tracked ball can disappear before an observed landing or
         # sideline crossing. A failed block is decided at the defender's touch.
@@ -823,14 +986,15 @@ def _end_rally_windows(decisions):
                 and (event["fault_type"] == "OUT_OF_BOUNDS" or event.get("observed_in_bounds"))
                 and not any(window[1] < start <= replay for start, _ in counts)):
             event["frame_idx"] = replay
-        if event["frame_idx"] != window[1]:
+            playback_end = replay
+        if playback_end != window[1]:
             event["tracking_window"] = window
-            event["rally_window"] = (window[0], event["frame_idx"])
+            event["rally_window"] = (window[0], playback_end)
     return decisions
 
 
 def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, video_path=None, ball_detector=None,
-                      review_feedback=None):
+                      review_feedback=None, frame_cache=None, enable_nvz_faults=False):
     """Use the same independent ending evidence in automatic and configured scoring."""
     if not automatic_doubles and not starting_state_known:
         return None, score_decisions(telemetry, starting_state_known=False)
@@ -838,11 +1002,26 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
         review_feedback = feedback_for_clip(video_path)
     frames = {int(frame["frame_idx"]): frame for frame in telemetry["telemetry_stream"]}
     fps = _resolve_fps(telemetry)
+
+    contacts = observed_contacts(telemetry)
+    if telemetry.get("contact_timeline") is None:
+        telemetry = {**telemetry, "contact_timeline": contacts}
+
+    def finish(decisions):
+        joined = join_continuous_play(decisions, telemetry, frames, starts, fps, video_path)
+        joined = apply_verified_rules(
+            telemetry, joined, frames, starts, observed_serves, fps, contacts=contacts,
+            fit=lambda f: verify_ground_contact_vs_airborne_3d(telemetry, f),
+            enable_nvz_faults=enable_nvz_faults,
+        )
+        return trim_dead_bounces(_end_rally_windows(joined, supported), telemetry, frames, fps)
+
     windows, starts, observed_serves = serve_bounded_windows(
         general_rally_windows(telemetry), observed_positions(telemetry), frames, fps, connected=_connected,
     )
     serving, supported = basic_doubles_decisions(telemetry, video_path=video_path, ball_detector=ball_detector,
-                                                rally_windows=(windows, starts, observed_serves))
+                                                rally_windows=(windows, starts, observed_serves),
+                                                frame_cache=frame_cache)
     # A verified net pickup can distinguish a handoff from the following
     # serve. Use those same boundaries for configured scores and review.
     for i, decision in enumerate(supported):
@@ -853,7 +1032,6 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
             observed_serves.add(launch)
     if automatic_doubles:
         decisions = continue_past_serve_review(telemetry, supported, windows=windows) if serving else supported
-        decisions = without_pickup_reviews(decisions, telemetry, frames, starts, fps, observed_serves)
         if serving and any(row["winner_team"] is None for row in decisions):
             evidence = score_decisions(telemetry, windows=windows, preserve_supported=True)
             ev_by_window = {
@@ -873,7 +1051,9 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
                         row[key] = matched[key]
             if review_feedback is not None and review_feedback.examples:
                 decisions = _with_review_feedback(telemetry, decisions, evidence, review_feedback, frames, fps)
-        return serving, _end_rally_windows(join_continuous_play(decisions, telemetry, frames, starts, fps, video_path))
+        # Keep competing serve/landing evidence visible to the handling filter.
+        decisions = without_pickup_reviews(decisions, telemetry, frames, starts, fps, observed_serves)
+        return serving, finish(decisions)
     decisions = score_decisions(telemetry, windows=windows, preserve_supported=True)
     for ending in supported:
         if ending.get("close_landing"):
@@ -883,7 +1063,7 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
                     row.update(ending)
             continue
         if (not ending.get("confirmed_out_landing") and not ending.get("net_mesh_contact")
-                and not ending.get("wide_exit_frame") and ending["fault_type"] != "UNRETURNED_WINNER"):
+                and not ending.get("wide_exit_frame") and ending["fault_type"] not in ("UNRETURNED_WINNER", "DOUBLE_BOUNCE")):
             continue
         for i, review in enumerate(decisions):
             window = review.get("rally_window")
@@ -908,4 +1088,4 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
         if window and window[0] in starts:
             event.update(serve_frame=window[0], serve_team=starts[window[0]])
     _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps, frames=frames)
-    return serving, _end_rally_windows(join_continuous_play(decisions, telemetry, frames, starts, fps, video_path))
+    return serving, finish(decisions)

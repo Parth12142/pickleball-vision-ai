@@ -17,6 +17,7 @@ from scipy.optimize import least_squares
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.tracking.contacts import contact_timeline
+from pbbase.tracking.physics_3d import GRAVITY_FT_S2, fit_3d_free_flight
 from pbbase.tracking.timing import repeated_pixel, stream_times
 
 
@@ -269,6 +270,36 @@ class Ball3DReconstructor:
                             height_ft=p_h,
                             pixel_xy=px,
                         )
+
+        # 2b. Detect unanchored sharp upward turnaround vertices in far-court regions
+        # (e.g. a soft far-baseline bounce or lob return missed by bounce_detector so
+        # 3-D fitting never stretches a single near-side parabola across a far return).
+        for i in range(3, n - 4):
+            if clean_pts[i] is None or any(abs(i - af) < 6 for af in anchors):
+                continue
+            pre_idx = next((j for j in range(i - 1, max(-1, i - 4), -1) if clean_pts[j] is not None), None)
+            post_idx = next((j for j in range(i + 1, min(n, i + 4)) if clean_pts[j] is not None), None)
+            post2_idx = next((j for j in range(post_idx + 1, min(n, post_idx + 4)) if clean_pts[j] is not None), None) if post_idx is not None else None
+            if pre_idx is None or post_idx is None or post2_idx is None:
+                continue
+            if max(times[i] - times[pre_idx], times[post2_idx] - times[i]) > 0.25:
+                continue
+            v_in = velocity(pre_idx, i)
+            v_out1 = velocity(i, post_idx)
+            v_out2 = velocity(post_idx, post2_idx)
+            # Sharp downward-to-strong-upward inflection (ground bounce or low far-court lob)
+            if v_in[1] > 0.8 * norm_px and v_out1[1] < -4.0 * norm_px and v_out2[1] < -2.0 * norm_px:
+                px = clean_pts[i]
+                g_cft = calibrator.pixel_to_court_ft(px[0], px[1])
+                if g_cft is not None and -4.0 <= g_cft[0] <= 24.0 and -6.0 <= g_cft[1] <= CourtGeometry.NET_Y_FT - 2.0:
+                    anchors[i] = ShotAnchor(
+                        frame_idx=i,
+                        timestamp_s=times[i],
+                        kind="ground_bounce",
+                        court_xy_ft=(float(g_cft[0]), float(g_cft[1])),
+                        height_ft=0.0,
+                        pixel_xy=px,
+                    )
 
         # 3. Detect fast-hit occlusion reversals & close-player strikes
         for i in range(4, n - 4):
@@ -756,10 +787,16 @@ class Ball3DReconstructor:
                     if (t1 - t0) > 2.4:
                         continue
                     if r0 == a1.frame_idx:
+                        if a1.kind == "endpoint" and len(run) >= 5:
+                            # Neither end is a physical bounce/paddle anchor; solve via fixed-gravity free flight.
+                            continue
                         sub_a1 = a1
                         sub_a2 = _make_airborne_gap_anchor(r1, a1, descending_to_ref=False)
                         sub_prev = prev_state
                     elif r1 == a2.frame_idx:
+                        if a2.kind == "endpoint" and len(run) >= 5:
+                            # Neither end is a physical bounce/paddle anchor; let fixed-gravity free flight solve it.
+                            continue
                         sub_a1 = _make_airborne_gap_anchor(r0, a2, descending_to_ref=True)
                         sub_a2 = a2
                         sub_prev = None
@@ -799,9 +836,45 @@ class Ball3DReconstructor:
                 prev_state = None
 
         box_half = max(3.5, round(6.0 * scale_px, 1))
-        # Ensure observed frames outside/between broken segments still use height-aware projection
-        # instead of raw z=0 ground-plane homography (which reverses direction on rising far shots).
+        # For unbroken observed runs that lacked two-sided anchors (e.g., high trailing lobs
+        # or deep baseline exits), fit a fixed-gravity 3D RK4 free-flight arc before falling
+        # back to flat height=2.5 ft projection.
         if calibrator.result.pose_calibrated:
+            unrec = [k for k in obs_indices if k not in reconstructed and k not in failed_opt_frames]
+            free_runs: List[List[int]] = []
+            for k in unrec:
+                if not free_runs:
+                    free_runs.append([k])
+                    continue
+                prev_k = free_runs[-1][-1]
+                tid_a = (telemetry_stream[prev_k].get("ball") or {}).get("track_id")
+                tid_b = (telemetry_stream[k].get("ball") or {}).get("track_id")
+                if (
+                    (times[k] - times[prev_k]) <= 0.28
+                    and (tid_a is None or tid_b is None or tid_a == tid_b)
+                    and (times[k] - times[free_runs[-1][0]]) <= 2.4
+                ):
+                    free_runs[-1].append(k)
+                else:
+                    free_runs.append([k])
+
+            for run in free_runs:
+                if len(run) < 5:
+                    continue
+                samples_3d = [
+                    (times[k], clean_pts[k][0], clean_pts[k][1])
+                    for k in run
+                    if clean_pts[k] is not None
+                ]
+                arc = fit_3d_free_flight(samples_3d, calibrator, optimizer=least_squares)
+                if arc is not None and arc.reproj_rmse_px <= max(12.0, 16.0 * norm_px):
+                    for k in run:
+                        (fx, fy, fz), _ = arc.evaluate(times[k])
+                        reconstructed[k] = (float(fx), float(fy), float(max(0.0, fz)), True)
+                else:
+                    failed_opt_frames.update(run)
+
+            # Fallback for remaining short isolated observed frames
             for k in obs_indices:
                 if k in reconstructed or k in failed_opt_frames:
                     continue

@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from pbbase.rules import rally_restart
@@ -424,3 +427,151 @@ def test_join_only_a_continuous_exchange_without_a_new_serve(monkeypatch, case):
                            "serve_frame": 0, "serve_team": "B"}]
     else:
         assert result == decisions
+
+
+@pytest.mark.parametrize("condition", [
+    "near", "far", "no_toss", "small_lift", "new_holder", "coasting", "far_from_hand",
+    "broken_track", "interpolated", "no_crossing", "net_reversal", "long_gap",
+])
+def test_serve_with_bad_fitted_depth_needs_a_held_toss_and_crossing(condition):
+    from pbbase.rules.basic_scoring import _connected
+
+    fps = 30
+    side = "B" if condition == "far" else "A"
+    gap = 10 if condition == "long_gap" else 5
+    frames, track = {}, []
+
+    def add(f, depth, py, tid):
+        point = (8, depth if side == "B" else 44 - depth)
+        player = {"id": 2, "court_ft": (8, -3 if side == "B" else 47), "box": (90, 100, 180, 300)}
+        frames[f] = {"players": [player], "ball": {"pixel": (150, py), "court_ft": point, "track_id": tid}}
+        track.append((f, point))
+
+    for i in range(11):
+        add(i, 4, 175 if condition == "no_toss" else 150 + 5 * i, 7)
+    for i in range(16):
+        y = 4 if condition == "no_crossing" else 4 + 2 * i
+        if condition == "net_reversal" and i == 5:
+            y = 6
+        add(10 + gap + i, y, 165 if condition == "small_lift" else 90, 8)
+    if condition == "new_holder":
+        frames[5]["players"][0]["id"] = 9
+    elif condition == "coasting":
+        frames[5]["players"][0]["is_coasting"] = True
+    elif condition == "far_from_hand":
+        frames[5]["ball"]["pixel"] = (300, 160)
+    elif condition == "broken_track":
+        frames[5]["ball"]["track_id"] = 2
+    elif condition == "interpolated":
+        frames[5]["ball"]["interpolated"] = True
+    windows, starts, observed = rally_restart.serve_bounded_windows(
+        [(0, track[-1][0])], track, frames, fps, connected=_connected)
+    inferred = condition in ("near", "far")
+    assert windows == [(10 if inferred else 0, track[-1][0])]
+    assert starts == ({10: side} if inferred else {})
+    assert not observed  # A recovered boundary must never prove a side-out.
+
+
+@pytest.mark.parametrize("case", [
+    "reset", "end_of_clip", "stay_at_net", "opponents", "coasting", "no_geometry", "no_serve",
+    "score", "landing", "serve", "possible_fault", "bounce", "return", "broader_flight",
+])
+def test_short_toss_requires_a_visible_retreat_and_no_competing_evidence(monkeypatch, case):
+    projection = ([(60, 210), (540, 210)], [(60, 155), (540, 155)])
+    monkeypatch.setattr(rally_restart, "net_projection", lambda _: None if case == "no_geometry" else projection)
+    frames = {}
+    for f in range(93 if case == "end_of_clip" else 200):
+        depth = 31 if case == "stay_at_net" else min(45, 31 + max(0, f - 45) * 0.28)
+        frames[f] = {"players": [
+            {"id": 1, "court_ft": (3, depth), "is_coasting": case == "coasting"},
+            {"id": 2, "court_ft": (8, 14 if case == "opponents" else 30), "box": (205, 110, 265, 260)},
+        ]}
+    for i, y in enumerate([179, 170, 162, 155, 150, 147, 145, 146, 148, 152, 157, 163, 171]):
+        frames[80+i]["ball"] = {"track_id": 9, "pixel": (230 + (18 if case == "broader_flight" else 3) * i, y)}
+    prior = {"rally_window": (0, 40), "frame_idx": 40, "winner_team": None}
+    toss = {"rally_window": (80, 92), "frame_idx": 92, "winner_team": None}
+    starts = {} if case in ("no_serve", "end_of_clip") else {155: "A"}
+    if case == "score":
+        toss["winner_team"] = "A"
+    elif case == "landing":
+        toss["serve_landing"] = {"status": "unknown"}
+    elif case == "serve":
+        starts[80] = "A"
+    elif case == "possible_fault":
+        toss["hypotheses"] = [{"actionable": False}]
+    elif case == "return":
+        frames[89]["ball"]["pixel"] = (230, 132)
+    clip = {"bounces": [{"frame_idx": 87}] if case == "bounce" else []}
+    result = rally_restart.without_pickup_reviews([prior, toss], clip, frames, starts, 30)
+    assert result == ([prior] if case in ("reset", "end_of_clip") else [prior, toss])
+
+
+@pytest.mark.parametrize("case", [
+    "held", "cut", "opponent", "crossed", "bounce", "new_holder", "departed", "same_track", "moving",
+])
+def test_handling_by_one_baseline_player_needs_no_separate_rally(case):
+    rows = []
+    for f in range(60):
+        players = [{"id": 1, "court_ft": (8, 44), "box": (90, 80, 170, 190)},
+                   {"id": 2, "court_ft": (2, 0 if case == "opponent" else 44)}]
+        if case == "new_holder" and f >= 30:
+            players[0]["id"] = 3
+        depth = 12 if f > 40 and case == "crossed" else 44 - f % 5
+        x = 260 if f > 40 and case == "departed" else 130
+        detached = case in ("cut", "same_track", "moving") and f >= 56
+        if detached:
+            x = 240 + (f - 56) * (12 if case == "moving" else 1)
+        ball = {"court_ft": (8, depth), "pixel": (x, 120), "track_id": 2 if detached and case != "same_track" else 1}
+        rows.append({"frame_idx": f, "players": players, "ball": ball})
+    clip = {"telemetry_stream": rows, "fps": 30, "bounces": [{"frame_idx": 22}] if case == "bounce" else []}
+    assert general_rally_windows(clip) == ([] if case in ("held", "cut") else [(0, 59)])
+
+
+@pytest.mark.parametrize("case", [
+    "near", "far", "scored", "actionable", "other_gap", "later_serve", "long_tail", "no_receiver",
+    "lost_player", "retreat", "no_crossing", "no_return", "new_track", "interpolated",
+])
+def test_only_extend_review_when_a_short_return_follows_an_incoming_ball(case):
+    side = -1 if case == "far" else 1
+    guess = {"frame_idx": 61, "reason": "NET_FAULT", "actionable": case == "actionable",
+             "evidence_span": (61, 92 if case == "other_gap" else 95)}
+    event = {"frame_idx": 60, "rally_window": (0, 60), "winner_team": "A" if case == "scored" else None,
+             "hypotheses": [guess]}
+    if case == "later_serve":
+        event["next_serve_frame"] = 101
+    frames = {}
+    for f in range(54, 120):
+        depth = 13 + max(0, f - 60) * (0.1 if case == "retreat" else -0.15)
+        player = {"id": 1, "court_ft": (9, 22 + side * depth), "box": (120, 100, 180, 270),
+                  "is_coasting": f == 82 and case == "lost_player"}
+        frames[f] = {"players": [player]}
+        if f <= 60:
+            offset = 3 if case == "no_crossing" else (f - 57)
+        elif 96 <= f <= (105 if case == "long_tail" else 101):
+            offset = 5 + (f - 96) * (0.4 if case == "no_return" else -0.4)
+        else:
+            continue
+        frames[f]["ball"] = {"track_id": 7 if f == 98 and case == "new_track" else int(f > 60),
+                             "pixel": (350 if case == "no_receiver" else 130, 110 + f),
+                             "court_ft": (8, 22 + side * offset), "interpolated": case == "interpolated" and f >= 98}
+    original = event.copy()
+    result, = rally_restart.join_continuous_play([event], {}, frames, {}, 30)
+    if case in ("near", "far"):
+        assert result == {**original, "rally_window": (0, 101), "ball_gap": (61, 95)}
+    else:
+        assert result == original
+
+
+@pytest.mark.parametrize("stem,trim", [
+    ("match_hd_1min", 0), ("upload_b52a47db1a6b67ced3425651", 7), ("test_pro_tour_rally", None),
+])
+def test_saved_automatic_rally_starts(stem, trim):
+    """The same game with a trimmed opening must keep all four serves and no handoffs."""
+    from pbbase.rules.basic_scoring import score_clip_rallies
+
+    path = Path(__file__).resolve().parents[2] / "output-JSON" / f"{stem}_base_telemetry.json"
+    telemetry = json.loads(path.read_text())
+    _, decisions = score_clip_rallies(telemetry, automatic_doubles=True, starting_state_known=False)
+    starts = [row["rally_window"][0] for row in decisions]
+    expected = [] if trim is None else [0, 381 - trim, 956 - trim, 1516 - trim]
+    assert starts == pytest.approx(expected, abs=0.5 * telemetry["fps"])

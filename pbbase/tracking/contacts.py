@@ -3,6 +3,11 @@
 from math import dist, hypot
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.tracking.pose_contact import (
+    is_near_ankles_without_low_wrist,
+    pose_paddle_match,
+    wrist_swing_score,
+)
 from pbbase.tracking.timing import observed_pixel, sample_time
 
 
@@ -33,8 +38,14 @@ def _player_at(row, pixel):
                     * (float(player["court_ft"][1]) - CourtGeometry.NET_Y_FT) < 0
                     and abs(float(ball_ft[1]) - float(player["court_ft"][1])) > 8.5):
                 continue
+            if is_near_ankles_without_low_wrist(player, (x, y)):
+                continue
             matches.append(player)
-    return matches[0] if len(matches) == 1 else None
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        return pose_paddle_match(row, (x, y))
+    return None
 
 
 def paddle_contacts(frames, bounces, fps):
@@ -113,9 +124,11 @@ def paddle_contacts(frames, bounces, fps):
         if not (upward or kink or apex_strike or soft_block):
             continue
         team = "A" if player["court_ft"][1] >= CourtGeometry.NET_Y_FT else "B"
+        swing = wrist_swing_score(frames, player.get("id"), k, fps)
         hit = {"frame_idx": k, "timestamp_s": tk, "kind": "paddle_hit", "team": team,
                "player_id": player.get("id"), "track_id": tid, "pixel": list(p),
-               "upward_reversal": upward, "impulse": round(impulse, 3)}
+               "upward_reversal": upward, "impulse": round(impulse, 3),
+               "pose_swing_score": swing}
         if hits and tk - hits[-1]["timestamp_s"] < 0.14:
             if impulse > hits[-1]["impulse"]:
                 hits[-1] = hit
@@ -125,11 +138,20 @@ def paddle_contacts(frames, bounces, fps):
 
 
 def last_touch(hits, frames, after, landing, fps):
-    """Trace a single observed flight back to its last confirmed contact."""
+    """Trace a single observed flight back to its last confirmed contact.
+
+    Rejects an earlier hit if the ball subsequently traveled clearly into the
+    opponent's half and then reversed direction back onto the hitter's side
+    (indicating an undetected opponent volley between `hit` and `landing`).
+    """
     hit = next((h for h in reversed(hits) if after < h["frame_idx"] < landing), None)
     if not hit or not observed_pixel(frames.get(hit["frame_idx"], {})):
         return None
     previous = hit["timestamp_s"]
+    hit_team = hit.get("team")
+    net = CourtGeometry.NET_Y_FT
+    opp_depth_seen = 0
+    returned_to_hit_side = False
     for f in range(hit["frame_idx"] + 1, landing + 1):
         row = frames.get(f, {})
         if observed_pixel(row) is None:
@@ -138,6 +160,17 @@ def last_touch(hits, frames, after, landing, fps):
         if row["ball"].get("track_id") != hit["track_id"] or not 0 < t - previous <= 0.20:
             return None
         previous = t
+        cft = row["ball"].get("court_ft")
+        if cft and hit_team in ("A", "B"):
+            y = float(cft[1])
+            on_opp = (y < net - 2.5) if hit_team == "A" else (y > net + 2.5)
+            on_hit = (y > net + 2.5) if hit_team == "A" else (y < net - 2.5)
+            if on_opp:
+                opp_depth_seen += 1
+            elif opp_depth_seen >= 2 and on_hit:
+                returned_to_hit_side = True
+    if returned_to_hit_side:
+        return None
     return hit if observed_pixel(frames.get(landing, {})) else None
 
 

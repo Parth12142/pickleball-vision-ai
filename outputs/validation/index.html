@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickviz · Rally review</title>
+<style>
+*{box-sizing:border-box}body{background:#09131f;color:#f6fafd;margin:0;font:16px/1.5 system-ui,sans-serif}
+main{width:min(96%,1430px);margin:auto;padding:24px 1vw}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{margin-bottom:22px}h1{font-size:clamp(21px,2vw,30px);letter-spacing:-.6px;margin:0}h1 i{font-size:18px;letter-spacing:1px;color:#baf552;margin-right:18px}
+p,a,small,footer{color:#aac1d2}a:hover{color:white}p{margin:0}section{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(320px,1fr);gap:22px;align-items:start}
+video{width:100%;background:#0c1826;display:block;border-radius:10px;max-height:73vh}
+article{overflow:hidden}aside{background:#101f30;border:1px solid #243748;border-radius:12px;overflow:hidden}
+nav{padding:16px 18px;border-bottom:1px solid #32455a}nav label{cursor:pointer;font-size:14px;color:#ffca72}
+input{accent-color:#baf552;vertical-align:-1px}#queue{max-height:66vh;overflow-y:auto;scrollbar-color:#354557 #101f30}
+button{font:inherit;font-size:14px;text-align:left;display:grid;align-items:center;grid-template-columns:30px 1fr auto;gap:5px;
+width:100%;cursor:pointer;background:transparent;color:white;border:0;border-left:3px solid transparent;border-bottom:1px solid #243748;padding:12px}
+button:hover,button.active{background:#1a3042}button.active{border-left-color:#baf552}
+button b,small{color:#9ab1c3;font:13px/1.6 monospace;display:block}button strong{font-size:13px;color:#baf552}.flag strong{color:#ffca72}
+#note{margin:14px 0;min-height:3em;font-size:15px;color:#d3e0eb}footer{font-size:14px;border-top:1px solid #27384b;margin-top:14px;padding:17px 0}
+[hidden]{display:none}@media(max-width:870px){section{display:block}#queue{max-height:48vh}aside{margin-top:10px}header{gap:4px}}
+</style>
+<main><header><h1><i>PICKVIZ</i>Rally review</h1><p>15 recent clips &nbsp;·&nbsp; 18 rallies &nbsp;·&nbsp; 17 automatic calls</p></header>
+<section><article><video id="player" controls playsinline preload="auto" src="Pickviz_Rally_Review.mp4"></video>
+<p id="note" aria-live="polite"></p></article>
+<aside><nav><b>Rallies</b><label><input type="checkbox" id="checks"> Flagged only (2)</label></nav>
+<div id="queue"><button data-at="0.0" data-note="Source frames 0–173 · 0b4c386b · Team B wins the rally · Net fault · Decision at frame 169" class="auto"><b>01</b><span>Net fault<small>0b4c386b &nbsp; / &nbsp; f169</small></span><strong>Team B</strong></button>
+<button data-at="4.167" data-note="Source frames 0–180 · c44d5650 · Team B wins the rally · Net fault · Decision at frame 180" class="auto"><b>02</b><span>Net fault<small>c44d5650 &nbsp; / &nbsp; f180</small></span><strong>Team B</strong></button>
+<button data-at="8.333" data-note="Source frames 0–170 · 33486cc2 · Team A wins the rally · Out of bounds · Decision at frame 170" class="auto"><b>03</b><span>Out of bounds<small>33486cc2 &nbsp; / &nbsp; f170</small></span><strong>Team A</strong></button>
+<button data-at="12.5" data-note="Source frames 48–125 · 1b99ba48. The saved review credits Team A with an unreturned winner. The flight near the net is unclear." class="flag"><b>04</b><span>No automatic call<small>1b99ba48 &nbsp; / &nbsp; f125</small></span><strong>Review</strong></button>
+<button data-at="16.133" data-note="Source frames 0–209 · 560c4760 · Team B wins the rally · Out of bounds · Decision at frame 209" class="auto"><b>05</b><span>Out of bounds<small>560c4760 &nbsp; / &nbsp; f209</small></span><strong>Team B</strong></button>
+<button data-at="20.267" data-note="Source frames 0–151 · 33262028 · Team A wins the rally · Out of bounds · Decision at frame 151" class="auto"><b>06</b><span>Out of bounds<small>33262028 &nbsp; / &nbsp; f151</small></span><strong>Team A</strong></button>
+<button data-at="24.433" data-note="Source frames 25–445 · f8a06191. The first landing is inside at frame 437. The benchmark credits Team B at 445. The saved review credits Team A for an out at 468." class="flag"><b>07</b><span>Unreturned winner<small>f8a06191 &nbsp; / &nbsp; f445</small></span><strong>Check labels</strong></button>
+<button data-at="28.567" data-note="Source frames 0–190 · 879acee9 · Team B wins the rally · Net fault · Decision at frame 185" class="auto"><b>08</b><span>Net fault<small>879acee9 &nbsp; / &nbsp; f185</small></span><strong>Team B</strong></button>
+<button data-at="32.733" data-note="Source frames 14–327 · d6c18e3e · Team B wins the rally · Net fault · Decision at frame 321" class="auto"><b>09</b><span>Net fault<small>d6c18e3e &nbsp; / &nbsp; f321</small></span><strong>Team B</strong></button>
+<button data-at="36.867" data-note="Source frames 0–64 · 2d1edf1f · Team A wins the rally · Out of bounds · Decision at frame 64" class="auto"><b>10</b><span>Out of bounds<small>2d1edf1f &nbsp; / &nbsp; f64</small></span><strong>Team A</strong></button>
+<button data-at="40.9" data-note="Source frames 0–166 · 84b2d6a2 · Team B wins the rally · Net fault · Decision at frame 160" class="auto"><b>11</b><span>Net fault<small>84b2d6a2 &nbsp; / &nbsp; f160</small></span><strong>Team B</strong></button>
+<button data-at="45.067" data-note="Source frames 0–358 · 2b579baa · Team B wins the rally · Net fault · Decision at frame 354" class="auto"><b>12</b><span>Net fault<small>2b579baa &nbsp; / &nbsp; f354</small></span><strong>Team B</strong></button>
+<button data-at="49.2" data-note="Source frames 0–172 · 385e41e1 · Team B wins the rally · Net fault · Decision at frame 166" class="auto"><b>13</b><span>Net fault<small>385e41e1 &nbsp; / &nbsp; f166</small></span><strong>Team B</strong></button>
+<button data-at="53.367" data-note="Source frames 0–340 · 38f1ebe1 · Team B wins the rally · Net fault · Decision at frame 335" class="auto"><b>14</b><span>Net fault<small>38f1ebe1 &nbsp; / &nbsp; f335</small></span><strong>Team B</strong></button>
+<button data-at="57.5" data-note="Source frames 0–312 · 3bedd338 · Team A wins the rally · Net fault · Decision at frame 312" class="auto"><b>15</b><span>Net fault<small>3bedd338 &nbsp; / &nbsp; f312</small></span><strong>Team A</strong></button>
+<button data-at="61.633" data-note="Source frames 412–844 · 3bedd338 · Team A wins the rally · Out of bounds · Decision at frame 844" class="auto"><b>16</b><span>Out of bounds<small>3bedd338 &nbsp; / &nbsp; f844</small></span><strong>Team A</strong></button>
+<button data-at="65.8" data-note="Source frames 1097–1316 · 3bedd338 · Team B wins the rally · Out of bounds · Decision at frame 1316" class="auto"><b>17</b><span>Out of bounds<small>3bedd338 &nbsp; / &nbsp; f1316</small></span><strong>Team B</strong></button>
+<button data-at="69.967" data-note="Source frames 1588–2022 · 3bedd338 · Team B wins the rally · Out of bounds · Decision at frame 2022" class="auto"><b>18</b><span>Out of bounds<small>3bedd338 &nbsp; / &nbsp; f2022</small></span><strong>Team B</strong></button></div></aside></section>
+<footer><span>Team A plays near the camera. Team B plays far. The ring marks a tracked ball.</span>
+<a href="recent_upload_calls.json">View call data</a> <a href="Pickviz_Rally_Review.mp4" download>Save video</a></footer>
+</main>
+<script>
+const video=document.querySelector("#player"), note=document.querySelector("#note"), list=document.querySelector("#queue");
+const rows=Array.from(list.children), filter=document.querySelector("#checks");
+let active;
+function mark(row) {
+  if(row===active)return;
+  if(active)active.classList.remove("active");
+  row.classList.add("active"); active=row; note.textContent=row.dataset.note;
+  if(!row.hidden&&(row.offsetTop<list.getBoundingClientRect().top+scrollY||row.offsetTop+row.offsetHeight>list.getBoundingClientRect().bottom+scrollY))
+    list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top-list.clientHeight/2;
+}
+rows.forEach(row=>row.onclick=()=>{video.currentTime=Number(row.dataset.at)+0.01;mark(row);video.play()});
+video.ontimeupdate=()=>mark(rows.filter(row=>Number(row.dataset.at)<=video.currentTime+0.005).pop()||rows[0]);
+filter.onchange=()=>{rows.forEach(row=>row.hidden=filter.checked&&!row.classList.contains("flag"));list.scrollTop=0};
+mark(rows[0]);
+</script></html>

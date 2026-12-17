@@ -144,6 +144,17 @@ detection. When a rally ending has no usable evidence for either side, the
 scorer leaves it unresolved and continues to apply later supported decisions
 provisionally until resolved.
 
+Use **Play rally** on a call card to watch the detected span, including a
+rally whose winner is still pending. Playback pauses at the detected end.
+**Replay ending** starts just before the decision frame so you can inspect
+the call. Older reports without saved rally boundaries still support
+replaying the ending.
+
+When a low block is trapped in the net, the score uses the estimated
+contact frame. Playback includes the first visible drop. Later dead-ball
+bounces can confirm the call without extending the rally. Keep the original
+video available for short replays when the player hides the ball.
+
 Use one continuous recording from a fixed camera behind the baseline. For a
 clip that starts mid-game, enter the opening score and serve. Keep both
 baselines, sidelines and players in view so the scorer can check where the
@@ -219,9 +230,21 @@ python scripts/eval_scoring.py --clip-lab --with-review-feedback
 The local training records are under `.score-feedback/reviews/`, and
 `.score-feedback/model.json` records the approved models and validation counts.
 The score audit includes the number of matching reviewed clips and the model
-score for a call made through feedback. The benchmark uses saved telemetry.
-Use separately recorded games with verified rally endings to measure changes
-in end-to-end performance.
+score for a call made through feedback. The benchmark uses saved telemetry by
+default. If it ends before a verified rally, the evaluator tracks that video
+again in memory. An explicit `--telemetry-dir` keeps saved inputs fixed.
+
+To evaluate automatic doubles rally starts and ends independently of winner
+predictions, run both local checks. Each match requires both boundaries to
+fall within half a second.
+
+```bash
+python scripts/eval_scoring.py --clip-lab --automatic-doubles --boundaries-only
+python scripts/eval_scoring.py --clip-lab --automatic-doubles --boundaries-only --ground-truth tests/rally_boundaries.json
+```
+
+See the [rally detection report](reports/RALLY_BOUNDARIES.md) for the video
+labels, known misses, and instructions for testing separately recorded games.
 
 To reuse a correction after refreshing Clip Lab, upload the same original video
 and choose **Run without saving pins**. The backend checks the video bytes and

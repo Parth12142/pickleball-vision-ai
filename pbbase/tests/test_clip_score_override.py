@@ -380,8 +380,13 @@ def test_result_for_includes_spoken_calls_fault_types_and_vfr_timestamps(tmp_pat
                "reason": "Near-side volley hit net", "prediction_basis": "Visible mesh rebound"}]
     saved = {**state, "events": events, "score_review_version": 2,
              "suggested_outcomes": [{"frame_idx": 6, "winner_team": "B", "fault_type": "NET_FAULT",
-                                     "reason": "Near-side volley hit net"}]}
+                                     "reason": "Near-side volley hit net", "rally_window": [1, 6]},
+                                    {"frame_idx": 9, "rally_window": [8, 12]}]}
     result = review.result_for(tmp_path, clip, telemetry, saved, "rev1")
+    assert result["review"]["rally_windows"] == {6: [1, 6]}
+    late = {**saved, "suggested_outcomes": [{"frame_idx": 6, "winner_team": None, "fault_type": "REVIEW",
+                                            "rally_window": [1, 4], "tracking_window": [1, 6]}]}
+    assert review.result_for(tmp_path, clip, telemetry, late, "rev1")["review"]["rally_windows"] == {6: [1, 4]}
     assert result["score_call"] == "0-1-1"
     assert result["review"]["calls"] == [{
         "frame_idx": 6, "before": "1-0-2", "after": "0-1-1",

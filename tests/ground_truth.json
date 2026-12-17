@@ -260,7 +260,7 @@
           "verified": true
         },
         {
-          "start_frame": 600,
+          "start_frame": 381,
           "end_frame": 695,
           "winner_team": "A",
           "reason": "NET_FAULT",
@@ -294,17 +294,10 @@
       "rallies": [
         {
           "start_frame": 0,
-          "end_frame": 25,
-          "winner_team": "A",
-          "reason": "SERVE_FAULT",
-          "verified": true
-        },
-        {
-          "start_frame": 0,
-          "end_frame": 236,
+          "end_frame": 234,
           "winner_team": "B",
           "reason": "NET_FAULT",
-          "verified": false
+          "verified": true
         }
       ],
       "verified": true
@@ -414,9 +407,9 @@
       "rallies": [
         {
           "start_frame": 0,
-          "end_frame": 85,
+          "end_frame": 332,
           "winner_team": "A",
-          "reason": "SERVE_FAULT",
+          "reason": "DOUBLE_BOUNCE",
           "verified": true
         }
       ],

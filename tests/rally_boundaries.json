@@ -1,0 +1,76 @@
+{
+  "clips": {
+    "upload_771dd39c92257787a10dd727.mp4": {
+      "score_format": null,
+      "starting_score": null,
+      "starting_serving_team": null,
+      "starting_server_number": null,
+      "rallies": [
+        {
+          "start_frame": 6,
+          "end_frame": 249,
+          "winner_team": null,
+          "reason": null,
+          "verified": true
+        }
+      ],
+      "verified": true
+    },
+    "upload_61e02dfc38ee55a927f21841.mp4": {
+      "score_format": null,
+      "starting_score": null,
+      "starting_serving_team": null,
+      "starting_server_number": null,
+      "rallies": [
+        {
+          "start_frame": 35,
+          "end_frame": 141,
+          "winner_team": null,
+          "reason": null,
+          "verified": true
+        }
+      ],
+      "verified": true
+    },
+    "upload_8b8e5ad9f4b1d849fc147867.mp4": {
+      "score_format": null,
+      "starting_score": null,
+      "starting_serving_team": null,
+      "starting_server_number": null,
+      "rallies": [
+        {
+          "start_frame": 32,
+          "end_frame": 140,
+          "winner_team": null,
+          "reason": null,
+          "verified": true
+        }
+      ],
+      "verified": true
+    },
+    "upload_c92803b43023b07efc7e8831.mp4": {
+      "score_format": null,
+      "starting_score": null,
+      "starting_serving_team": null,
+      "starting_server_number": null,
+      "rallies": [
+        {
+          "start_frame": 5,
+          "end_frame": 223,
+          "winner_team": null,
+          "reason": null,
+          "verified": true
+        }
+      ],
+      "verified": true
+    },
+    "test_pro_tour_rally.mp4": {
+      "score_format": null,
+      "starting_score": null,
+      "starting_serving_team": null,
+      "starting_server_number": null,
+      "rallies": [],
+      "verified": true
+    }
+  }
+}

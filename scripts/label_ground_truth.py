@@ -9,12 +9,17 @@ import json
 from pathlib import Path
 import re
 import shutil
+import sys
 import subprocess
 import tempfile
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from pbbase.independent_eval import CONDITIONS, ROLE, lock_path
+
+BLIND_TAGS = sorted(CONDITIONS | {"practice_no_rally"})
 LABELS = ROOT / "tests" / "ground_truth.json"
 VIDEOS = ROOT / "outputs" / "labeling"
 UI = Path(__file__).with_name("labeling_ui")
@@ -22,7 +27,7 @@ FORMATS = ("doubles", "singles", "rally")
 TEAMS = ("A", "B")
 REASONS = (
     "OUT_OF_BOUNDS", "NET_FAULT", "DOUBLE_BOUNCE", "UNRETURNED_WINNER",
-    "SERVE_FAULT", "SERVE_VOLLEY_FAULT", "RETURN_VOLLEY_FAULT",
+    "SERVE_FAULT", "SERVE_VOLLEY_FAULT", "RETURN_VOLLEY_FAULT", "NVZ_DIRECT_VOLLEY_FAULT",
 )
 CLIP_FIELDS = {
     "score_format", "starting_score", "starting_serving_team",
@@ -34,6 +39,13 @@ WRITE_LOCK = Lock()
 
 def revision(entry):
     return sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
+
+
+def clip_revision(data, name):
+    entry = data["clips"][name]
+    if data.get("dataset_role") == ROLE:
+        return revision([entry, data["sources"][name]])
+    return revision(entry)
 
 
 def nonnegative_int(value):
@@ -127,7 +139,8 @@ class LabelingHandler(BaseHTTPRequestHandler):
                 self.send_json({"clips": list(clips), "formats": FORMATS, "teams": TEAMS, "reasons": REASONS})
             elif request.path in ("/api/clip", "/video"):
                 name = parse_qs(request.query).get("clip", [""])[0]
-                clip = self.read_labels()["clips"].get(name)
+                data = self.read_labels()
+                clip = data["clips"].get(name)
                 if clip is None:
                     self.send_json({"error": "Unknown clip."}, 404)
                     return
@@ -136,7 +149,10 @@ class LabelingHandler(BaseHTTPRequestHandler):
                     self.send_json({"error": f"Missing labeling video {path.name}. Run render_labeling_clips.py."}, 404)
                     return
                 if request.path == "/api/clip":
-                    self.send_json({"entry": clip, "revision": revision(clip),
+                    extra = {}
+                    if data.get("dataset_role") == ROLE:
+                        extra = {"source": data["sources"][name], "tags": BLIND_TAGS}
+                    self.send_json({"entry": clip, "revision": clip_revision(data, name), **extra,
                                     "times": frame_times(path, path.stat().st_mtime_ns)})
                 else:
                     self.send_video(path)
@@ -173,13 +189,21 @@ class LabelingHandler(BaseHTTPRequestHandler):
             with WRITE_LOCK:
                 data = self.read_labels()
                 current = data["clips"].get(name)
-                if current is None or revision(current) != payload.get("revision"):
+                if current is None or clip_revision(data, name) != payload.get("revision"):
                     self.send_json({"error": "This clip changed on disk. Reload it before saving."}, 409)
                     return
                 entry["rallies"].sort(key=lambda rally: (rally["start_frame"], rally["end_frame"]))
+                if data.get("dataset_role") == ROLE:
+                    if lock_path(LABELS).exists():
+                        raise ValueError("This blind evaluation is locked.")
+                    game, tags = payload.get("game_id"), payload.get("conditions")
+                    if (not isinstance(game, str) or not isinstance(tags, list)
+                            or any(tag not in BLIND_TAGS for tag in tags)):
+                        raise ValueError("Invalid game or recording conditions.")
+                    data["sources"][name].update(game_id=game.strip(), conditions=tags)
                 data["clips"][name] = entry
                 write_labels(data)
-            self.send_json({"entry": entry, "revision": revision(entry)})
+            self.send_json({"entry": entry, "revision": clip_revision(data, name)})
         except ValueError as exc:
             self.send_json({"error": str(exc)}, 400)
         except (OSError, subprocess.SubprocessError) as exc:
@@ -224,9 +248,18 @@ class LabelingHandler(BaseHTTPRequestHandler):
 
 
 def main():
+    global LABELS, VIDEOS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--manifest", type=Path, help="Prepared Step 6 manifest for blind labeling")
     args = parser.parse_args()
+    if args.manifest:
+        LABELS = args.manifest.resolve()
+        if not LABELS.is_file() or json.loads(LABELS.read_bytes()).get("dataset_role") != ROLE:
+            parser.error("Choose a prepared independent manifest")
+        if lock_path(LABELS).exists():
+            parser.error("This evaluation is locked")
+        VIDEOS = LABELS.parent / "labeling"
     if not shutil.which("ffprobe"):
         parser.error("ffprobe must be installed and on PATH")
     with ThreadingHTTPServer(("127.0.0.1", args.port), LabelingHandler) as server:

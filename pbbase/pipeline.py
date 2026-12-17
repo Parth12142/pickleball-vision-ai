@@ -23,6 +23,7 @@ import cv2
 import numpy as np
 
 from pbbase.court.homography import CourtCalibrator
+from pbbase.court.camera_stabilizer import PerFrameCourtStabilizer
 from pbbase.court.painted_lines import recover_opening_court, refine_painted_lines
 from pbbase.court.minimap import CourtMinimap
 from pbbase.court.scene_cut import BroadcastSceneMonitor
@@ -30,7 +31,10 @@ from pbbase.feedback_store import preserve_review_before_tracking
 from pbbase.models.detector import PlayerDetector, BallDetector, _merge_ball_candidates, inference_device
 from pbbase.tracking.player_tracker import CanonicalPlayerTracker
 from pbbase.tracking.pose_state import PlayerPoseEnricher
+from pbbase.rules.verified_faults import project_feet
 from pbbase.tracking.ball_continuity import recover_track_continuity
+from pbbase.tracking.stray_ball_filter import filter_stray_court_balls
+from pbbase.tracking.tiled_gap_search import compute_court_tiles, should_run_court_tiles
 from pbbase.tracking.ball_trajectory import BallTrajectoryTracker, get_speed_color
 from pbbase.tracking.bounce_detector import BallBounceDetector, SavitzkyGolayBounceAnalyzer
 from pbbase.tracking.bounce_replay import recover_bounces
@@ -93,6 +97,35 @@ def clip_lab_model_options(root, width, height=None):
         "ball_imgsz": 640 if long_edge is not None and long_edge <= 800 else 1312,
         "ball_max_coast": 3,
     }
+
+
+def _baseline_ball_candidates(detections, players):
+    """Keep sparse image evidence of a toss even if it never becomes a track.
+
+    The tracker intentionally rejects stationary balls, short runs and some
+    detections on clothing. Do not feed those points to bounce or score logic.
+    """
+    boxes = []
+    for player in players:
+        if player.get("is_coasting") or not player.get("box") or not player.get("court_ft"):
+            continue
+        depth = player["court_ft"][1]
+        if 6 < depth < 38:
+            continue
+        left, top, right, bottom = player["box"]
+        reach = 0.45 * (bottom - top)
+        boxes.append((left - reach, top, right + reach, bottom))
+    peaks = []
+    for candidate in sorted(detections, key=lambda c: c["conf"], reverse=True):
+        x, y = candidate["center_px"]
+        if not any(l <= x <= r and t <= y <= b for l, t, r, b in boxes):
+            continue
+        if any(abs(x - a) < 4 and abs(y - b) < 4 for a, b, _ in peaks):
+            continue
+        peaks.append((round(x, 1), round(y, 1), round(candidate["conf"], 3)))
+        if len(peaks) == 3:
+            break
+    return peaks
 
 
 def _scrub_unconfirmed_coast_tails(telemetry_stream: List[Dict[str, Any]]) -> None:
@@ -224,6 +257,7 @@ class BasePerceptionPipeline:
         ball_conf: float = 0.08,
         ball_imgsz: Optional[int] = None,
         multiscale: bool = False,
+        tiled_far_net: bool = True,
         ball_patch_slices: Optional[List[Tuple[float, float, float, float]]] = None,
         ball_max_coast: int = 3,
         ball_max_jump_px: float = 95.0,
@@ -236,6 +270,7 @@ class BasePerceptionPipeline:
         resolved_ball_imgsz = ball_imgsz if ball_imgsz is not None else (1312 if "best" in resolved_ball_weights else 1280)
 
         self.device = inference_device(device)
+        self.tiled_far_net = bool(tiled_far_net)
         self.player_imgsz = int(player_imgsz)
         print(f"[BasePerceptionPipeline] Loading Player Model: {player_weights} (imgsz={self.player_imgsz}, conf={player_conf})")
         self.player_detector = PlayerDetector(player_weights, conf_thresh=player_conf, device=self.device)
@@ -331,7 +366,10 @@ class BasePerceptionPipeline:
         first_time = None
         previous_time = None
         scene_monitor = BroadcastSceneMonitor()
+        camera_stabilizer = PerFrameCourtStabilizer()
         prev_court_visible = True
+        court_tiles: List[Tuple[int, int, int, int, str]] = []
+        tiled_frames_run = 0
 
         # Feature timing accumulators (seconds)
         t_player_total = 0.0
@@ -372,6 +410,13 @@ class BasePerceptionPipeline:
                     self.court_calibrator.calibrate(refined, image_size=(w, h))
                 if self.court_calibrator.result.calibrated:
                     scene_monitor.configure(self.court_calibrator.result.corners_px, (w, h))
+                    camera_stabilizer.lock_reference(frame, self.court_calibrator.result.corners_px)
+                    if self.tiled_far_net:
+                        court_tiles = compute_court_tiles(self.court_calibrator, (h, w))
+            elif self.tiled_far_net and not court_tiles and self.court_calibrator.result.calibrated:
+                court_tiles = compute_court_tiles(self.court_calibrator, (h, w))
+                if not camera_stabilizer.is_locked:
+                    camera_stabilizer.lock_reference(frame, self.court_calibrator.result.corners_px)
             t_court_total += (time.time() - t_c_start)
 
             # 1b. Broadcast scene-cut & play-camera visibility gate
@@ -402,19 +447,46 @@ class BasePerceptionPipeline:
             if not prev_court_visible or scene_state.camera_cut:
                 self.ball_tracker.reset()
                 self.bounce_detector.reset()
+                if self.court_calibrator.result.calibrated:
+                    camera_stabilizer.lock_reference(frame, self.court_calibrator.result.corners_px)
             prev_court_visible = True
 
             # 2. Detect & Track Players (+ lightweight strided pose state cues)
             t_p_start = time.time()
             raw_players = self.player_detector.detect(frame, imgsz=self.player_imgsz)
+            # Dynamic per-frame court stabilization for handheld / panning cameras
+            if frame_idx > 0 and camera_stabilizer.is_locked:
+                stab = camera_stabilizer.update(
+                    frame, self.court_calibrator, [p["box"] for p in raw_players if p.get("box")]
+                )
+                if stab.active and self.tiled_far_net:
+                    court_tiles = compute_court_tiles(self.court_calibrator, (h, w))
             active_players = self.player_tracker.update(raw_players, (h, w), timestamp_s, self.court_calibrator, frame=frame)
             pose_enricher.enrich(frame, active_players, frame_idx)
+            project_feet(active_players, self.court_calibrator, frame_idx)
             player_counts.append(len(active_players))
             t_player_total += (time.time() - t_p_start)
 
-            # 3. Detect & Track Ball
+            # 3. Detect & Track Ball (with court-calibrated far/net tiling on uncertain frames)
             t_b_start = time.time()
             raw_ball_cands = self.ball_detector.detect(frame)
+            if (
+                self.tiled_far_net
+                and court_tiles
+                and hasattr(self.ball_detector, "detect_tiles")
+                and should_run_court_tiles(
+                    self.ball_tracker,
+                    raw_ball_cands,
+                    timestamp_s,
+                    self.court_calibrator,
+                    frame,
+                    active_players,
+                )
+            ):
+                tile_cands = self.ball_detector.detect_tiles(frame, court_tiles)
+                tiled_frames_run += 1
+                if tile_cands:
+                    raw_ball_cands = _merge_ball_candidates(raw_ball_cands, tile_cands)
             if (
                 self.ball_tracker.last_pos is not None
                 and hasattr(self.ball_detector, "detect_patch")
@@ -439,6 +511,16 @@ class BasePerceptionPipeline:
                             })
                         if roi_cands:
                             raw_ball_cands = _merge_ball_candidates(raw_ball_cands, roi_cands)
+            # Filter adjacent-court stray balls before feeding trajectory tracker
+            active_px = tuple(self.ball_tracker.last_pos["pixel"]) if self.ball_tracker.last_pos else None
+            active_ft = tuple(self.ball_tracker.last_pos["court_ft"]) if (self.ball_tracker.last_pos and self.ball_tracker.last_pos.get("court_ft")) else None
+            raw_ball_cands = filter_stray_court_balls(
+                raw_ball_cands,
+                self.court_calibrator,
+                active_last_px=active_px,
+                active_last_ft=active_ft,
+                frame_shape=frame.shape[:2],
+            )
             ball_result = self.ball_tracker.process_candidates(
                 raw_ball_cands,
                 frame_idx,
@@ -470,6 +552,9 @@ class BasePerceptionPipeline:
             }
             if scene_state.camera_cut:
                 frame_record["camera_cut"] = True
+            baseline_candidates = _baseline_ball_candidates(raw_ball_cands, active_players)
+            if baseline_candidates:
+                frame_record["baseline_ball_candidates"] = baseline_candidates
             telemetry_stream.append(frame_record)
 
             frame_idx += 1
@@ -499,7 +584,7 @@ class BasePerceptionPipeline:
         _scrub_unconfirmed_coast_tails(telemetry_stream)
         scale_px_post = max(0.45, self.court_calibrator.get_court_pixel_scale((h, w)))
         _prune_ghost_ball_tracks(telemetry_stream, scale_px=scale_px_post)
-        recover_track_continuity(
+        continuity_recovered = recover_track_continuity(
             video_path, self.ball_detector, telemetry_stream, self.court_calibrator, fps
         )
 
@@ -686,6 +771,10 @@ class BasePerceptionPipeline:
             "raw_frames_with_ball": raw_frames_with_ball,
             "mean_players_per_frame": round(float(np.mean(player_counts)) if player_counts else 0.0, 2),
             "multiscale_inference": self.ball_detector.multiscale or (min(w, h) <= 480),
+            "tiled_far_net_enabled": self.tiled_far_net,
+            "tiled_frames_run": tiled_frames_run,
+            "continuity_recovered_frames": continuity_recovered,
+            "camera_stabilization": camera_stabilizer.stats(),
             "total_bounces_detected": len(all_bounces),
             "ball_3d_reconstruction_ms": t_3d_ms,
             "stage_latencies_ms": {

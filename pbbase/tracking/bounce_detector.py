@@ -744,6 +744,17 @@ class SavitzkyGolayBounceAnalyzer:
             curvature = -2 * np.linalg.lstsq(design, y[idx], rcond=None)[0][0] / scale
             fi = int(idx[2])
             candidates[fi] = max(candidates.get(fi, 0), curvature)
+        # A receiver can occlude the ball immediately after the first rise.
+        # At a segment edge the symmetric fit has no second outgoing sample.
+        # Require two measured drops and a sharp, slower, consecutive rebound.
+        if len(knots) >= 4 and knots[-1] == en and knots[-2] == en - 1:
+            tail = knots[-4:]
+            dt = np.diff(times[tail])
+            if min(dt) > 0 and max(dt) <= 0.14 and sum(dt) <= 0.24:
+                v0, v1, v2 = np.diff(y[tail]) / (30.0 * dt * scale)
+                if min(v0, v1) >= 8 and 5 <= -v2 <= v1 and v1 <= 2 * v0:
+                    f = int(tail[-2])
+                    candidates[f] = max(candidates.get(f, 0), float((v1 - v2) / 4))
         return sorted(candidates.items(), key=lambda item: -item[1])
 
     @staticmethod
@@ -752,6 +763,7 @@ class SavitzkyGolayBounceAnalyzer:
         times: np.ndarray,
         fi: int,
         scale_px: float = 1.0,
+        *, allow_untracked_gap: bool = False,
     ) -> Optional[Tuple[float, float, float, float]]:
         """Compute incoming/outgoing 30fps-normalized velocities (vx_in, vy_in, vx_out, vy_out)."""
         center_px = observed_pixel(stream[fi])
@@ -766,11 +778,11 @@ class SavitzkyGolayBounceAnalyzer:
                 if not 0 <= j < len(stream) or abs(times[j] - times[last]) > 0.14:
                     break
                 ball = stream[j].get("ball") or {}
-                if tid is not None and ball.get("track_id") is not None and ball.get("track_id") != tid:
+                if (tid is not None or allow_untracked_gap) and ball.get("track_id", tid) != tid:
                     break
                 pt = observed_pixel(stream[j])
                 if pt is None or (j > 0 and repeated_pixel(stream[j - 1], stream[j])):
-                    if pt is None and tid is None:
+                    if pt is None and tid is None and not allow_untracked_gap:
                         break
                     continue
                 pts.append((float(times[j]), pt))
@@ -1083,6 +1095,22 @@ class SavitzkyGolayBounceAnalyzer:
 
         clear_rebound = cls._clear_ground_rebound(stream, fi, scale_px)
         is_volley = cls._is_airborne_volley(px_xy, height_ft, players_fi, scale_px=scale_px)
+        # A stretched volley can reverse horizontal direction just outside
+        # the torso box. A sparse track through the paddle has no visible
+        # floor contact. Require measured anchors on both sides of the gap.
+        if not is_volley and height_ft is not None and height_ft >= 2.2 and obs_px is not None:
+            velocity = cls._local_leg_velocities(stream, times, fi, scale_px, allow_untracked_gap=True)
+            if velocity and velocity[0] * velocity[2] < -(5.0 * scale_px) ** 2:
+                x, y = obs_px
+                for player in players_fi:
+                    box = player.get("box")
+                    if not box or len(box) < 4 or player.get("is_coasting"):
+                        continue
+                    x1, y1, x2, y2 = box
+                    reach = 0.55 * (y2 - y1)
+                    if x1 - reach <= x <= x2 + reach and y1 <= y <= y2 - 0.2 * (y2 - y1):
+                        is_volley = True
+                        break
         if not is_volley:
             check_pts = [px_xy] + ([tuple(obs_px)] if obs_px is not None else [])
             for player in players_fi:

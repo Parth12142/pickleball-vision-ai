@@ -200,6 +200,20 @@ async function openClip(name) {
     const query = new URLSearchParams({clip: name});
     const data = await request(`/api/clip?${query}`);
     clip = name;
+    $("blind").hidden = !data.source;
+    if (data.source) {
+      $("game-id").value = data.source.game_id;
+      $("conditions").replaceChildren(...data.tags.map(tag => {
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.value = tag;
+        box.checked = data.source.conditions.includes(tag);
+        label.className = "check";
+        label.append(box, document.createTextNode(tag.replaceAll("_", " ")));
+        return label;
+      }));
+    }
     entry = data.entry;
     entry.rallies ??= [];
     revision = data.revision;
@@ -267,13 +281,14 @@ $("editor").addEventListener("submit", async event => {
     const data = await request("/api/clip", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({clip, entry, revision}),
+      body: JSON.stringify({clip, entry, revision, game_id: $("game-id").value,
+        conditions: [...$("conditions").querySelectorAll("input:checked")].map(box => box.value)}),
     });
     entry = data.entry;
     revision = data.revision;
     dirty = false;
     renderRallies();
-    message("Saved to tests/ground_truth.json");
+    message($("blind").hidden ? "Saved to tests/ground_truth.json" : "Saved blind labels.");
   } catch (error) {
     message(error.message, true);
   } finally {
@@ -297,7 +312,7 @@ async function init() {
     choices = await request("/api/clips");
     picker.replaceChildren(...choices.clips.map(name => new Option(name, name)));
     if (choices.clips.length) await openClip(choices.clips[0]);
-    else message("No clips in tests/ground_truth.json.", true);
+    else message("No clips in the selected manifest.", true);
   } catch (error) {
     message(error.message, true);
   }

@@ -364,8 +364,10 @@ def test_post_rebound_requires_a_local_jolt_reversal_and_drop(monkeypatch, case)
     if case == "below":
         replay[10] = (519, 135)
     _net_video(monkeypatch, 9, {f: (side(x), y) for f, (x, y) in replay.items()}, case, visible=True)
-    outcome = net_motion.recover_net_drop(track, [], frames, projection, 25, "play.mp4")
+    evidence = {}
+    outcome = net_motion.recover_net_drop(track, [], frames, projection, 25, "play.mp4", evidence=evidence)
     assert outcome == ((8, "B") if case in {"post", "other_post", "mesh_blue"} else None)
+    assert evidence == ({"net_drop_frame": 16} if outcome else {})
 
 
 @pytest.mark.parametrize("case", [

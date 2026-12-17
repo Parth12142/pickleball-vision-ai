@@ -127,7 +127,7 @@ class CanonicalPlayerTracker:
     - Metric Court Envelope Spectator Rejection (rejects bench warmers and spectators)
     - Net Partition Barrier (infinite cost across the 22ft net line)
     - Multi-Objective Hungarian matching (motion prediction + IoU + Torso HSV appearance)
-    - Zero Partner ID Swaps during cross-overs and kitchen stacking
+    - Appearance-aware association during cross-overs and kitchen stacking
     - Motion-prediction coasting across brief player swings/occlusions
     - Ground foot projection via CourtCalibrator
     """
@@ -188,15 +188,24 @@ class CanonicalPlayerTracker:
             if bh < 0.05 * h or bw < 0.015 * w:
                 continue
 
-            # Court Perimeter Envelope Spectator Rejection
+            # A head at the near edge can project *inside* the athletic apron
+            # because the detector puts its feet at the bottom of the image.
+            if court_calibrated and box[3] >= h - 2 and bh < 0.16 * h:
+                continue
+
+            court_ft = None
             if court_calibrated:
                 court_ft = court_calibrator.pixel_to_court_ft(foot_x, foot_y)
                 if court_ft is not None:
                     cx_ft, cy_ft = court_ft
-                    # Physical pickleball athletic envelope:
-                    # Court is [0, 20] x [0, 44] ft.
-                    # Sideline clearance 6.0 ft, baseline clearance 8.0 ft.
-                    if cx_ft < -6.0 or cx_ft > 26.0 or cy_ft < -8.0 or cy_ft > 52.0:
+                    # A few pixels of foot error can move a deep receiver
+                    # outside the baseline margin. Allow that uncertainty only
+                    # for a full, upright detection between the sidelines.
+                    margin = 8.0
+                    if (0 <= cx_ft <= 20 and bh > bw and box[1] > 0 and box[3] < h - 1
+                            and det["conf"] >= 0.5):
+                        margin += 2.0
+                    if not (-6.0 <= cx_ft <= 26.0 and -margin <= cy_ft <= 44.0 + margin):
                         continue
             elif court_poly is not None:
                 scale_px = court_calibrator.get_court_pixel_scale((h, w)) if court_calibrator is not None else 1.0
@@ -205,9 +214,8 @@ class CanonicalPlayerTracker:
                     continue
 
             # Net side determination
-            if court_calibrated:
-                court_ft = court_calibrator.pixel_to_court_ft(foot_x, foot_y)
-                side = "near" if (court_ft and court_ft[1] > 22.0) else ("near" if foot_y > 0.45 * h else "far")
+            if court_ft is not None:
+                side = "near" if court_ft[1] > 22.0 else "far"
             else:
                 side = "near" if foot_y > 0.45 * h else "far"
 
@@ -340,6 +348,7 @@ class CanonicalPlayerTracker:
         for sid in list(self.slots.keys()):
             if self.slots[sid]["lost"] > self.max_lost_frames:
                 del self.slots[sid]
+                self.prev_court_pos.pop(sid, None)
 
         # 6. Allocate canonical slots for unmatched high-confidence candidates,
         # using the persistent appearance gallery to re-identify returning players
@@ -390,6 +399,12 @@ class CanonicalPlayerTracker:
                 used_ids = set(self.slots.keys())
                 cand_side = cand.get("side", "near")
                 preferred = [1, 2, 3, 4] if cand_side == "near" else [3, 4, 1, 2]
+                if court_calibrated and self.max_players == 4:
+                    # Never let a third person on one side occupy the slot
+                    # of an obscured opponent. They cannot match across the net.
+                    preferred = preferred[:2]
+                    if used_ids.issuperset(preferred):
+                        continue
                 avail_id = next((i for i in preferred if i not in used_ids and i <= self.max_players), None)
                 if avail_id is None:
                     avail_id = next((i for i in range(1, self.max_players + 1) if i not in used_ids), None)

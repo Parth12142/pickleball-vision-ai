@@ -515,7 +515,7 @@ def _rebound_across_gap(path, pixels, frames, projection, bounces, fps):
 
 
 def _post_rebound(path, frames, projection, anchor, velocity, top, height, fps):
-    """Fast incoming return strikes beside the post and rebounds along the tape."""
+    """Return the last verified frame of a rebound beside a post."""
     f, (x, y) = anchor
     vx, vy = velocity
     delay = round((top - y) / vy)
@@ -545,13 +545,16 @@ def _post_rebound(path, frames, projection, anchor, velocity, top, height, fps):
         return False
     first, (u, v) = hits[0]
     last, (a, b) = hits[-1]
-    return (first - f <= max(2, round(0.15 * fps)) and abs(u - contact) < 0.14 * height
-            and (u - x) * direction > 0 and v < top + 0.15 * height
-            and (u - a) * direction > 0.25 * height and b - v > 0.35 * height
-            and last - first >= 0.22 * fps
-            and all(j - i <= max(2, round(0.15 * fps)) and (p[0] - q[0]) * direction > 0
-                    and q[1] >= p[1] - 0.025 * height
-                    for (i, p), (j, q) in zip(hits, hits[1:])))
+    verified = (
+        first - f <= max(2, round(0.15 * fps)) and abs(u - contact) < 0.14 * height
+        and (u - x) * direction > 0 and v < top + 0.15 * height
+        and (u - a) * direction > 0.25 * height and b - v > 0.35 * height
+        and last - first >= 0.22 * fps
+        and all(j - i <= max(2, round(0.15 * fps)) and (p[0] - q[0]) * direction > 0
+                and q[1] >= p[1] - 0.025 * height
+                for (i, p), (j, q) in zip(hits, hits[1:]))
+    )
+    return last if verified else False
 
 
 def _near_hitter(row, pixel):
@@ -729,7 +732,7 @@ def _stopped_return(path, anchor, velocity, frames, projection, top, height, fps
     return top + 0.60 * height < hit[1] < top + 0.90 * height and hit[1] - y > 0.25 * height
 
 
-def recover_net_drop(track, bounces, frames, projection, fps, video_path):
+def recover_net_drop(track, bounces, frames, projection, fps, video_path, *, evidence=None):
     """Require a tracking break, an identifiable hitter and a localized net stop."""
     if not video_path or not track or projection is None:
         return None
@@ -760,9 +763,12 @@ def recover_net_drop(track, bounces, frames, projection, fps, video_path):
             margin = min(x - projection[0][0][0], projection[0][1][0] - x)
             if (f == track[-1][0] and len(pixels) >= 8 and margin < 0.6 * height
                     and not subsequent_pixels(frames, f, round(0.75 * fps))
-                    and mesh_approach_hitter(pixels[-round(0.70 * fps):], frames, fps, height) == "B"
-                    and _post_rebound(video_path, frames, projection, pixels[i], (vx, vy), top, height, fps)):
-                return f, "B"
+                    and mesh_approach_hitter(pixels[-round(0.70 * fps):], frames, fps, height) == "B"):
+                drop = _post_rebound(video_path, frames, projection, pixels[i], (vx, vy), top, height, fps)
+                if drop:
+                    if evidence is not None:
+                        evidence["net_drop_frame"] = drop
+                    return f, "B"
             continue
         stop = min(last_frame, f + round(0.50 * fps))
         following = pixels[i + 1:i + 1 + round(fps)]

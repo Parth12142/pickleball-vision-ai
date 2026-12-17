@@ -15,6 +15,16 @@ import numpy as np
 from pbbase.court.homography import CourtCalibrator
 from pbbase.tracking.ball_trajectory import BallTrajectoryTracker
 from pbbase.tracking.bounce_replay import _ball_color, _moving_ball_colors
+from pbbase.tracking.tiled_gap_search import (
+    bidirectional_roi_for_frame,
+    build_temporal_background,
+    detect_patch_zoomed,
+    estimate_hidden_vertex,
+    extract_temporal_fg_blobs,
+    post_gap_velocity,
+    recover_open_track_tails,
+    temporal_foreground_map,
+)
 from pbbase.tracking.timing import observed_pixel, stream_times
 
 
@@ -58,6 +68,7 @@ def _select_kinematic_chain(
     times: List[float],
     scale: float,
     left_vel: Optional[Tuple[float, float]] = None,
+    right_vel: Optional[Tuple[float, float]] = None,
     *,
     allow_player_turn: bool = False,
 ) -> List[Tuple[int, Dict[str, Any]]]:
@@ -84,10 +95,10 @@ def _select_kinematic_chain(
         for cand in candidates_by_frame[f]:
             pt = cand["pt"]
             d_interp, perp, proj = _chord_deviation(pt, left_pt, right_pt, frac)
-            if cand["kind"] == "color":
+            if cand["kind"] in ("color", "temporal_fg"):
                 if allow_player_turn:
                     continue
-                # Color-only spots must stay inside a tight physical tube around the chord
+                # Non-neural motion spots must stay inside a tight physical tube around the chord
                 # (with modest downward/upward arc slack for gravity).
                 max_perp = max(24.0 * scale, 0.22 * chord_len)
                 max_interp = max(48.0 * scale, 0.38 * chord_len)
@@ -149,15 +160,17 @@ def _select_kinematic_chain(
         score = 0.0
         if nj["kind"] == "neural":
             score += 3.2 + 2.5 * nj["conf"]
-        else:
+        elif nj["kind"] == "color":
             score += 1.4
+        else:
+            score += 1.15
         # Reward alignment with incoming pre-gap velocity when available
         if left_vel is not None:
             ls = hypot(*left_vel)
             vs = hypot(*vel)
             if ls >= 3.0 * scale and vs >= 2.0 * scale:
                 cos_in = (left_vel[0] * vel[0] + left_vel[1] * vel[1]) / (ls * vs)
-                if nj["kind"] == "color" and cos_in < 0.35:
+                if nj["kind"] in ("color", "temporal_fg") and cos_in < 0.35:
                     continue
                 score += 1.2 * cos_in
         # Small preference for close-to-chord detections
@@ -191,8 +204,8 @@ def _select_kinematic_chain(
                     if (s_pj >= 2.0 * scale and s_jk >= 2.0 * scale)
                     else 1.0
                 )
-                # Color-only nodes cannot anchor sharp uncorroborated turns
-                if nodes[j]["kind"] == "color":
+                # Non-neural motion nodes cannot anchor sharp uncorroborated turns
+                if nodes[j]["kind"] in ("color", "temporal_fg"):
                     if cos_turn < 0.65 or accel > max(16.0 * scale, 0.65 * max(s_pj, s_jk)):
                         continue
                 else:
@@ -209,7 +222,17 @@ def _select_kinematic_chain(
                     step_gain += 3.2 + 2.5 * nk["conf"]
                 elif nk["kind"] == "color":
                     step_gain += 1.4
+                elif nk["kind"] == "temporal_fg":
+                    step_gain += 1.15
                 step_gain += 1.0 * cos_turn - 0.04 * (accel / scale)
+                # Bidirectional terminal alignment: reward exiting into right_frame along right_vel
+                if k == end_idx and right_vel is not None:
+                    rs = hypot(*right_vel)
+                    if rs >= 3.0 * scale and s_jk >= 2.0 * scale:
+                        cos_out = (v_jk[0] * right_vel[0] + v_jk[1] * right_vel[1]) / (s_jk * rs)
+                        if nodes[j]["kind"] in ("color", "temporal_fg") and cos_out < 0.30:
+                            continue
+                        step_gain += 1.2 * cos_out
                 if k != end_idx:
                     frac = (times[nk["frame"]] - times[left_frame]) / gap_dt
                     d_interp, _, _ = _chord_deviation(nk["pt"], left_pt, right_pt, frac)
@@ -245,13 +268,16 @@ def _select_kinematic_chain(
         span_sel = max(dist(pts_sel[0], p) for p in pts_sel)
         if span_sel < 2.2 * scale:
             return []
-    # Reject isolated single color-only spots that aren't tightly on the chord
-    if len(selected) == 1 and selected[0][1]["kind"] == "color":
+    # Reject isolated single non-neural spots that aren't tightly on the chord
+    if len(selected) == 1 and selected[0][1]["kind"] in ("color", "temporal_fg"):
         f, node = selected[0]
         frac = (times[f] - times[left_frame]) / gap_dt
         d_interp, _, _ = _chord_deviation(node["pt"], left_pt, right_pt, frac)
         if d_interp > 16.0 * scale:
             return []
+    # Require temporal_fg-only chains to have at least 2 smooth moving frames
+    if selected and all(node["kind"] == "temporal_fg" for _, node in selected) and len(selected) < 2:
+        return []
     return selected
 
 
@@ -325,10 +351,11 @@ def recover_track_continuity(
     calibrator: CourtCalibrator,
     fps: float,
     *,
-    max_gap_s: float = 0.60,
-    max_player_occlusion_s: float = 0.90,
+    max_gap_s: float = 1.10,
+    max_player_occlusion_s: float = 1.45,
+    enable_tail_recovery: bool = True,
 ) -> int:
-    """Recover missing ball detections in short gaps before bounce analysis.
+    """Recover missing ball detections via bidirectional temporal gap search & tail extension.
 
     Returns the number of frames recovered with verified visual detections.
     """
@@ -341,6 +368,8 @@ def recover_track_continuity(
     scale = max(0.45, calibrator.get_court_pixel_scale())
     anchors = _observed_anchors(telemetry_stream)
     if len(anchors) < 2:
+        if enable_tail_recovery and anchors:
+            return recover_open_track_tails(video_path, detector, telemetry_stream, calibrator, fps)
         return 0
 
     gaps = []
@@ -350,234 +379,271 @@ def recover_track_continuity(
         dt = times[right_f] - times[left_f]
         if dt <= 0.0:
             continue
+        # Never bridge across a camera cut or hidden-court span
+        if any(
+            telemetry_stream[k].get("court_visible") is False or telemetry_stream[k].get("camera_cut")
+            for k in range(left_f + 1, right_f + 1)
+        ):
+            continue
         occ_box = _occluding_player_box(telemetry_stream, left_f, left_pt, right_f, right_pt, scale)
-        is_player_occ = occ_box is not None and dt > max_gap_s and dt <= max_player_occlusion_s
+        is_player_occ = occ_box is not None and dt > 0.60 and dt <= max_player_occlusion_s
         if dt > max_gap_s and not is_player_occ:
             continue
         if dist(left_pt, right_pt) > 1800.0 * scale * dt:
             continue
         gaps.append(((left_f, left_pt), (right_f, right_pt), occ_box, is_player_occ))
 
-    if not gaps:
-        return 0
-
-    capture = cv2.VideoCapture(str(video_path))
-    if not capture.isOpened() or not hasattr(capture, "grab"):
-        capture.release()
-        return 0
-
     recovered_count = 0
-    current = -1
     box_half = max(4.0, round(6.0 * scale, 1))
 
-    try:
-        for (left_f, left_pt), (right_f, right_pt), occ_box, is_player_occ in gaps:
-            while current < left_f:
-                if not capture.grab():
-                    return recovered_count
-                current += 1
-            ok, prev_img = capture.retrieve()
-            if not ok:
-                return recovered_count
-
-            h, w = prev_img.shape[:2]
-            colors = [_ball_color(prev_img, left_pt)]
-            left_vel = _pre_gap_velocity(telemetry_stream, left_f, times)
-            gap_dt = max(1e-3, times[right_f] - times[left_f])
-
-            gap_crops: List[Tuple[int, int, int, np.ndarray, np.ndarray]] = []
-            while current < right_f:
-                ok, image = capture.read()
-                if not ok:
-                    return recovered_count
-                current += 1
-                if current == right_f:
-                    colors.append(_ball_color(image, right_pt))
-                    break
-
-                frac = (times[current] - times[left_f]) / gap_dt
-                ex = left_pt[0] + frac * (right_pt[0] - left_pt[0])
-                ey = left_pt[1] + frac * (right_pt[1] - left_pt[1])
-
-                # Expand search window around both linear chord and ballistic extrapolation
-                xs_roi = [ex]
-                ys_roi = [ey]
-                if left_vel is not None and frac <= 0.65:
-                    steps = (times[current] - times[left_f]) * 30.0
-                    xs_roi.append(left_pt[0] + left_vel[0] * steps)
-                    ys_roi.append(left_pt[1] + left_vel[1] * steps + 0.5 * 0.55 * scale * (steps ** 2))
-
-                rx = int(round(max(72.0 * scale, 48.0 * scale + 0.18 * abs(right_pt[0] - left_pt[0]))))
-                ry = int(round(max(82.0 * scale, 56.0 * scale + 0.24 * abs(right_pt[1] - left_pt[1]))))
-                x0 = max(0, int(round(min(xs_roi))) - rx)
-                x1 = min(w, int(round(max(xs_roi))) + rx)
-                y0 = max(0, int(round(min(ys_roi))) - ry)
-                y1 = min(h, int(round(max(ys_roi))) + ry)
-                if occ_box is not None:
-                    ox0, oy0, ox1, oy1 = occ_box
-                    x0 = max(0, min(x0, int(round(ox0))))
-                    y0 = max(0, min(y0, int(round(oy0))))
-                    x1 = min(w, max(x1, int(round(ox1))))
-                    y1 = min(h, max(y1, int(round(oy1))))
-                if x1 - x0 >= 16 and y1 - y0 >= 16:
-                    gap_crops.append(
-                        (current, x0, y0, image[y0:y1, x0:x1].copy(), prev_img[y0:y1, x0:x1].copy())
-                    )
-                prev_img = image
-
-            # Best available optic ball color from gap endpoints
-            color = max((c for c in colors if c is not None), key=lambda c: c[1], default=None)
-            color_adj = (color[0], min(color[1], 135.0), color[2]) if color is not None else None
-
-            candidates_by_frame: Dict[int, List[Dict[str, Any]]] = {}
-            for f, x0, y0, crop, prior in gap_crops:
-                players_f = telemetry_stream[f].get("players", [])
-                frame_cands: List[Dict[str, Any]] = []
-
-                # 1. Zoomed neural patch detection (require real frame-to-frame motion
-                #    so static court/background decoys cannot hijack a hold gap).
-                motion_map = cv2.absdiff(crop, prior).max(axis=2)
-                ch, cw = crop.shape[:2]
-                min_neural_conf = 0.32 if is_player_occ else 0.16
-                for det in detector.detect_patch(crop, conf=0.14):
-                    if det["conf"] < min_neural_conf:
-                        continue
-                    lcx, lcy = float(det["center_px"][0]), float(det["center_px"][1])
-                    mx0 = max(0, int(round(lcx)) - 4)
-                    mx1 = min(cw, int(round(lcx)) + 5)
-                    my0 = max(0, int(round(lcy)) - 4)
-                    my1 = min(ch, int(round(lcy)) + 5)
-                    patch_motion = motion_map[my0:my1, mx0:mx1]
-                    if patch_motion.size == 0 or int(patch_motion.max()) < 18:
-                        continue
-                    gx = float(x0 + lcx)
-                    gy = float(y0 + lcy)
-                    # Re-check achromatic sneaker/shirt decoys on crop coordinates
-                    local_players = []
-                    for p in players_f:
-                        b = p.get("box")
-                        if b and len(b) == 4:
-                            local_players.append({"box": [b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0]})
-                    if BallTrajectoryTracker._is_achromatic_player_decoy(
-                        crop, lcx, lcy, local_players
-                    ):
-                        continue
-                    bx1, by1, bx2, by2 = det["box"]
-                    frame_cands.append(
-                        {
-                            "pt": (gx, gy),
-                            "kind": "neural",
-                            "conf": float(det["conf"]),
-                            "box": [round(bx1 + x0, 1), round(by1 + y0, 1), round(bx2 + x0, 1), round(by2 + y0, 1)],
-                        }
-                    )
-
-                # 2. Moving optic ball color spots (motion-blur bridge, disabled for long
-                #    player-body occlusion gaps where skin/blonde hair can match ball hue).
-                if color_adj is not None and not is_player_occ:
-                    for cx_c, cy_c in _moving_ball_colors(crop, prior, color_adj, scale):
-                        gx, gy = float(x0 + cx_c), float(y0 + cy_c)
-                        if any(dist((gx, gy), c["pt"]) <= 10.0 * scale for c in frame_cands):
-                            continue
-                        frame_cands.append(
-                            {
-                                "pt": (gx, gy),
-                                "kind": "color",
-                                "conf": 0.22,
-                                "box": [
-                                    round(gx - box_half, 1),
-                                    round(gy - box_half, 1),
-                                    round(gx + box_half, 1),
-                                    round(gy + box_half, 1),
-                                ],
-                            }
-                        )
-
-                if frame_cands:
-                    candidates_by_frame[f] = frame_cands
-
-            chain = _select_kinematic_chain(
-                left_f,
-                left_pt,
-                right_f,
-                right_pt,
-                candidates_by_frame,
-                times,
-                scale,
-                left_vel=left_vel,
-                allow_player_turn=is_player_occ,
-            )
-            if not chain:
-                continue
-
-            left_tid = (telemetry_stream[left_f].get("ball") or {}).get("track_id")
-            right_tid = (telemetry_stream[right_f].get("ball") or {}).get("track_id")
-            use_tid = left_tid if left_tid is not None else right_tid
-
-            # Determine if the recovered chain cleanly bridges the entire gap (allow up to
-            # 0.20s so a 3-frame gap at 24 fps = 0.167s still unifies cleanly into one track).
-            chain_frames = [left_f, *(f for f, _ in chain), right_f]
-            fully_bridged = all(times[b] - times[a] <= 0.20 for a, b in zip(chain_frames, chain_frames[1:]))
-            tail_contiguous = (
-                times[right_f] - times[chain[-1][0]] <= 0.10
-                and dist(chain[-1][1]["pt"], right_pt) <= 30.0 * scale
-            )
-
-            for f, node in chain:
-                px, py = node["pt"]
-                cft = calibrator.pixel_to_court_ft(px, py)
-                telemetry_stream[f]["ball"] = {
-                    "frame_idx": f,
-                    "timestamp_s": telemetry_stream[f]["timestamp_s"],
-                    "pixel": [round(float(px), 1), round(float(py), 1)],
-                    "box": node["box"],
-                    "conf": round(float(node["conf"]), 3),
-                    "speed_mph": 0.0,
-                    "speed_px_per_frame": 0.0,
-                    "court_ft": [round(float(cft[0]), 2), round(float(cft[1]), 2)] if cft else None,
-                    "interpolated": False,
-                    "continuity_recovered": True,
-                    "recovery_kind": node["kind"],
-                    "track_id": use_tid,
-                }
-                recovered_count += 1
-
-            # If a track broke solely due to a short dropout that is now smoothly bridged
-            # (or the recovered chain connects right into right_f), unify the trailing
-            # segment's track_id so trajectory smoothing & bounce fitting stay continuous.
-            if (
-                (fully_bridged or tail_contiguous)
-                and left_tid is not None
-                and right_tid is not None
-                and left_tid != right_tid
-            ):
-                k = right_f
-                while k < len(telemetry_stream):
-                    b_k = telemetry_stream[k].get("ball")
-                    if b_k is None:
-                        # Allow short interpolated/missing gaps within the same right_tid run
-                        nxt_k = next(
-                            (j for j in range(k + 1, min(len(telemetry_stream), k + 5)) if telemetry_stream[j].get("ball")),
-                            None,
-                        )
-                        if nxt_k is None or telemetry_stream[nxt_k]["ball"].get("track_id") != right_tid:
+    if gaps:
+        capture = cv2.VideoCapture(str(video_path))
+        if capture.isOpened() and hasattr(capture, "grab"):
+            current = -1
+            try:
+                for (left_f, left_pt), (right_f, right_pt), occ_box, is_player_occ in gaps:
+                    while current < left_f:
+                        if not capture.grab():
                             break
-                        k = nxt_k
-                        continue
-                    if b_k.get("track_id") != right_tid:
+                        current += 1
+                    if current < left_f:
                         break
-                    b_k["track_id"] = left_tid
-                    k += 1
-    finally:
-        capture.release()
+                    ok, left_img = capture.retrieve()
+                    if not ok:
+                        break
 
-    # Merge tiny consecutive track-ID splits (e.g. a 1-frame reset < 18 px apart)
+                    h, w = left_img.shape[:2]
+                    colors = [_ball_color(left_img, left_pt)]
+                    left_vel = _pre_gap_velocity(telemetry_stream, left_f, times)
+                    right_vel = post_gap_velocity(telemetry_stream, right_f, times)
+                    gap_dt = max(1e-3, times[right_f] - times[left_f])
+                    gap_steps_30 = gap_dt * 30.0
+                    vertex = estimate_hidden_vertex(left_pt, left_vel, right_pt, right_vel, gap_steps_30, scale)
+
+                    # Read gap frames once sequentially
+                    gap_imgs: Dict[int, np.ndarray] = {left_f: left_img.copy()}
+                    rois: Dict[int, Tuple[int, int, int, int]] = {}
+                    while current < right_f:
+                        ok, image = capture.read()
+                        if not ok:
+                            break
+                        current += 1
+                        gap_imgs[current] = image.copy()
+                        if current == right_f:
+                            colors.append(_ball_color(image, right_pt))
+                            break
+                        frac = (times[current] - times[left_f]) / gap_dt
+                        roi = bidirectional_roi_for_frame(
+                            left_pt,
+                            right_pt,
+                            frac,
+                            gap_steps_30,
+                            scale,
+                            (h, w),
+                            left_vel=left_vel,
+                            right_vel=right_vel,
+                            vertex=vertex,
+                            occ_box=occ_box,
+                        )
+                        if roi is not None:
+                            rois[current] = roi
+
+                    if not rois:
+                        continue
+
+                    # Compute a single shared temporal median background over the gap ROI envelope
+                    env_x0 = min(r[0] for r in rois.values())
+                    env_y0 = min(r[1] for r in rois.values())
+                    env_x1 = max(r[2] for r in rois.values())
+                    env_y1 = max(r[3] for r in rois.values())
+                    env_crops = [gap_imgs[f][env_y0:env_y1, env_x0:env_x1] for f in sorted(gap_imgs)]
+                    env_bg = build_temporal_background(env_crops, max_samples=11)
+
+                    # Best available optic ball color from gap endpoints
+                    color = max((c for c in colors if c is not None), key=lambda c: c[1], default=None)
+                    color_adj = (color[0], min(color[1], 135.0), color[2]) if color is not None else None
+
+                    candidates_by_frame: Dict[int, List[Dict[str, Any]]] = {}
+                    for f in sorted(rois):
+                        x0, y0, x1, y1 = rois[f]
+                        crop = gap_imgs[f][y0:y1, x0:x1]
+                        prior = gap_imgs[f - 1][y0:y1, x0:x1] if (f - 1) in gap_imgs else None
+                        nxt_c = gap_imgs[f + 1][y0:y1, x0:x1] if (f + 1) in gap_imgs else None
+                        bg_c = (
+                            env_bg[(y0 - env_y0):(y1 - env_y0), (x0 - env_x0):(x1 - env_x0)]
+                            if env_bg is not None
+                            else None
+                        )
+                        fg_map = temporal_foreground_map(crop, bg_median=bg_c, prev_crop=prior, next_crop=nxt_c)
+
+                        players_f = telemetry_stream[f].get("players", [])
+                        local_players = [
+                            {"box": [b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0]}
+                            for p in players_f
+                            if (b := p.get("box")) and len(b) == 4
+                        ]
+                        frame_cands: List[Dict[str, Any]] = []
+
+                        # 1. Zoomed neural patch detection (with 2x bicubic retry when empty)
+                        #    confirmed by temporal median + bidirectional frame motion.
+                        ch, cw = crop.shape[:2]
+                        min_neural_conf = 0.24 if is_player_occ else 0.14
+                        for det in detect_patch_zoomed(detector, crop, conf=0.13):
+                            if det["conf"] < min_neural_conf:
+                                continue
+                            lcx, lcy = float(det["center_px"][0]), float(det["center_px"][1])
+                            mx0 = max(0, int(round(lcx)) - 4)
+                            mx1 = min(cw, int(round(lcx)) + 5)
+                            my0 = max(0, int(round(lcy)) - 4)
+                            my1 = min(ch, int(round(lcy)) + 5)
+                            patch_motion = fg_map[my0:my1, mx0:mx1]
+                            if patch_motion.size == 0 or int(patch_motion.max()) < 16:
+                                continue
+                            if BallTrajectoryTracker._is_achromatic_player_decoy(
+                                crop, lcx, lcy, local_players
+                            ):
+                                continue
+                            gx = float(x0 + lcx)
+                            gy = float(y0 + lcy)
+                            bx1, by1, bx2, by2 = det["box"]
+                            frame_cands.append(
+                                {
+                                    "pt": (gx, gy),
+                                    "kind": "neural",
+                                    "conf": float(det["conf"]),
+                                    "box": [round(bx1 + x0, 1), round(by1 + y0, 1), round(bx2 + x0, 1), round(by2 + y0, 1)],
+                                }
+                            )
+
+                        # 2. Moving optic ball color spots (disabled for long player occlusions)
+                        if color_adj is not None and prior is not None and not is_player_occ:
+                            for cx_c, cy_c in _moving_ball_colors(crop, prior, color_adj, scale):
+                                gx, gy = float(x0 + cx_c), float(y0 + cy_c)
+                                if any(dist((gx, gy), c["pt"]) <= 10.0 * scale for c in frame_cands):
+                                    continue
+                                frame_cands.append(
+                                    {
+                                        "pt": (gx, gy),
+                                        "kind": "color",
+                                        "conf": 0.22,
+                                        "box": [
+                                            round(gx - box_half, 1),
+                                            round(gy - box_half, 1),
+                                            round(gx + box_half, 1),
+                                            round(gy + box_half, 1),
+                                        ],
+                                    }
+                                )
+
+                        # 3. Color-agnostic temporal foreground blobs (helps white/orange/blurred balls
+                        #    crossing net mesh when both neural and HSV color missed)
+                        if not frame_cands and not is_player_occ:
+                            for cx_t, cy_t, _ in extract_temporal_fg_blobs(
+                                fg_map, scale, players_local=local_players, thresh=24
+                            ):
+                                gx, gy = float(x0 + cx_t), float(y0 + cy_t)
+                                frame_cands.append(
+                                    {
+                                        "pt": (gx, gy),
+                                        "kind": "temporal_fg",
+                                        "conf": 0.18,
+                                        "box": [
+                                            round(gx - box_half, 1),
+                                            round(gy - box_half, 1),
+                                            round(gx + box_half, 1),
+                                            round(gy + box_half, 1),
+                                        ],
+                                    }
+                                )
+
+                        if frame_cands:
+                            candidates_by_frame[f] = frame_cands
+
+                    chain = _select_kinematic_chain(
+                        left_f,
+                        left_pt,
+                        right_f,
+                        right_pt,
+                        candidates_by_frame,
+                        times,
+                        scale,
+                        left_vel=left_vel,
+                        right_vel=right_vel,
+                        allow_player_turn=is_player_occ,
+                    )
+                    if not chain:
+                        continue
+
+                    left_tid = (telemetry_stream[left_f].get("ball") or {}).get("track_id")
+                    right_tid = (telemetry_stream[right_f].get("ball") or {}).get("track_id")
+                    use_tid = left_tid if left_tid is not None else right_tid
+
+                    chain_frames = [left_f, *(f for f, _ in chain), right_f]
+                    fully_bridged = all(times[b] - times[a] <= 0.20 for a, b in zip(chain_frames, chain_frames[1:]))
+                    tail_contiguous = (
+                        times[right_f] - times[chain[-1][0]] <= 0.10
+                        and dist(chain[-1][1]["pt"], right_pt) <= 30.0 * scale
+                    )
+
+                    for f, node in chain:
+                        px, py = node["pt"]
+                        cft = calibrator.pixel_to_court_ft(px, py)
+                        telemetry_stream[f]["ball"] = {
+                            "frame_idx": f,
+                            "timestamp_s": telemetry_stream[f]["timestamp_s"],
+                            "pixel": [round(float(px), 1), round(float(py), 1)],
+                            "box": node["box"],
+                            "conf": round(float(node["conf"]), 3),
+                            "speed_mph": 0.0,
+                            "speed_px_per_frame": 0.0,
+                            "court_ft": [round(float(cft[0]), 2), round(float(cft[1]), 2)] if cft else None,
+                            "interpolated": False,
+                            "continuity_recovered": True,
+                            "recovery_kind": node["kind"],
+                            "track_id": use_tid,
+                        }
+                        recovered_count += 1
+
+                    if (
+                        (fully_bridged or tail_contiguous)
+                        and left_tid is not None
+                        and right_tid is not None
+                        and left_tid != right_tid
+                    ):
+                        k = right_f
+                        while k < len(telemetry_stream):
+                            b_k = telemetry_stream[k].get("ball")
+                            if b_k is None:
+                                nxt_k = next(
+                                    (j for j in range(k + 1, min(len(telemetry_stream), k + 5)) if telemetry_stream[j].get("ball")),
+                                    None,
+                                )
+                                if nxt_k is None or telemetry_stream[nxt_k]["ball"].get("track_id") != right_tid:
+                                    break
+                                k = nxt_k
+                                continue
+                            if b_k.get("track_id") != right_tid:
+                                break
+                            b_k["track_id"] = left_tid
+                            k += 1
+            finally:
+                capture.release()
+        else:
+            capture.release()
+
+    # Open-ended forward tail & backward head recovery (e.g., ball lost mid-court or at far net)
+    if enable_tail_recovery:
+        recovered_count += recover_open_track_tails(
+            video_path, detector, telemetry_stream, calibrator, fps
+        )
+
+    # Merge tiny consecutive track-ID splits (e.g. a 1-2 frame apex reset < 22 px apart)
     # so trajectory smoothing and bounce analysis stay continuous.
     post_anchors = _observed_anchors(telemetry_stream)
     for (a_f, a_pt), (b_f, b_pt) in zip(post_anchors, post_anchors[1:]):
-        if b_f - a_f > 2 or (times[b_f] - times[a_f]) > 0.10:
+        if b_f - a_f > 3 or (times[b_f] - times[a_f]) > 0.16:
             continue
-        if dist(a_pt, b_pt) > 18.0 * scale:
+        if dist(a_pt, b_pt) > 22.0 * scale:
             continue
         a_tid = (telemetry_stream[a_f].get("ball") or {}).get("track_id")
         b_tid = (telemetry_stream[b_f].get("ball") or {}).get("track_id")

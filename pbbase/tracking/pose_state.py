@@ -88,6 +88,14 @@ def extract_pose_cues(
     if facing is not None:
         cues["facing_net"] = facing
 
+    elbows = [
+        [round(float(keypoints[i][0]), 1), round(float(keypoints[i][1]), 1)]
+        for i in (7, 8)
+        if float(keypoints[i][2]) >= 0.35
+    ]
+    if elbows:
+        cues["elbows_px"] = elbows
+
     wrists = [
         [round(float(keypoints[i][0]), 1), round(float(keypoints[i][1]), 1)]
         for i in (9, 10)
@@ -95,6 +103,14 @@ def extract_pose_cues(
     ]
     if wrists:
         cues["wrists_px"] = wrists
+
+    knees = [
+        [round(float(keypoints[i][0]), 1), round(float(keypoints[i][1]), 1)]
+        for i in (13, 14)
+        if float(keypoints[i][2]) >= 0.35
+    ]
+    if knees:
+        cues["knees_px"] = knees
 
     ankles = [
         [round(float(keypoints[i][0]), 1), round(float(keypoints[i][1]), 1)]
@@ -201,5 +217,6 @@ class PlayerPoseEnricher:
             pid = int(player.get("id", -1))
             cached = self._last_cues.get(pid)
             if cached is not None and 0 <= frame_idx - cached[0] <= max_age:
+                player["pose_frame_idx"] = cached[0]
                 for key, value in cached[1].items():
                     player[key] = value

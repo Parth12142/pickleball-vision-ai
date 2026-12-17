@@ -451,6 +451,12 @@ function addReviewRow(event) {
   frameInput.step = 1;
   frameInput.required = true;
   frameInput.value = event.frame_idx ?? '';
+  const bounds = scoreReview.rally_windows?.[event.frame_idx];
+  const start = frameInput.cloneNode();
+  const end = frameInput.cloneNode();
+  start.required = end.required = false;
+  start.value = start.defaultValue = bounds?.[0] ?? '';
+  end.value = end.defaultValue = bounds?.[1] ?? '';
 
   const winner = document.createElement('select');
   winner.append(new Option('REVIEW', ''), new Option('Team A (Near)', 'A'), new Option('Team B (Far)', 'B'));
@@ -472,6 +478,7 @@ function addReviewRow(event) {
   });
   const jump = reviewAction('Jump to call', () => jumpToCall(frameInput.valueAsNumber));
   row.append(legend, labeledReviewInput('Decision frame', frameInput),
+    labeledReviewInput('Rally start frame', start), labeledReviewInput('Rally end frame', end),
     labeledReviewInput('Winner', winner), labeledReviewInput('Reason', reason), jump, remove, help);
   if (Number.isInteger(event.serve_frame)) {
     const serveTime = scoreReview.frame_timestamps?.[event.serve_frame] ?? event.serve_frame / scoreReview.fps;
@@ -557,7 +564,10 @@ function showScoreReview(review) {
 function reviewPayload() {
   const events = [...$('clip-review-pending').children, ...$('clip-review-rows').children].map(row => {
     const [winner, reason] = row.querySelectorAll('select');
-    return {frame_idx: row.querySelector('input').valueAsNumber,
+    const [frame, start, end] = row.querySelectorAll('input');
+    const changed = start.value !== start.defaultValue || end.value !== end.defaultValue;
+    return {frame_idx: frame.valueAsNumber,
+      ...(changed ? {rally_window: [start.valueAsNumber, end.valueAsNumber]} : {}),
       winner_team: winner.value || null, reason: reason.value || null,
       original_frame_idx: row.dataset.originalFrame ? Number(row.dataset.originalFrame) : null};
   });
@@ -628,6 +638,9 @@ async function saveCall(event, change) {
     jumpToCall(at);
     status.textContent = change?.confirm ? 'Call confirmed. Your score and video are saved.'
       : change ? 'Correction saved. The scoreboard and video are updated.' : 'Call removed. The score was recalculated.';
+    if (result.correction_export?.status === 'failed') {
+      status.textContent += ' The correction frames could not be exported.';
+    }
   } catch (err) {
     status.textContent = err.message;
   } finally {
@@ -770,8 +783,11 @@ $('clip-review-form').addEventListener('submit', async event => {
   $('clip-review-status').textContent = 'Re-rendering scoreboard from saved telemetry…';
   try {
     await postJSON('/api/score-review', reviewPayload());
-    showResult(await pollResult());
-    $('clip-review-status').textContent = 'Saved. The scoreboard has been re-rendered.';
+    const result = await pollResult();
+    showResult(result);
+    $('clip-review-status').textContent = result.correction_export?.status === 'failed'
+      ? 'Score saved. The correction frames could not be exported.'
+      : 'Saved. The scoreboard has been re-rendered.';
   } catch (err) {
     $('clip-review-status').textContent = err.message;
   } finally {

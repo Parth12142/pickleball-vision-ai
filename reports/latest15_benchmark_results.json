@@ -1,0 +1,319 @@
+{
+  "manifest": "tests/latest15_benchmark.json",
+  "independent_mode": false,
+  "independent_target_rallies": null,
+  "independent_requirement_met": null,
+  "missing_independent_rallies": null,
+  "excluded_dev_clips": [],
+  "duplicate_clips_skipped": [],
+  "clips_evaluated": 15,
+  "rally_detection": {
+    "labeled": 18,
+    "detected": 18,
+    "matched_within_0_5s": 18,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "missed": 0,
+    "duplicated": 0,
+    "merged": 0,
+    "false_positive_windows": 0
+  },
+  "timing_errors": {
+    "start_mae_s": 0.0139,
+    "start_max_s": 0.25,
+    "end_mae_s": 0.0023,
+    "end_max_s": 0.0417,
+    "start_mae_frames": 0.33,
+    "end_mae_frames": 0.06
+  },
+  "outcomes": {
+    "labeled": 18,
+    "automatic_calls": 18,
+    "correct_winner_and_fault": 18,
+    "correct_winner": 18,
+    "false_positives_wrong_calls": 0,
+    "false_negatives_manual_review": 0,
+    "overall_accuracy": 1.0,
+    "winner_accuracy": 1.0,
+    "automatic_precision": 1.0,
+    "manual_review_rate": 0.0,
+    "by_category": {
+      "NET_FAULT": {
+        "labeled": 8,
+        "correct": 8,
+        "wrong": 0,
+        "review": 0
+      },
+      "OUT_OF_BOUNDS": {
+        "labeled": 9,
+        "correct": 9,
+        "wrong": 0,
+        "review": 0
+      },
+      "DOUBLE_BOUNCE": {
+        "labeled": 0,
+        "correct": 0,
+        "wrong": 0,
+        "review": 0
+      },
+      "UNRETURNED_WINNER": {
+        "labeled": 1,
+        "correct": 1,
+        "wrong": 0,
+        "review": 0
+      }
+    },
+    "dead_ball_trimming": {
+      "labeled": 15,
+      "trimmed_within_tol": 15
+    }
+  },
+  "resources": {
+    "total_scoring_time_s": 7.245,
+    "mean_clip_scoring_s": 0.483,
+    "peak_rss_mb": 778.3
+  },
+  "per_clip": [
+    {
+      "clip": "upload_9082f15b1944236def15eaeb.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.2098,
+      "details": [
+        {
+          "expected": "A OUT_OF_BOUNDS [0-151]",
+          "predicted": "A OUT_OF_BOUNDS @f151 rw=(0, 151) conf=0.889",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_f8a0619137bb124e8d25c070.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.4318,
+      "details": [
+        {
+          "expected": "B UNRETURNED_WINNER [25-445]",
+          "predicted": "B UNRETURNED_WINNER @f445 rw=(25, 445) conf=0.906",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_879acee9a176c81062b7e874.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.3851,
+      "details": [
+        {
+          "expected": "B NET_FAULT [0-186]",
+          "predicted": "B NET_FAULT @f185 rw=(0, 190) conf=0.926",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_d6c18e3eb1b80762dc83ae46.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.1364,
+      "details": [
+        {
+          "expected": "B NET_FAULT [14-321]",
+          "predicted": "B NET_FAULT @f321 rw=(14, 327) conf=0.907",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_2d1edf1f28d8b79c5ce84927.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.4336,
+      "details": [
+        {
+          "expected": "A OUT_OF_BOUNDS [0-64]",
+          "predicted": "A OUT_OF_BOUNDS @f64 rw=(0, 64) conf=0.851",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_84b2d6a2e6b6c27bdefb2098.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.14,
+      "details": [
+        {
+          "expected": "B NET_FAULT [0-160]",
+          "predicted": "B NET_FAULT @f160 rw=(0, 166) conf=0.912",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_2b579baa89b911eefecc03f7.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.3462,
+      "details": [
+        {
+          "expected": "B NET_FAULT [0-354]",
+          "predicted": "B NET_FAULT @f354 rw=(0, 358) conf=0.926",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_385e41e13aac911851b22d9f.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.4042,
+      "details": [
+        {
+          "expected": "B NET_FAULT [0-166]",
+          "predicted": "B NET_FAULT @f166 rw=(0, 172) conf=0.914",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_38f1ebe1b77752538c4a6190.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.105,
+      "details": [
+        {
+          "expected": "B NET_FAULT [0-337]",
+          "predicted": "B NET_FAULT @f335 rw=(0, 340) conf=0.917",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_3bedd33803e7c9d15bcb59eb.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 4,
+      "detected_windows": 4,
+      "matched_windows": 4,
+      "scoring_s": 2.2854,
+      "details": [
+        {
+          "expected": "A NET_FAULT [0-312]",
+          "predicted": "A NET_FAULT @f312 rw=(0, 312) conf=0.8",
+          "status": "CORRECT"
+        },
+        {
+          "expected": "A OUT_OF_BOUNDS [412-845]",
+          "predicted": "A OUT_OF_BOUNDS @f844 rw=(412, 844) conf=0.656",
+          "status": "CORRECT"
+        },
+        {
+          "expected": "B OUT_OF_BOUNDS [1097-1316]",
+          "predicted": "B OUT_OF_BOUNDS @f1316 rw=(1097, 1316) conf=0.858",
+          "status": "CORRECT"
+        },
+        {
+          "expected": "B OUT_OF_BOUNDS [1588-2022]",
+          "predicted": "B OUT_OF_BOUNDS @f2022 rw=(1588, 2022) conf=0.856",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_789c9388a7882ab4a07feca1.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.7233,
+      "details": [
+        {
+          "expected": "A OUT_OF_BOUNDS [0-307]",
+          "predicted": "A OUT_OF_BOUNDS @f307 rw=(0, 307) conf=0.871",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_1c263fa846dbb03a2fc92e3d.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.118,
+      "details": [
+        {
+          "expected": "A OUT_OF_BOUNDS [78-175]",
+          "predicted": "A OUT_OF_BOUNDS @f175 rw=(84, 175) conf=0.808",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_afe4a5e7beefcc1db9502a62.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.1228,
+      "details": [
+        {
+          "expected": "A NET_FAULT [0-391]",
+          "predicted": "A NET_FAULT @f391 rw=(0, 391) conf=0.84",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_72d717e9cfb7bd88e9c7d391.mp4",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.3546,
+      "details": [
+        {
+          "expected": "A OUT_OF_BOUNDS [0-277]",
+          "predicted": "A OUT_OF_BOUNDS @f277 rw=(0, 277) conf=0.81",
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_2563aa759fd666bf2a53efa5.webm",
+      "fps": 30.3,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.4332,
+      "details": [
+        {
+          "expected": "A OUT_OF_BOUNDS [0-149]",
+          "predicted": "A OUT_OF_BOUNDS @f149 rw=(0, 149) conf=0.854",
+          "status": "CORRECT"
+        }
+      ]
+    }
+  ]
+}

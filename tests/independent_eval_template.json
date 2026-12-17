@@ -1,0 +1,8 @@
+{
+  "dataset_role": "independent_held_out_200_rallies",
+  "instructions": "Use scripts/prepare_independent.py prepare, then the blind labeling editor. Only include previously unseen games. Record the same game_id across all segments of one game. Verify every rally start, end, winner and fault before any tracking. Include separately verified clips with no rallies. Lock the manifest before the independent run.",
+  "target_verified_rallies": 200,
+  "minimum_games": 10,
+  "sources": {},
+  "clips": {}
+}

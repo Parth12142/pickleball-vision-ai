@@ -1,0 +1,268 @@
+{
+  "dataset_role": "development_latest_15",
+  "clips": {
+    "upload_9082f15b1944236def15eaeb.mp4": {
+      "sha256": "b5693033b9dc89fe154f3c20b26c40094049f60fe91a190145a03b1cb12b0e42",
+      "verified": true,
+      "notes": "Far-left high diagonal lob lands ~1.8 ft outside near-left sideline at f151 (6.29s).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 151,
+          "winner_team": "A",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_f8a0619137bb124e8d25c070.mp4": {
+      "sha256": "cb27b08a1b80b9812319e137d6df75972cf41574d84abe4b8841c31e10155b98",
+      "verified": true,
+      "notes": "Far passing shot lands IN BOUNDS at f437 (12.7, 40.4), escapes past near baseline f445 unreturned (scoreboard B 1->2); f468 is dead back-wall rebound.",
+      "rallies": [
+        {
+          "start_frame": 25,
+          "end_frame": 445,
+          "end_frame_min": 437,
+          "end_frame_max": 446,
+          "winner_team": "B",
+          "reason": "UNRETURNED_WINNER",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_879acee9a176c81062b7e874.mp4": {
+      "sha256": "efd5e7ce854b71a6e851cd6848d9ea5d99f31f91cd4a9995a8f1d70613023b5e",
+      "verified": true,
+      "notes": "Near-left player hits straight-on into net at f185-186 (7.75s), first rebound f190, 2nd f205 (scoreboard B 0->1).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 186,
+          "end_frame_min": 185,
+          "end_frame_max": 191,
+          "winner_team": "B",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_d6c18e3eb1b80762dc83ae46.mp4": {
+      "sha256": "bd68027cd4c7549d0b593d83c5dda4b63576b8dcc26920b8481a0eed81675912",
+      "verified": true,
+      "notes": "Previously improved near-side net fault at f321, drop f327, 2nd rebound f338.",
+      "rallies": [
+        {
+          "start_frame": 14,
+          "end_frame": 321,
+          "end_frame_min": 321,
+          "end_frame_max": 327,
+          "winner_team": "B",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_2d1edf1f28d8b79c5ce84927.mp4": {
+      "sha256": "964322f095f753f0942c47b791db1cf9d2eba3fa4ffec06d44827d2746aefbeb",
+      "verified": true,
+      "notes": "Far shot lands long past near baseline at f64 (scoreboard A 2->3).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 64,
+          "winner_team": "A",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_84b2d6a2e6b6c27bdefb2098.mp4": {
+      "sha256": "03e6ee2f83cb2aafb979c99d3ab836cd3c408b5aa76a79f863a519fc8bf93836",
+      "verified": true,
+      "notes": "Near-side net fault at f160, drop f166, 2nd rebound f179.",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 160,
+          "end_frame_min": 160,
+          "end_frame_max": 166,
+          "winner_team": "B",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_2b579baa89b911eefecc03f7.mp4": {
+      "sha256": "9bad65b604235a7f8b210d5587c2aaf182f628d72b23ef6a15293e8a0e2ee7e0",
+      "verified": true,
+      "notes": "Near-side net fault at f354, drop f358 (scoreboard B 6->7).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 354,
+          "end_frame_min": 354,
+          "end_frame_max": 358,
+          "winner_team": "B",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_385e41e13aac911851b22d9f.mp4": {
+      "sha256": "d1c3894be6ec65d613c59e0a35183e66afefc03b7c05ac7e4ef5c5829e38aaa3",
+      "verified": true,
+      "notes": "Near-side net fault at f166, drop f172.",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 166,
+          "end_frame_min": 166,
+          "end_frame_max": 172,
+          "winner_team": "B",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_38f1ebe1b77752538c4a6190.mp4": {
+      "sha256": "d9ae125d296b217a4360cc79e025a5a9079c58e340f56f96007ef31243515e96",
+      "verified": true,
+      "notes": "Near-right net fault at f335-337, drop f340, 2nd bounce f350, post-rally pickup/toss f358-384 (scoreboard B 1->2).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 337,
+          "end_frame_min": 335,
+          "end_frame_max": 340,
+          "winner_team": "B",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_3bedd33803e7c9d15bcb59eb.mp4": {
+      "sha256": "50a9296d42464cba113e9277e9639ee41a69e87698210ec823e318c3ad755965",
+      "verified": true,
+      "notes": "4-rally multi-rally broadcast sequence: R1 far net fault (A 0->1), R2 far wide left (A 1->2), R3 near lob long (B), R4 near wide right (B).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 312,
+          "winner_team": "A",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": false
+        },
+        {
+          "start_frame": 412,
+          "end_frame": 845,
+          "winner_team": "A",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": false
+        },
+        {
+          "start_frame": 1097,
+          "end_frame": 1316,
+          "winner_team": "B",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": true
+        },
+        {
+          "start_frame": 1588,
+          "end_frame": 2022,
+          "winner_team": "B",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_789c9388a7882ab4a07feca1.mp4": {
+      "sha256": "ea265cb8782fa59edb797a80580a66ca66a35080f574992765285e99975e368f",
+      "verified": true,
+      "notes": "Far-right player hits wide right at f293; first ground bounce OUT at f307 (21.96, 20.22), 2nd at f320.",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 307,
+          "winner_team": "A",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_1c263fa846dbb03a2fc92e3d.mp4": {
+      "sha256": "4e95b6dba39bf81bce068481a1e2339296b88242d7b0d0199d13daa7c3d4b5be",
+      "verified": true,
+      "notes": "Pre-serve baseline setup f0-69 (NOT a rally!); serve ~f75-84; far-right cross-court shot lands OUT left sideline f175 (-1.71, 38.71) untouched by near player.",
+      "rallies": [
+        {
+          "start_frame": 78,
+          "end_frame": 175,
+          "winner_team": "A",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_afe4a5e7beefcc1db9502a62.mp4": {
+      "sha256": "8353244ac7015aa13fe92410cde3d92bdebeec68457b41311665930fbe3637cd",
+      "verified": true,
+      "notes": "Far-side net fault at f391 (scoreboard A 2->3).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 391,
+          "winner_team": "A",
+          "reason": "NET_FAULT",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_72d717e9cfb7bd88e9c7d391.mp4": {
+      "sha256": "347d5deb8e117daf337d053c6b22eba07f955de378fae72e0c28c83d08affcc5",
+      "verified": true,
+      "notes": "Far-side high lob lands long behind near baseline at f277 (6.64, 48.92).",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 277,
+          "winner_team": "A",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": true
+        }
+      ]
+    },
+    "upload_2563aa759fd666bf2a53efa5.webm": {
+      "sha256": "606c4109a74257695cd50b27a3f840d0a0aa72e327b1feee9ffc812129e4e4e1",
+      "verified": true,
+      "notes": "Far shot lands long past near baseline at f149.",
+      "rallies": [
+        {
+          "start_frame": 0,
+          "end_frame": 149,
+          "winner_team": "A",
+          "reason": "OUT_OF_BOUNDS",
+          "verified": true,
+          "has_dead_ball_tail": false
+        }
+      ]
+    }
+  }
+}

@@ -260,6 +260,58 @@ class BallDetector:
         """Detect candidates in a small crop, with crop-relative coordinates."""
         return self._predict_frame(patch, imgsz=640, conf_thresh=conf)
 
+    def detect_tiles(
+        self,
+        frame: np.ndarray,
+        tile_boxes: List[Tuple[int, int, int, int, str]],
+        *,
+        conf_thresh: Optional[float] = None,
+        imgsz: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """Run ball detection across calibrated pixel tiles `(x0, y0, x1, y1, name)`.
+
+        Maps tile-local detections back into full-frame pixel coordinates and fuses
+        overlapping tile hits with `_merge_ball_candidates`.
+        """
+        if not tile_boxes:
+            return []
+        h, w = frame.shape[:2]
+        eff_conf = float(conf_thresh) if conf_thresh is not None else min(self.patch_conf_thresh, self.conf_thresh)
+        eff_imgsz = int(imgsz) if imgsz is not None else min(960, max(640, self.patch_imgsz))
+
+        fused: List[Dict[str, Any]] = []
+        for x0, y0, x1, y1, tile_name in tile_boxes:
+            px1 = max(0, min(w - 1, int(x0)))
+            py1 = max(0, min(h - 1, int(y0)))
+            px2 = max(px1 + 1, min(w, int(x1)))
+            py2 = max(py1 + 1, min(h, int(y1)))
+            crop = frame[py1:py2, px1:px2]
+            if crop.size == 0 or crop.shape[0] < 16 or crop.shape[1] < 16:
+                continue
+            raw_tile = self._predict_frame(crop, imgsz=eff_imgsz, conf_thresh=eff_conf)
+            mapped: List[Dict[str, Any]] = []
+            for c in raw_tile:
+                bx1, by1, bx2, by2 = c["box"]
+                gx1 = float(bx1 + px1)
+                gy1 = float(by1 + py1)
+                gx2 = float(bx2 + px1)
+                gy2 = float(by2 + py1)
+                mapped.append({
+                    "box": [gx1, gy1, gx2, gy2],
+                    "conf": float(c["conf"]),
+                    "center_px": (float((gx1 + gx2) / 2.0), float((gy1 + gy2) / 2.0)),
+                    "patch_origin": True,
+                    "tile_origin": tile_name,
+                })
+            if mapped:
+                fused = _merge_ball_candidates(
+                    fused,
+                    mapped,
+                    iou_thresh=self.iou_thresh,
+                    dist_thresh_px=self.dist_thresh_px,
+                )
+        return fused
+
     def detect(self, frame: np.ndarray, multiscale: Optional[bool] = None) -> List[Dict[str, Any]]:
         """
         Runs ball detection with optional multi-scale / cropped-patch sliding inference.

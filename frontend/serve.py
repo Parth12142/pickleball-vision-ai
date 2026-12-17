@@ -47,6 +47,7 @@ from pbbase.pipeline import BasePerceptionPipeline, clip_lab_model_options
 from pbbase.review_reuse import matching_review
 from pbbase.video_ingest import convert_webm_to_mp4
 from frontend import clip_score_review
+from pbbase.clip_corrections import changes_for_save
 from frontend.website_runs import index_upload
 import pbbase.patch_env
 
@@ -704,11 +705,18 @@ def run_pipeline_worker(
                 json.dump(telem, f, indent=2)
 
         automatic_doubles = score_fmt == "doubles" and rally_score is None
-        detected_serving, decisions = score_clip_rallies(
-            telem, automatic_doubles=automatic_doubles, starting_state_known=rally_score is not None,
-            video_path=clip_path, ball_detector=getattr(pipeline, "ball_detector", None))
-        if rally_score is not None or (automatic_doubles and detected_serving):
-            decisions = clip_score_review.predict_rally_calls(telem, decisions)
+        from pbbase.rules.multipass_analyzer import MultiPassRallyAnalyzer
+
+        multipass = MultiPassRallyAnalyzer().analyze(
+            telem,
+            video_path=clip_path,
+            automatic_doubles=automatic_doubles,
+            starting_state_known=rally_score is not None,
+            ball_detector=getattr(pipeline, "ball_detector", None),
+            apply_website_predictions=True,
+        )
+        detected_serving = multipass["serving_team"]
+        decisions = multipass["decisions"]
         if automatic_doubles:
             serving_team_ab = detected_serving or "A"
             srv_num = 2
@@ -756,6 +764,8 @@ def run_pipeline_worker(
                 "suggested_outcome": suggestions[0] if suggestions else None,
                 "suggested_outcomes": suggestions,
                 "rally_contacts": rally_contact_timelines(telem, decisions),
+                "rally_state_transitions": multipass["rally_state_timeline"]["transitions"],
+                "multipass_diagnostics": multipass["diagnostics"],
                 "inference_device": summary.get("inference_device"),
             }, dst, indent=2)
 
@@ -829,7 +839,7 @@ _SAFE_TELEMETRY_ROOTS = (
 _REAL_FRONTEND_DIR = os.path.realpath(FRONTEND_DIR)
 
 
-def rerender_score_worker(clip, telem, saved, state, frames, audit):
+def rerender_score_worker(clip, telem, saved, state, frames, audit, changes=()):
     _update_job_status(
         clip,
         running=True,
@@ -844,7 +854,7 @@ def rerender_score_worker(clip, telem, saved, state, frames, audit):
         saved = {**saved, "manual_reviewed_at_ns": time.time_ns()}
         saved.pop("reused_review_from", None)
         result = clip_score_review.rerender_review(ROOT_DIR, clip, telem, saved, state, frames, audit,
-                                                  on_progress=_render_progress(clip, 25))
+                                                  on_progress=_render_progress(clip, 25), changes=changes)
         index_upload(ROOT_DIR, clip, completed=True)
     except Exception as exc:
         updates = {"status": "error", "error": str(exc), "result": None, "progress_pct": 0}
@@ -1228,6 +1238,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                         key: final[key] for key in ("score_call", "score_unverified", "serving_team")
                     }})
                 frames, audit = clip_score_review.review_frames(telem, state, events)
+                changes = changes_for_save(saved, clip_score_review.editable_events(saved), events, data["events"])
             except FileNotFoundError as exc:
                 return self.send_json(404, {"ok": False, "error": str(exc)})
             except (ValueError, KeyError, IndexError) as exc:
@@ -1235,7 +1246,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             accepted, code, payload = _enqueue_pipeline_job(
                 clip,
                 rerender_score_worker,
-                (clip, telem, saved, state, frames, audit),
+                (clip, telem, saved, state, frames, audit, changes),
                 initial_status="Re-rendering scoreboard from saved telemetry…",
                 initial_pct=25,
             )

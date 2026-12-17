@@ -3,10 +3,14 @@
 from math import dist
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.rules.dead_ball import is_pre_serve_preparation
 from pbbase.rules.match_tracker import _resolve_fps, infer_rally_outcomes
 from pbbase.rules.player_state import resetting
 from pbbase.tracking.contacts import last_touch, observed_contacts
 from pbbase.tracking.timing import sample_time
+from pbbase.rules.rally_boundaries import (
+    elapsed, held_setup, release_before_flight, separate_tracks, single_baseline_activity,
+)
 from pbbase.rules.score_timeline import UNKNOWN_START_REASON
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON, serve_landing_suggestion
 
@@ -45,6 +49,50 @@ def _solo_practice(stream, observations):
                                    for _, point in observations)
 
 
+def _held_at_baseline(group, frames, fps):
+    """Reject sustained ball handling when every visible player is at one baseline."""
+    if group[-1][0] - group[0][0] < fps or len(group) < fps / 2:
+        return False
+    baseline = CourtGeometry.LENGTH_FT if court_team(group[0][1]) == "A" else 0
+    holder = None
+    held = 0
+    detached = None
+    held_track = None
+    for f, point in group:
+        row = frames[f]
+        pixel = row["ball"].get("pixel")
+        players = [p for p in row.get("players", []) if not p.get("is_coasting") and p.get("court_ft")]
+        if (not pixel or abs(point[1] - baseline) > 6 or not players
+                or any(abs(p["court_ft"][1] - baseline) > 5 for p in players)):
+            return False
+        candidates = set()
+        for p in players:
+            if p.get("box") and p.get("id") is not None:
+                left, top, right, bottom = p["box"]
+                reach = 0.1 * (right - left)
+                if left - reach <= pixel[0] <= right + reach and top <= pixel[1] <= bottom:
+                    candidates.add(p["id"])
+        if candidates:
+            holder = candidates if holder is None else holder & candidates
+            if not holder:
+                return False
+            held_track = row["ball"].get("track_id")
+            detached = None
+            held += 1
+        else:
+            # A camera cut can start a brief, separate track. Preserve a
+            # continuous departure or a new track with visible flight.
+            tid = row["ball"].get("track_id")
+            if held_track is None or tid is None or tid == held_track:
+                return False
+            if detached is None:
+                detached = f, pixel
+            height = max((p["box"][3] - p["box"][1] for p in players if p.get("box")), default=0)
+            if f - detached[0] > 0.15 * fps or dist(pixel, detached[1]) > 0.1 * height:
+                return False
+    return held >= 0.9 * len(group)
+
+
 def _before_opening_serve(group, following, frames, fps):
     """A short vertical toss still inside the eventual server's box is setup."""
     if (not following or group[-1][0] - group[0][0] > 0.7 * fps
@@ -76,12 +124,28 @@ def _before_opening_serve(group, following, frames, fps):
     # The same server must then launch a continuous flight across the net.
     direction = -1 if near else 1
     launch, origin = following[0]
-    if abs(origin[1] - baseline) > 6:
+    # An inaccurate depth fit can place the ball on the receiver's side
+    # while it is still inside the server's box. Verify the departure in
+    # the image as well as consistent travel into the receiving half.
+    starts_across = court_team(origin) != court_team(group[0][1])
+    if abs(origin[1] - baseline) > 6 and not starts_across:
         return False
+    launch_pixel = frames[launch]["ball"]["pixel"]
+    height = holder["box"][3] - holder["box"][1]
     for (f, p), (g, q) in zip(following, following[1:]):
-        if (g - launch > 1.2 * fps or g - f > max(2, round(0.12 * fps))
-                or (q[1] - p[1]) * direction < -1 or dist(p, q) * fps > MAX_PROJECTED_SPEED_FT_S * (g - f)):
+        dt = elapsed(frames, f, g, fps)
+        if (elapsed(frames, launch, g, fps) > 1.2 or dt > max(2 / fps, 0.12)
+                or (q[1] - p[1]) * direction < -1 or dist(p, q) > MAX_PROJECTED_SPEED_FT_S * dt):
             return False
+        if starts_across:
+            pixel = frames[g]["ball"].get("pixel")
+            tid = frames[g]["ball"].get("track_id")
+            if not pixel or tid is None or tid != frames[launch]["ball"].get("track_id"):
+                return False
+            if ((pixel[1] - launch_pixel[1]) * direction >= height
+                    and (q[1] - origin[1]) * direction >= 5):
+                return True
+            continue
         if (p[1] - CourtGeometry.NET_Y_FT) * direction > 2:
             return True
     return False
@@ -93,9 +157,9 @@ def general_rally_windows(telemetry):
     if not observations or _solo_practice(telemetry["telemetry_stream"], observations):
         return []
     fps = _resolve_fps(telemetry)
-    gap = round(fps)
     stream = {int(frame["frame_idx"]): frame for frame in telemetry["telemetry_stream"]}
     bounces = [int(b["frame_idx"]) for b in telemetry.get("bounces", []) if b.get("is_ground_bounce", True)]
+    court = telemetry.get("court") or {}
     groups = [[observations[0]]]
     for observation in observations[1:]:
         prev_f = groups[-1][-1][0]
@@ -104,15 +168,16 @@ def general_rally_windows(telemetry):
             stream.get(f, {}).get("camera_cut") or stream.get(f, {}).get("court_visible") is False
             for f in range(prev_f + 1, curr_f + 1)
         )
-        if curr_f - prev_f > gap or cut_between:
+        if cut_between or separate_tracks(prev_f, curr_f, stream, fps, court):
             groups.append([])
         groups[-1].append(observation)
 
     windows = []
-    for group in groups:
+    first_frame = min(stream)
+    for index, group in enumerate(groups):
         start, first = group[0]
         end, _ = group[-1]
-        if end - start < round(0.25 * fps) or len(group) < 4:
+        if elapsed(stream, start, end, fps) < 0.25 - 1e-6 or len(group) < 4:
             continue
         crossed = any(court_team(point) != court_team(first) for _, point in group)
         # Between rallies (once play has already started), baseline-only handling or
@@ -123,8 +188,15 @@ def general_rally_windows(telemetry):
                      or all(point[1] < CourtGeometry.NET_Y_FT - 13.0 for _, point in group))):
             continue
         bounced = any(start <= bounce <= end for bounce in bounces)
+        if not crossed and single_baseline_activity(group, stream, fps, court):
+            continue
+        next_group = groups[index + 1] if index + 1 < len(groups) else None
+        if not crossed and is_pre_serve_preparation(group, next_group, stream, fps):
+            continue
         if not (crossed or bounced):
             if group is groups[0] and len(groups) > 1 and _before_opening_serve(group, groups[1], stream, fps):
+                continue
+            if held_setup(group, stream, fps) or _held_at_baseline(group, stream, fps):
                 continue
             # A shot that stays on one side may still be a real rally. Look
             # for an observed departure from a tracked player, with motion.
@@ -149,8 +221,12 @@ def general_rally_windows(telemetry):
             if (sum(a != b for a, b in zip(sides, sides[1:])) <= 1 and opening
                     and not serve_landing_suggestion(telemetry.get("court", {}), opening, group, stream, fps)["opening_supported"]):
                 continue
-        if start == observations[0][0] and start - min(stream) <= gap:
-            start = min(stream)
+        previous = groups[index-1][-1][0] if index else first_frame - 1
+        release = release_before_flight(group, stream, fps, previous)
+        if release is not None:
+            start = release
+        elif index == 0 and elapsed(stream, first_frame, start, fps) <= 1.000001:
+            start = first_frame
         windows.append((start, end))
     return windows
 
@@ -609,7 +685,8 @@ def inferred_timeline_events(decisions):
     return [{"frame_idx": e["frame_idx"], "winner_team": e["winner_team"], "source": "inferred",
              "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team",
                                                             "next_serve", "serve_formation", "review_feedback",
-                                                            "prediction_basis")
+                                                            "prediction_basis", "rule_checks", "rule_review_required",
+                                                            "double_bounce_evidence")
                                        if key in e}}
             for e in decisions]
 
@@ -619,9 +696,15 @@ def report_score_decisions(decisions):
                                         "redetected_ball_frames", "serve_frame", "serve_team", "next_serve_frame",
                                         "rally_window", "tracking_window", "net_mesh_contact", "net_rebound", "next_serve",
                                         "serve_formation", "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
+                                        "rule_checks", "rule_review_required", "double_bounce_evidence",
                                         "observed_in_bounds", "sideline_crossing_frame", "wide_exit_frame",
                                         "replayed_departure_frame", "replayed_landing_frame", "rebound_frame",
-                                        "ball_gap", "ball_gaps", "prediction_basis", "net_drop_frame", "first_landing_frame",
+                                        "ball_gap", "ball_gaps", "prediction_basis", "net_drop_frame", "second_rebound_frame",
+                                        "first_landing_frame", "second_bounce_frame", "escape_frame",
+                                        "confidence", "supporting_evidence", "hypothesis_scores",
+                                        "straight_on", "far_side_net_fault",
+                                        "physics_incoming_flight", "physics_3d", "net_crossing_3d", "review_notes",
+                                        "post_rally_collection",
                                         "deflected_return", "review_feedback", "last_touch", "close_landing")
              if key in event}
             for event in decisions]
