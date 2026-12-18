@@ -1,0 +1,15 @@
+Clip Lab scoring from saved telemetry (automatic doubles (blank start), with website predict_rally_calls()).
+Hashed 5 clip entries, 5 unique videos, 5 eligible for evaluation.
+Telemetry upload_771dd39c92257787a10dd727.mp4: 270/270 frames (full) from output-JSON/upload_771dd39c92257787a10dd727_base_telemetry.json
+Telemetry upload_61e02dfc38ee55a927f21841.mp4: 169/169 frames (full) from output-JSON/upload_61e02dfc38ee55a927f21841_base_telemetry.json
+Telemetry upload_8b8e5ad9f4b1d849fc147867.mp4: 161/161 frames (full) from output-JSON/upload_8b8e5ad9f4b1d849fc147867_base_telemetry.json
+Telemetry upload_c92803b43023b07efc7e8831.mp4: 244/244 frames (full) from output-JSON/upload_c92803b43023b07efc7e8831_base_telemetry.json
+Telemetry test_pro_tour_rally.mp4: 200/200 frames (full) from output-JSON/test_pro_tour_rally_base_telemetry.json
+Boundary tolerance: 0.5s. Split F1 lists matched/labeled/predicted windows.
+Clip | Split F1 | Unmatched labels | Unmatched windows
+upload_771dd39c92257787a10dd727.mp4 | 100.0% (1/1/1) | 0 | 0
+upload_61e02dfc38ee55a927f21841.mp4 | 100.0% (1/1/1) | 0 | 0
+upload_8b8e5ad9f4b1d849fc147867.mp4 | 100.0% (1/1/1) | 0 | 0
+upload_c92803b43023b07efc7e8831.mp4 | 100.0% (1/1/1) | 0 | 0
+test_pro_tour_rally.mp4 | n/a (0/0/0) | 0 | 0
+Overall | 100.0% (4/4/4) | 0 | 0

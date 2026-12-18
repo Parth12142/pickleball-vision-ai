@@ -46,6 +46,7 @@ def score_decision_evidence(
             "contact": 0.0,
             "geometry": 0.0,
             "continuation": 0.0,
+            "dead_ball_confirmed": bool(decision.get("rolling_dead_ball")),
             "summary": decision.get("reason") or "REVIEW: insufficient independent evidence",
         }
 

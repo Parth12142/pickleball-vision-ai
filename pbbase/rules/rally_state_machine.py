@@ -86,6 +86,7 @@ def build_rally_state_timeline(
             "serve_frame": d.get("serve_frame"),
             "net_contact_frame": int(d["frame_idx"]) if d.get("fault_type") == "NET_FAULT" else None,
             "net_drop_frame": d.get("net_drop_frame"),
+            "roll": d.get("rolling_dead_ball") or {},
         })
     rallies.sort(key=lambda r: (r["start"], r["end"]))
 
@@ -113,13 +114,17 @@ def build_rally_state_timeline(
         if active_r is not None:
             seen_any_rally = True
             serve_f = active_r["serve_frame"] if active_r["serve_frame"] is not None else active_r["start"]
-            if active_r["confirmed"] and f == active_r["decision_frame"]:
+            if f == active_r["roll"].get("start_frame"):
+                state = RallyState.CONFIRMED_RALLY_ENDING
+            elif active_r["confirmed"] and f == active_r["decision_frame"]:
                 if active_r["fault_type"] == "NET_FAULT":
                     state = RallyState.NET_CONTACT
                 else:
                     state = RallyState.CONFIRMED_RALLY_ENDING
             elif active_r["confirmed"] and active_r["fault_type"] == "NET_FAULT" and f > active_r["decision_frame"]:
-                if active_r["net_drop_frame"] is not None and f == active_r["net_drop_frame"]:
+                if active_r["net_drop_frame"] is not None and f < active_r["net_drop_frame"]:
+                    state = RallyState.NET_CONTACT
+                elif active_r["net_drop_frame"] is not None and f == active_r["net_drop_frame"]:
                     state = RallyState.CONFIRMED_RALLY_ENDING
                 else:
                     state = RallyState.DEAD_BALL
@@ -150,6 +155,8 @@ def build_rally_state_timeline(
                         break
             if next_r is not None and next_r["start"] - f <= round(1.0 * eff_fps) and is_doubles_serve_formation(frames, f):
                 state = RallyState.NEXT_RALLY_PREPARATION
+            elif f <= dead_r["roll"].get("end_frame", -1):
+                state = RallyState.DEAD_BALL
             elif collecting and f > dead_r["end"] + max(2, round(0.20 * eff_fps)):
                 state = RallyState.BALL_COLLECTION
             else:

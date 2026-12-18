@@ -267,7 +267,8 @@ def measure_overlay(labels, entry, predictions, overlay):
 
 def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=None, overlay_results=None,
                   serve_probe=None, *, clip_lab=False, ball_detector=None, full_clip=True, with_review_feedback=False,
-                  website_predictions=True, automatic_doubles=False, clips_dir=None, boundaries_only=False):
+                  website_predictions=True, automatic_doubles=False, clips_dir=None, boundaries_only=False,
+                  decision_log=None):
     labels = sorted((r for r in entry["rallies"] if r.get("verified") is True),
                     key=lambda rally: rally["end_frame"])
     unverified = [r for r in entry["rallies"] if r.get("verified") is not True]
@@ -345,6 +346,9 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=
         )
         frames = result["frame_rules"]
         events = score_decisions(telem, windows=windows)
+    if decision_log is not None:
+        # Capture actual awards after timeline review, including abstentions.
+        decision_log.extend(events)
     if serve_probe is not None:
         serve_probe[name] = [(event["frame_idx"], event["serve_landing"], event["debug_only"])
                              for event in serve_landing_reviews(telem, windows)]

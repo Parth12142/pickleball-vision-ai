@@ -1,4 +1,34 @@
-# Pickviz development validation · 17 December 2026
+# Pickviz development validation · 18 December 2026
+
+[Dead-ball validation](dead_ball_1218/README.md) · [Updated video](../outputs/dead_ball_1218/Pickviz_776228b4.mp4) · [Slow motion comparison](../outputs/dead_ball_1218/Slow_motion.mp4)
+
+Clip 776228b4 now ends at frame 146. Source replay supports a Team B net-fault prediction. With tracking alone the scorer detects the dead ball and leaves the winner in review. The suite passed 1,484 tests plus 9 subtests. Development remains at 18/18 and broader scoring at 9/11 with two reviews. These clips informed development.
+
+## Earlier rally replays · 18 December 2026
+
+[Two new rally calls](rally_fixes_1218/README.md) · [Watch both replays](../outputs/rally_fixes_1218/index.html)
+
+The scorer now predicts a Team B net-fault win at frame 91 in 05071b8b and a Team B win on a failed return at frame 181 in 54f40e80. Both previously went to review. These are development examples without independent labels. The suite passed 1,461 tests and 9 subtests. Development held at 18/18 and broader scoring at 9/11 with two reviews and zero wrong calls.
+
+## Earlier tracking checks · 18 December 2026
+
+[Tracking checks](partial_recovery_1218/README.md) · [Open the review with four improved positions](../outputs/partial_recovery_1218/index.html)
+
+The tracker matched 224/231 withheld positions within four pixels on the two focus clips, up from 220/231. The scorer now flags contradictory landing estimates in the broadcast review. Automatic scoring held at 18/18 on development and 9/11 on the broader set. The suite passed 1,431 tests plus 9 subtests. These are development results.
+
+## Earlier scoring and tracking work · 18 December 2026
+
+[Scoring and tracking follow-up](scoring_tracking_1218/README.md) · [Updated slow-motion review](../outputs/ending_review_1218/index.html)
+
+The latest replay follows the broadcast ball through frame 1454 and measures the net edge at both phone turns. Both decisions remain in review. Automatic results held at 18/18 on development and 9/11 on the broader set. The suite passed 1,410 tests and 9 subtests. No blind accuracy was measured.
+
+## Earlier run · 18 December 2026
+
+[18 December validation](validation_1218/README.md) · [Slow-motion ending review](../outputs/endings_1218/index.html)
+
+All 11 broader rally windows now match. Nine automatic calls were correct and two remain in review. The new replay flags the phone rebound at frame 332 and follows the broadcast flight through 1425. The Desktop suite passed 1,381 tests plus 9 subtests. Development held at 18/18. Scoring replay used 29% less CPU time. No blind accuracy was measured.
+
+## Previous validation · 17 December 2026
 
 [Open the rally review](../outputs/validation/index.html) · [Watch the video](../outputs/validation/Pickviz_Rally_Review.mp4) · [Inspect individual calls](../outputs/validation/recent_upload_calls.json)
 

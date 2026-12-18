@@ -635,12 +635,59 @@ def _extract_incoming_flight_samples(
     return pts, prior_bounces
 
 
+def _check_landing_against_replay(stream, frame_idx, replay, arc, samples, cal, start_h, start_ground, landing):
+    """Test an extrapolation against later video before the next change of direction.
+
+    Motion can invalidate a short fit. It never supplies a ground contact or an
+    automatic decision. Preserve both estimates for review when they disagree.
+    """
+    matrices = _camera_matrices(cal)
+    if not matrices or replay.get("kind") != "far_flight" or not landing:
+        return None
+    stop = (replay.get("deflection") or {}).get("frame_idx", len(stream))
+    times = stream_times(stream)
+    last = frame_idx
+    follow = []
+    for row in replay.get("motion", []):
+        f = row["frame_idx"]
+        if f <= frame_idx:
+            continue
+        if (not last < f < min(stop, len(stream)) or times[f] > landing["t_land"]
+                or times[f]-times[last] > .16 or times[f]-times[frame_idx] > .6):
+            break
+        if any(stream[j].get("camera_cut") or stream[j].get("court_visible") is False
+               for j in range(last+1, f+1)):
+            break
+        follow.append((times[f], *row["pixel"]))
+        last = f
+    if len(follow) < 5 or follow[-1][0] - follow[0][0] < .12:
+        return None
+    pos = [arc.evaluate(t)[0] for t, _, _ in follow]
+    u, v, depth = project_points_3d(np.asarray(pos), *matrices)
+    if np.any(depth <= 0):
+        return None
+    errors = np.hypot(u-np.asarray(follow)[:, 1], v-np.asarray(follow)[:, 2])
+    limit = max(3.0, 4*cal.get_court_pixel_scale(), 3*arc.reproj_rmse_px)
+    if not np.all(np.isfinite(errors)) or np.count_nonzero(errors > limit) < .6*len(follow):
+        return None
+    extended = fit_3d_free_flight(samples + follow, cal, start_height_prior=start_h, pin_start_ground=start_ground)
+    if extended is None or extended.reproj_rmse_px > limit/2:
+        return None
+    revised = extended.predict_landing()
+    if not revised or revised["in_bounds"] == landing["in_bounds"]:
+        return None
+    return dict(status="conflicting_landings", last_frame=last, motion_samples=len(follow),
+                median_error_px=round(float(np.median(errors)), 2), direct_fit=landing,
+                extended_fit=revised)
+
+
 def verify_ground_contact_vs_airborne_3d(
     telemetry: Dict[str, Any],
     frame_idx: int,
     *,
     calibrator: Optional[CourtCalibrator] = None,
     lookback_s: float = 0.70,
+    replay: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Compare free-height vs. pinned-ground 3D ballistic fits at candidate frame `frame_idx`.
 
@@ -683,6 +730,12 @@ def verify_ground_contact_vs_airborne_3d(
         and (zf <= 1.25 or (arc_ground is not None and rmse_ground <= max(7.5, rmse_free * 1.55)))
     )
 
+    landing = arc_free.predict_landing()
+    conflict = None
+    if replay and is_clearly_airborne:
+        conflict = _check_landing_against_replay(
+            stream, frame_idx, replay, arc_free, samples, cal, start_h, start_ground, landing
+        )
     return {
         "available": True,
         "frame_idx": int(frame_idx),
@@ -696,7 +749,8 @@ def verify_ground_contact_vs_airborne_3d(
         "ground_vs_free_error_ratio": round(err_ratio, 2) if isfinite(err_ratio) else None,
         "is_clearly_airborne": is_clearly_airborne,
         "is_ground_contact_supported": is_ground_supported,
-        "landing_3d": arc_free.predict_landing(),
+        "landing_3d": None if conflict else landing,
+        **({"replay_check": conflict} if conflict else {}),
         "net_crossing_3d": arc_free.net_crossing(),
     }
 

@@ -1,0 +1,542 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_04f205e5a8fe9433eb204275.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 208,
+      "winner_team": "A",
+      "reason": "OUT_OF_BOUNDS",
+      "source": "reviewed",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "state": "RALLY_ENDED_POINT",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 218,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 208,
+    "winner_team": "A",
+    "fault_type": "OUT_OF_BOUNDS",
+    "reason": "OUT_OF_BOUNDS",
+    "rally_window": [
+      0,
+      208
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "low",
+      "line_margin_ft": 1.11,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 72
+    },
+    "prediction_basis": "Ball sustained an outward exit beyond the court boundary on Team A's side at frame 208.",
+    "confidence": 0.715,
+    "supporting_evidence": {
+      "trajectory": 0.947,
+      "bounce": 0.45,
+      "contact": 0.72,
+      "geometry": 0.75,
+      "continuation": 0.72,
+      "player_relaxation": 0.0,
+      "dead_ball_confirmed": false,
+      "physics_3d_corroborated": true
+    },
+    "hypothesis_scores": {
+      "NET_FAULT": 0.0,
+      "OUT_OF_BOUNDS": 0.715,
+      "UNRETURNED_WINNER": 0.0,
+      "DOUBLE_BOUNCE": 0.0,
+      "STILL_LIVE": 0.2
+    },
+    "physics_3d": {
+      "available": true,
+      "frame_idx": 208,
+      "n_samples": 5,
+      "start_height_prior_ft": null,
+      "estimated_height_ft": 0.0,
+      "estimated_court_xy_ft": [
+        26.62,
+        29.98
+      ],
+      "vz_ft_s": -14.91,
+      "reproj_rmse_free_px": 0.66,
+      "reproj_rmse_ground_px": 0.66,
+      "ground_vs_free_error_ratio": 0.82,
+      "is_clearly_airborne": false,
+      "is_ground_contact_supported": true,
+      "landing_3d": {
+        "t_land": 8.6666,
+        "extrap_s": 0.0,
+        "court_xy_ft": [
+          26.62,
+          29.98
+        ],
+        "in_bounds": false,
+        "out_margin_ft": 6.62,
+        "vz_land_ft_s": -14.9,
+        "speed_mph": 21.1,
+        "uncertainty_ft": 0.22,
+        "reproj_rmse_px": 0.66
+      },
+      "net_crossing_3d": {
+        "t_net": 8.3513,
+        "x_ft": 22.42,
+        "y_ft": 22.0,
+        "z_ft": 3.29,
+        "net_tape_ft": 3.0,
+        "clearance_ft": 0.29,
+        "sigma_z_ft": 0.88,
+        "vy_ft_s": 26.61,
+        "vz_ft_s": -5.82,
+        "clears_net": null,
+        "within_observed_span": false
+      }
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 208,
+      "winner_team": "A",
+      "fault_type": "OUT_OF_BOUNDS",
+      "reason": "OUT_OF_BOUNDS",
+      "rally_window": [
+        0,
+        208
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "low",
+        "line_margin_ft": 1.11,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 72
+      },
+      "prediction_basis": "Ball sustained an outward exit beyond the court boundary on Team A's side at frame 208.",
+      "confidence": 0.715,
+      "supporting_evidence": {
+        "trajectory": 0.947,
+        "bounce": 0.45,
+        "contact": 0.72,
+        "geometry": 0.75,
+        "continuation": 0.72,
+        "player_relaxation": 0.0,
+        "dead_ball_confirmed": false,
+        "physics_3d_corroborated": true
+      },
+      "hypothesis_scores": {
+        "NET_FAULT": 0.0,
+        "OUT_OF_BOUNDS": 0.715,
+        "UNRETURNED_WINNER": 0.0,
+        "DOUBLE_BOUNCE": 0.0,
+        "STILL_LIVE": 0.2
+      },
+      "physics_3d": {
+        "available": true,
+        "frame_idx": 208,
+        "n_samples": 5,
+        "start_height_prior_ft": null,
+        "estimated_height_ft": 0.0,
+        "estimated_court_xy_ft": [
+          26.62,
+          29.98
+        ],
+        "vz_ft_s": -14.91,
+        "reproj_rmse_free_px": 0.66,
+        "reproj_rmse_ground_px": 0.66,
+        "ground_vs_free_error_ratio": 0.82,
+        "is_clearly_airborne": false,
+        "is_ground_contact_supported": true,
+        "landing_3d": {
+          "t_land": 8.6666,
+          "extrap_s": 0.0,
+          "court_xy_ft": [
+            26.62,
+            29.98
+          ],
+          "in_bounds": false,
+          "out_margin_ft": 6.62,
+          "vz_land_ft_s": -14.9,
+          "speed_mph": 21.1,
+          "uncertainty_ft": 0.22,
+          "reproj_rmse_px": 0.66
+        },
+        "net_crossing_3d": {
+          "t_net": 8.3513,
+          "x_ft": 22.42,
+          "y_ft": 22.0,
+          "z_ft": 3.29,
+          "net_tape_ft": 3.0,
+          "clearance_ft": 0.29,
+          "sigma_z_ft": 0.88,
+          "vy_ft_s": 26.61,
+          "vz_ft_s": -5.82,
+          "clears_net": null,
+          "within_observed_span": false
+        }
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        208
+      ],
+      "events": [
+        {
+          "frame_idx": 9,
+          "timestamp_s": 0.375,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 1,
+          "pixel": [
+            628.9,
+            653.0
+          ],
+          "upward_reversal": true,
+          "impulse": 4.281,
+          "pose_swing_score": 0.072
+        },
+        {
+          "frame_idx": 26,
+          "timestamp_s": 1.083333,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 1,
+          "pixel": [
+            638.1,
+            648.5
+          ],
+          "upward_reversal": true,
+          "impulse": 1.639,
+          "pose_swing_score": 0.446
+        },
+        {
+          "frame_idx": 55,
+          "timestamp_s": 2.291667,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 2,
+          "pixel": [
+            672.8,
+            575.6
+          ],
+          "upward_reversal": true,
+          "impulse": 8.594,
+          "pose_swing_score": 1.0
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 72,
+          "timestamp_s": 3.0,
+          "court_ft": [
+            13.22,
+            1.16
+          ],
+          "pixel": [
+            740.09,
+            201.57
+          ]
+        },
+        {
+          "frame_idx": 103,
+          "timestamp_s": 4.291667,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 4,
+          "pixel": [
+            807.3,
+            498.1
+          ],
+          "upward_reversal": true,
+          "impulse": 4.619,
+          "pose_swing_score": 1.0
+        },
+        {
+          "frame_idx": 110,
+          "timestamp_s": 4.583333,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 4,
+          "pixel": [
+            829.4,
+            499.5
+          ],
+          "upward_reversal": false,
+          "impulse": 4.941,
+          "pose_swing_score": 1.0
+        },
+        {
+          "frame_idx": 138,
+          "timestamp_s": 5.75,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 4,
+          "pixel": [
+            539.8,
+            417.1
+          ],
+          "upward_reversal": true,
+          "impulse": 3.0,
+          "pose_swing_score": 1.0
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 160,
+          "timestamp_s": 6.6638,
+          "court_ft": [
+            7.87,
+            16.8
+          ],
+          "pixel": [
+            607.02,
+            308.12
+          ]
+        },
+        {
+          "frame_idx": 164,
+          "timestamp_s": 6.833333,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 4,
+          "pixel": [
+            643.5,
+            222.9
+          ],
+          "upward_reversal": false,
+          "impulse": 25.461,
+          "pose_swing_score": 1.0
+        },
+        {
+          "frame_idx": 169,
+          "timestamp_s": 7.041667,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 4,
+          "pixel": [
+            617.5,
+            254.9
+          ],
+          "upward_reversal": false,
+          "impulse": 4.014,
+          "pose_swing_score": 0.0
+        },
+        {
+          "frame_idx": 195,
+          "timestamp_s": 8.125,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 6,
+          "pixel": [
+            864.1,
+            159.9
+          ],
+          "upward_reversal": false,
+          "impulse": 4.129,
+          "pose_swing_score": 1.0
+        },
+        {
+          "kind": "out_of_bounds",
+          "frame_idx": 208,
+          "timestamp_s": 8.666667,
+          "winner_team": "A"
+        }
+      ]
+    }
+  ],
+  "rally_state_transitions": [
+    {
+      "frame_idx": 0,
+      "timestamp_s": 0.0,
+      "state": "SERVE_CONTACT"
+    },
+    {
+      "frame_idx": 1,
+      "timestamp_s": 0.042,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 9,
+      "timestamp_s": 0.375,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 10,
+      "timestamp_s": 0.417,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 26,
+      "timestamp_s": 1.083,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 27,
+      "timestamp_s": 1.125,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 55,
+      "timestamp_s": 2.292,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 56,
+      "timestamp_s": 2.333,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 72,
+      "timestamp_s": 3.0,
+      "state": "GROUND_BOUNCE"
+    },
+    {
+      "frame_idx": 73,
+      "timestamp_s": 3.042,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 103,
+      "timestamp_s": 4.292,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 104,
+      "timestamp_s": 4.333,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 110,
+      "timestamp_s": 4.583,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 111,
+      "timestamp_s": 4.625,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 138,
+      "timestamp_s": 5.75,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 139,
+      "timestamp_s": 5.792,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 160,
+      "timestamp_s": 6.667,
+      "state": "GROUND_BOUNCE"
+    },
+    {
+      "frame_idx": 161,
+      "timestamp_s": 6.708,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 164,
+      "timestamp_s": 6.833,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 165,
+      "timestamp_s": 6.875,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 169,
+      "timestamp_s": 7.042,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 170,
+      "timestamp_s": 7.083,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 195,
+      "timestamp_s": 8.125,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 196,
+      "timestamp_s": 8.167,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 208,
+      "timestamp_s": 8.667,
+      "state": "CONFIRMED_RALLY_ENDING"
+    },
+    {
+      "frame_idx": 209,
+      "timestamp_s": 8.708,
+      "state": "DEAD_BALL"
+    }
+  ],
+  "multipass_diagnostics": {
+    "passes_executed": [
+      "Pass 1: perception_telemetry_reused",
+      "Pass 2: candidate_window_and_uncertainty_scan",
+      "Pass 3: targeted_highres_roi_replay",
+      "Pass 4: forward_backward_trajectory_physics",
+      "Pass 5: rule_and_evidence_validation",
+      "Pass 6: rally_timeline_and_state_machine"
+    ],
+    "scoring_time_s": 1.0543,
+    "physics_3d_time_s": 0.5994,
+    "state_machine_time_s": 0.0024,
+    "total_analysis_time_s": 1.6716,
+    "peak_rss_mb": 1245.1,
+    "replay_cache": {
+      "hits": 0,
+      "misses": 0,
+      "cached_frames": 0
+    }
+  },
+  "inference_device": "cpu",
+  "manual_reviewed_at_ns": 1797579549756606267
+}

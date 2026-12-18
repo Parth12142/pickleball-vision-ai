@@ -260,6 +260,11 @@ class BallDetector:
         """Detect candidates in a small crop, with crop-relative coordinates."""
         return self._predict_frame(patch, imgsz=640, conf_thresh=conf)
 
+    def detect_gap_patch(self, patch: np.ndarray, conf: float) -> List[Dict[str, Any]]:
+        """Limit upsampling of tiny, tightly anchored scoring crops on CPU."""
+        size = 320 if max(patch.shape[:2]) <= 96 and str(self.device) in ("None", "cpu") else 640
+        return self._predict_frame(patch, imgsz=size, conf_thresh=conf)
+
     def detect_tiles(
         self,
         frame: np.ndarray,

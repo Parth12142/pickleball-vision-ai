@@ -140,6 +140,7 @@ class BallTrajectoryTracker:
         cx: float,
         cy: float,
         players: Optional[List[Dict[str, Any]]],
+        candidate_box: Optional[List[float]] = None,
     ) -> bool:
         """
         Detects white sneakers, socks, wristbands, or shirt reflections misclassified
@@ -152,6 +153,11 @@ class BallTrajectoryTracker:
 
         in_shoe_zone = False
         in_any_box = False
+        oversized_on_shorts = False
+        short_axis = 0.0
+        if candidate_box is not None and len(candidate_box) == 4:
+            x0, y0, x1, y1 = candidate_box
+            short_axis = min(x1 - x0, y1 - y0)
         for p in players:
             box = p.get("box")
             if not box or len(box) < 4:
@@ -162,6 +168,11 @@ class BallTrajectoryTracker:
                 in_any_box = True
                 if cy >= (by2 - 0.24 * bh):
                     in_shoe_zone = True
+                # Require both dimensions to be large for this player. A
+                # fast ball can have a long blur streak and a narrow core.
+                if (bx1 <= cx <= bx2 and 0.43 <= (cy - by1) / bh <= 0.76
+                        and short_axis >= 0.09 * bh and not p.get("is_coasting")):
+                    oversized_on_shorts = True
 
         if not in_any_box:
             return False
@@ -195,6 +206,12 @@ class BallTrajectoryTracker:
         # Pure white wristband/sleeve/shirt spot anywhere inside player box
         if s_mean < 32.0 and gb_diff < 20.0:
             return True
+
+        # Reflected court light can tint white shorts yellow. Keep a
+        # distinct yellow-green ball even against a brighter garment.
+        if oversized_on_shorts and s_mean < 68 and gb_diff < 46:
+            contrast = patch[:, :, 1].astype(np.int16) - patch[:, :, 0]
+            return np.count_nonzero((contrast >= 72) & (hsv[:, :, 1] >= 85)) < 3
 
         return False
 
@@ -401,7 +418,7 @@ class BallTrajectoryTracker:
                 continue
             if frame is not None and self._is_static_hotspot(cx, cy, tol_px=hotspot_tol):
                 continue
-            if self._is_achromatic_player_decoy(frame, cx, cy, players):
+            if self._is_achromatic_player_decoy(frame, cx, cy, players, c.get("box")):
                 continue
             dist_pred = float(np.hypot(cx - pred_x, cy - pred_y))
             dist_b = float(np.hypot(cx - ballistic[0], cy - ballistic[1])) if ballistic is not None else dist_pred
@@ -443,7 +460,7 @@ class BallTrajectoryTracker:
                 if not self._continues_outside_track(c, frame_idx, timestamp_s, scale_px):
                     continue
                 outside_extensions.add(id(c))
-            if not self._is_achromatic_player_decoy(frame, cx, cy, players):
+            if not self._is_achromatic_player_decoy(frame, cx, cy, players, c.get("box")):
                 pre_cands.append(c)
 
         if frame is not None:

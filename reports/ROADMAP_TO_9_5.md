@@ -2,6 +2,10 @@
 
 **Project:** `/home/pce118/Desktop/pickleball-vision-ai`  
 **Constraint:** Single-camera video only, **no audio**, CPU-only supported (optional GPU auto-detection without GPU dependency), accuracy prioritized over speed.  
+[18 December validation](validation_1218/README.md) · [Slow-motion ending review](../outputs/endings_1218/index.html)
+
+The 18 December replay matched 11/11 broader windows with 9/11 automatic outcomes. The double-bounce review identified the one labeled positive, which still needs human confirmation. Median scoring CPU time fell 29% on eight recordings.
+
 **17 December 2026** — [Development validation and review video](PROJECT_VALIDATION.md). The Desktop suite passed 1,362 tests plus 9 subtests. The two outcome sets scored 18/18 and 9/11. No independent rating is available.
 
 ---

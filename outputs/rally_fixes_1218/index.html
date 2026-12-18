@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pickviz · Rally calls after replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08131e;color:#f3f6fb;font:16px/1.5 system-ui,sans-serif}main{width:min(1380px,94%);margin:28px auto}h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.5px;margin:0}header,nav,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer,.row{justify-content:space-between}header b{font-size:16px;color:#bbf751;letter-spacing:1px;margin-right:18px}small,footer,.hint{font-size:14px;color:#a8bfd4}nav{margin:22px 0}button{font:inherit;font-size:14px;padding:9px 14px;border:1px solid #364b60;border-radius:8px;background:#142435;color:#f4f8fc;cursor:pointer}button[aria-pressed=true],button:hover,button:focus-visible{border-color:#bafa55;background:#20372e;color:#c7fc80}nav button{flex:1;text-align:left;min-width:210px;font-size:16px;font-weight:600;padding:14px 20px}button span{display:block;font-weight:400;font-size:13px;color:#b5c6d8}section{display:grid;grid-template-columns:minmax(0,2fr) minmax(310px,1fr);gap:22px}video,canvas{width:100%;height:auto;display:block;aspect-ratio:16/9;background:#020a10;border-radius:9px}canvas{margin-top:10px}article,aside{min-width:0}.control{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.control button{padding:7px 11px}#frame{font-variant-numeric:tabular-nums;color:#bafa55}h2{font-size:18px;color:#bafa55;margin:16px 0 6px}p{margin:6px 0 12px;font-size:15px;color:#cedbe7}footer{margin:22px 0;border-top:1px solid #304155;padding:14px 0}a{color:#bafa55}#jumps{margin-top:10px}#jumps button{font-size:14px}#jumps b{color:#bafa55;padding-right:8px}#mode{font-size:14px}#verdict{padding:12px 16px;background:#112437;border-left:3px solid #bafa55;border-radius:0 7px 7px 0}#verdict b{color:#bafa55}#verdict p{margin:2px 0}
+@media(max-width:850px){section{display:block}aside{margin-top:20px}main{margin:12px auto}nav{margin:14px 0;gap:6px}nav button{padding:9px 12px}header b{display:block}button{padding:8px 10px}}
+</style>
+<main>
+<header><h1><b>PICKVIZ</b>Rally calls after replay</h1><small>18 December 2026 · 24 fps · Team A near / Team B far</small></header>
+<nav><button id="one">01 &nbsp; 05071b8b<span>4.83 s &nbsp; · &nbsp; Serve and net</span></button><button id="two">02 &nbsp; 54f40e80<span>8.38 s &nbsp; · &nbsp; Hidden contact and sideline</span></button></nav>
+<section>
+<article>
+<video controls muted playsinline preload="auto" id="player"></video>
+<div class="row"><div class="control"><button id="prev">−1 frame</button><button id="next">+1 frame</button><button id="speed">¼ speed</button><button id="mode">Show original export</button></div><span id="frame"></span></div>
+<div id="verdict"><b id="call"></b><p id="why"></p></div>
+<h2>What changed</h2><p id="read"></p>
+</article>
+<aside>
+<div class="row"><strong>Enlarged detail</strong><small id="zone"></small></div>
+<canvas width="720" height="405" id="detail"></canvas>
+<p class="hint">The lime ring marks a direct observation in the clean footage. Step through a gap to see where the ball disappears.</p>
+<div id="jumps" class="control"></div>
+</aside></section>
+<footer><span>Development replay · Original exports and saved scores are unchanged.</span><a href="predictions.json">Compare both runs</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),v=$('player'),ctx=$('detail').getContext('2d');
+const measured=[{"0":[607.9,565.4],"1":[607.6,555.7],"2":[608.5,554.0],"3":[610.2,555.6],"4":[609.8,557.7],"5":[609.1,562.1],"9":[601.3,579.6],"10":[607.8,580.3],"11":[615.0,574.7],"12":[621.0,566.5],"15":[649.8,518.6],"16":[657.3,508.3],"17":[657.4,508.3],"18":[657.2,509.6],"19":[657.1,514.1],"20":[657.4,519.1],"21":[657.5,535.8],"22":[658.1,547.6],"23":[668.3,489.7],"24":[668.3,489.6],"25":[676.9,424.1],"26":[693.6,312.6],"27":[704.5,246.6],"28":[708.7,222.2],"29":[712.1,204.0],"30":[717.5,177.2],"31":[719.1,169.5],"32":[720.9,163.3],"33":[723.3,157.7],"34":[724.2,156.9],"35":[724.6,157.0],"36":[725.2,159.0],"37":[726.0,165.2],"38":[726.2,168.6],"39":[727.1,156.1],"40":[727.9,143.8],"41":[729.4,123.6],"42":[729.4,115.2],"43":[730.1,109.0],"44":[730.7,103.2],"45":[731.4,98.7],"46":[732.4,92.9],"47":[732.6,91.1],"48":[731.5,90.0],"49":[725.1,89.0],"50":[718.0,87.8],"51":[711.8,87.9],"52":[697.1,89.8],"53":[690.1,91.8],"54":[675.0,98.2],"55":[666.7,103.8],"56":[659.0,109.5],"57":[650.8,116.3],"58":[642.3,125.3],"59":[623.7,145.8],"60":[614.1,158.3],"61":[604.9,172.4],"62":[584.4,206.6],"63":[574.5,224.6],"64":[562.8,247.6],"65":[539.3,298.3],"66":[528.6,324.5],"67":[516.2,356.8],"68":[503.9,390.6],"69":[490.8,425.5],"70":[469.0,433.1],"71":[458.3,437.4],"72":[446.9,443.6],"76":[465.0,452.0],"77":[419.4,385.9],"78":[419.4,386.1],"79":[428.7,351.2],"80":[447.9,294.5],"81":[456.2,272.4],"82":[464.2,254.4],"83":[478.2,223.9],"84":[484.5,213.0],"85":[491.1,203.4],"86":[496.4,196.0],"87":[507.1,187.0],"88":[512.2,184.2],"89":[516.8,183.2],"90":[521.8,183.4],"91":[525.7,184.8],"92":[527.7,193.3],"93":[528.1,199.2],"94":[528.6,205.6],"95":[529.3,213.2],"96":[529.9,222.2],"97":[531.6,242.6],"98":[532.6,252.7],"99":[533.0,246.1],"100":[532.7,241.1],"101":[533.1,236.4],"102":[533.2,233.5],"103":[533.4,230.6],"104":[534.1,228.1],"105":[534.6,228.2],"106":[535.6,229.7],"107":[536.5,235.5],"108":[537.6,239.2],"109":[538.7,243.8],"110":[540.6,256.1],"111":[540.6,256.0],"112":[542.676362991333,272.67870330810547],"113":[543.1,269.9],"114":[543.4,265.6]},{"12":[1125.7,472.0],"13":[1125.7,472.0],"14":[1131.7,456.6],"15":[1131.7,456.6],"16":[1132.8,450.2],"17":[1130.4,446.3],"18":[1128.9,450.9],"19":[1127.0,467.3],"20":[1125.2,477.0],"26":[1123.3,483.9],"27":[1128.4,476.3],"28":[1133.4,466.9],"29":[1133.4,466.9],"30":[1138.5,463.6],"31":[1138.5,463.6],"32":[1140.9,463.8],"33":[1144.1,467.4],"36":[1087.5,457.0],"37":[1087.5,457.0],"38":[1095.5,383.4],"43":[705.8,179.4],"44":[659.2,160.2],"45":[659.2,160.2],"46":[619.5,149.5],"47":[603.5,146.9],"48":[574.9,146.7],"49":[563.2,148.0],"50":[552.1,150.9],"51":[541.9,154.7],"52":[525.1,163.6],"53":[525.0,163.6],"54":[510.8,159.1],"55":[503.9,147.6],"56":[498.5,138.3],"57":[492.2,130.2],"58":[481.8,117.1],"59":[476.7,112.9],"60":[471.9,108.1],"61":[463.0,104.5],"62":[463.0,104.5],"63":[465.4,100.2],"64":[472.9,98.2],"65":[481.0,97.2],"66":[498.3,96.9],"67":[498.3,97.0],"68":[525.6,103.5],"69":[525.6,103.5],"70":[546.2,113.2],"71":[557.2,119.4],"72":[568.1,127.5],"73":[592.3,147.3],"74":[604.8,160.1],"75":[617.9,172.5],"76":[632.7,188.4],"77":[661.7,225.5],"78":[676.4,245.4],"79":[691.9,266.7],"80":[709.2,292.7],"81":[724.5,316.6],"82":[759.9,371.1],"83":[773.6,369.7],"84":[787.6,369.6],"85":[817.3,373.4],"86":[833.1,377.4],"87":[849.9,383.6],"88":[866.6,391.2],"89":[885.1,400.9],"90":[919.0,422.4],"91":[919.2,421.2],"94":[932.8,367.6],"95":[922.6,334.3],"96":[903.0,275.3],"97":[894.2,251.0],"98":[878.1,209.2],"99":[871.2,193.6],"100":[864.9,177.9],"101":[858.5,166.6],"102":[852.0,155.8],"103":[841.1,140.2],"104":[831.1,130.7],"105":[826.4,127.6],"106":[821.4,126.0],"107":[816.7,125.6],"108":[812.7,126.4],"109":[804.4,130.4],"110":[800.9,132.8],"111":[800.9,132.8],"112":[790.1,147.2],"113":[790.1,147.2],"114":[783.7,159.5],"115":[783.7,159.5],"116":[779.9,166.6],"117":[779.9,166.6],"120":[778.9,170.8],"121":[778.7,174.2],"122":[777.2,187.4],"123":[775.9,195.6],"124":[774.3,206.2],"125":[772.8,218.8],"126":[768.9,249.1],"127":[768.9,249.0],"128":[763.0,288.4],"129":[758.4,335.6],"130":[758.0,326.3],"131":[758.1,296.3],"132":[759.0,267.1],"133":[759.4,242.1],"134":[760.2,197.7],"135":[760.8,178.1],"136":[761.6,147.7],"137":[761.6,147.7],"138":[762.4,122.9],"139":[762.4,122.9],"140":[763.3,105.3],"141":[764.0,92.2],"142":[764.3,87.5],"143":[764.7,84.2],"144":[764.8,82.3],"145":[765.0,81.3],"148":[765.2,86.0],"149":[765.0,93.4],"150":[765.0,93.4],"151":[764.9,98.1],"152":[764.6,109.1],"153":[764.7,121.7],"154":[766.6,170.0],"155":[768.1,199.9],"156":[768.1,199.8],"157":[772.0,268.5],"158":[773.8,305.1],"163":[813.5,400.5],"164":[822.1,384.5],"166":[855.0,320.7],"167":[862.6,310.8],"168":[862.6,310.7],"169":[877.0,293.7],"170":[884.0,287.7],"171":[897.5,279.1],"172":[897.5,279.2],"173":[909.5,276.2],"174":[915.5,276.4],"175":[926.5,279.5],"176":[931.3,283.2],"177":[937.1,286.6],"178":[937.1,286.6],"179":[946.9,298.6],"180":[954.9,313.6],"181":[960.5,313.7],"182":[966.3,305.7],"183":[979.0,291.4],"184":[985.0,285.7],"185":[991.1,281.2],"186":[1003.0,275.0],"187":[1008.5,273.5],"188":[1014.0,272.6],"189":[1019.0,274.1],"190":[1028.9,278.7],"191":[1033.7,283.1],"192":[1038.2,287.4],"193":[1046.3,300.5],"194":[1050.4,307.5],"195":[1056.0,302.7],"196":[1062.1,296.8],"197":[1067.9,292.4],"198":[1073.2,288.7],"199":[1084.1,284.5],"200":[1084.0,284.5]}];
+const clips=[
+{file:'upload_05071b8b9cc50aac2c5dd774.mp4',frames:116,
+call:'Team B wins · Net fault at frame 91',
+why:'The near shot slows at the tape, falls to the base at 98 and bounces again on the near side at 112.',
+read:'Previously, the 3D estimate left the serve in review at frame 38. The visible rebound lands well inside the service box. The same ball reaches the far player and travels back across the net by frame 62, so the scorer can follow the next shot.',
+jumps:[[38,'Serve bounce',727,163,335],[91,'Tape',526,191,315],[98,'Net base',533,233,330],[112,'Later bounce',540,240,360]],start:1},
+{file:'upload_54f40e80cfa3bb49c123f0c4.mp4',frames:201,
+call:'Team B wins · Failed return at frame 181',
+why:'The ball reappears at 163 and stays on the near side, bouncing close to the sideline at 181 and farther out at 194.',
+read:'Previously, the separated tracks left the rally in review at 200. Both paths converge behind the same moving player. The contact is inferred during frames 159–162. The first landing is too close for a separate line call.',
+jumps:[[158,'Before gap',797,345,480],[161,'Blocked view',797,358,495],[163,'Ball reappears',810,363,410],[181,'Sideline',952,320,320],[194,'Later bounce',1045,322,360],[200,'Previous review',1045,322,430]],start:1}
+];
+let index=0,part=0,overlay=false,slow=false;
+const current=()=>Math.max(0,Math.min(clips[index].frames-1,Math.floor(v.currentTime*24+0.0001)));
+function draw(){let [f,name,x,y,w]=clips[index].jumps[part];$('zone').textContent=name;$('frame').textContent='Frame '+current()+' / '+(clips[index].frames-1);
+if(v.readyState<2)return;
+ctx.drawImage(v,x-w/2,y-w*9/32,w,w*9/16,0,0,720,405);
+const point=measured[index][current()];
+if(!overlay && point){
+  ctx.beginPath();ctx.arc(360+(point[0]-x)*720/w,202.5+(point[1]-y)*720/w,22,0,2*Math.PI);
+  ctx.strokeStyle='#061628';ctx.lineWidth=5;ctx.stroke();
+  ctx.strokeStyle='#bafa55';ctx.lineWidth=3;ctx.stroke();
+}
+}
+function jump(f){v.pause();v.currentTime=(Math.max(0,Math.min(f,clips[index].frames-1))+.15)/24;draw()}
+function select(j){part=j;[...$('jumps').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===part));jump(clips[index].jumps[j][0])}
+function loadFilm(f){v.pause();v.onloadedmetadata=()=>{v.playbackRate=slow?.25:1;jump(f)};v.src=(overlay?'../':'../../clips/')+clips[index].file;$('mode').textContent=overlay?'Show clean source':'Show original export'}
+function choose(i){index=i;const c=clips[i];$('one').setAttribute('aria-pressed',!i);$('two').setAttribute('aria-pressed',!!i);$('call').textContent=c.call;$('why').textContent=c.why;$('read').textContent=c.read;$('jumps').replaceChildren();part=c.start;
+c.jumps.forEach(([f,title],j)=>{const b=document.createElement('button');b.innerHTML='<b>'+f+'</b>'+title;b.onclick=()=>select(j);b.setAttribute('aria-pressed',j===part);$('jumps').append(b)});loadFilm(c.jumps[part][0])}
+$('one').onclick=()=>choose(0);$('two').onclick=()=>choose(1);$('prev').onclick=()=>jump(current()-1);$('next').onclick=()=>jump(current()+1);
+$('speed').onclick=()=>{slow=!slow;v.playbackRate=slow?.25:1;$('speed').setAttribute('aria-pressed',slow)};
+$('mode').onclick=()=>{overlay=!overlay;loadFilm(current())};
+v.onseeked=draw;v.onloadeddata=draw;v.ontimeupdate=draw;v.onpause=draw;
+if(v.requestVideoFrameCallback){const refresh=()=>{draw();v.requestVideoFrameCallback(refresh)};v.requestVideoFrameCallback(refresh)}
+choose(0)
+</script></html>

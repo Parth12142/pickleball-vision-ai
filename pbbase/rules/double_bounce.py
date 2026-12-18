@@ -14,14 +14,14 @@ Explicitly guards against:
   - Declaring any fault when the ball simply disappears temporarily.
 """
 
-from math import dist
+from math import dist, isfinite
 from typing import Any, Dict, List, Optional, Tuple
 
 from pbbase.court.homography import CourtGeometry
 from pbbase.rules.anti_split import ball_is_rising_return_after_bounce
 from pbbase.rules.net_recovery import _net_section
 from pbbase.rules.player_state import post_event_relaxation
-from pbbase.rules.bounce_evidence import passive_hop
+from pbbase.rules.bounce_evidence import GRAVITY_FT_S2, passive_hop
 from pbbase.tracking.pose_contact import paddle_reach_points
 from pbbase.rules.rally_boundaries import elapsed
 from pbbase.rules.serve_landing import _landing_projection
@@ -207,6 +207,126 @@ def detect_unreturned_winner(
     return None
 
 
+def _bracket_floor(samples, z, frames, fps):
+    """Bound a missing center height by extrapolating the two ballistic legs.
+
+    Never fill a missing detection. Each side must independently reach the
+    floor at the observed pixel turn with a time interval short enough to
+    constrain the extrapolation.
+    """
+    estimates = []
+    for outer, inner in ((0, 1), (4, 3)):
+        a, b, c = (samples[k][0] for k in (outer, inner, 2))
+        dt = abs(elapsed(frames, min(a, b), max(a, b), fps))
+        gap = abs(elapsed(frames, min(b, c), max(b, c), fps))
+        if (not 0 < gap <= .065 or dt <= 0 or gap > 1.5*dt
+                or not z[outer] > z[inner] > .05):
+            return None
+        estimates.append(z[inner] + (z[inner]-z[outer])*gap/dt - .5*GRAVITY_FT_S2*gap*(dt+gap))
+    if max(map(abs, estimates)) > .15 or abs(estimates[0]-estimates[1]) > .12:
+        return None
+    return estimates
+
+
+def observed_floor_turns(track, frames, court, fps, *, outside=False):
+    """Yield measured low turns. Never infer contact from a gap or a height fit alone."""
+    if not court.get("calibrated") or fps <= 0:
+        return
+    for i in range(2, len(track) - 2):
+        f, pt = track[i]
+        distance = _outside_distance(pt)
+        if (outside and distance < .75) or (not outside and distance > -.5):
+            continue
+        center = frames[f].get("ball") or {}
+        z0 = center.get("height_ft")
+        if z0 is None:
+            if outside:
+                continue
+        elif not -.1 <= z0 <= (.25 if outside else .22):
+            continue
+        samples = track[i-2:i+3]
+        balls = [frames[j].get("ball") or {} for j, _ in samples]
+        # A secondary search on approach can flag a competing earlier out
+        # for review, but cannot establish a contact or award a point.
+        weak_approach = any(b.get("continuity_recovered") for b in balls[:2])
+        if (weak_approach and not outside) or any(b.get("continuity_recovered") for b in balls[2:]):
+            continue
+        if any(not b.get("pixel") or b.get("interpolated") or b.get("coast_frame")
+               or b.get("gap_redetected") for b in balls):
+            continue
+        if any(balls[k].get("height_ft") is None or not isfinite(balls[k]["height_ft"])
+               for k in (0, 1, 3, 4)):
+            continue
+        if any(frames.get(j, {}).get("camera_cut") or frames.get(j, {}).get("court_visible") is False
+               for j in range(samples[0][0], samples[-1][0]+1)):
+            continue
+        tid = balls[2].get("track_id")
+        if tid is None or any(b.get("track_id") != tid for b in balls):
+            continue
+        if any(not 0 < elapsed(frames, a[0], b[0], fps) <= 0.09 for a, b in zip(samples, samples[1:])):
+            continue
+        z = [b.get("height_ft") for b in balls]
+        estimates = None
+        if z[2] is None:
+            estimates = _bracket_floor(samples, z, frames, fps)
+            if estimates is None:
+                continue
+            z[2] = sum(estimates)/2
+        y = [b["pixel"][1] for b in balls]
+        if not (z[0] > z[1] > z[2] < z[3] < z[4]
+                and 0.10 <= z[4] - z[2] <= 1.15 * (z[0] - z[2])
+                and y[0] < y[1] < y[2] > y[3] > y[4] and y[2] - max(y[0], y[4]) >= 2):
+            continue
+        landing = _landing_projection(court, balls[2]["pixel"])
+        if not landing or dist(landing[0], pt) > max(0.5, landing[1]):
+            continue
+        projected, margin, _ = landing
+        if outside:
+            # Require both estimates to clear the line, even after pixel uncertainty.
+            if (_outside_distance(projected) <= max(1., margin + .5)
+                    or distance <= margin or _side(projected) != _side(pt)):
+                continue
+        elif _outside_distance(projected) >= -margin:
+            continue
+        # A paddle scoop at the apparent low point can also produce a V.
+        reach = 3.5 if outside else 4.5
+        if any(p.get("court_ft") and min(dist(p["court_ft"], target) for target in (pt, projected)) < reach
+               for j, _ in samples for p in frames[j].get("players", [])):
+            continue
+        result = {"frame_idx": f, "court_ft": pt, "pixel": balls[2]["pixel"], "recovered_height_turn": True,
+                  "projected_ft": list(projected), "line_margin_ft": margin}
+        if weak_approach:
+            result["weak_approach"] = True
+        if estimates:
+            result["floor_estimates_ft"] = [round(zero, 3) for zero in estimates]
+        yield result
+
+
+def _terminal_pair(track, ground, frames, court, fps):
+    """Recover an omitted first or second bounce without replacing a labeled contact."""
+    if not ground:
+        end = track[-1][0]
+        recent = [(f, p) for f, p in track if elapsed(frames, f, end, fps) <= 3.6]
+        turns = list(observed_floor_turns(recent, frames, court, fps))
+        return turns if len(turns) == 2 else []
+    if not ground[-1].get("pixel"):
+        return ground
+    # Center the search on the recorded bounce, even if dead time follows.
+    last = int(ground[-1]["frame_idx"])
+    local = [(f, p) for f, p in track if elapsed(frames, min(f, last), max(f, last), fps) <= 1.5]
+    turns = list(observed_floor_turns(local, frames, court, fps))
+    for turn in turns:
+        if .24 <= elapsed(frames, last, turn["frame_idx"], fps) <= 1.25:
+            return [*ground, turn]
+    if len(ground) == 1 or _side(ground[-2]["court_ft"]) != _side(ground[-1]["court_ft"]):
+        previous = int(ground[-2]["frame_idx"]) if len(ground) > 1 else track[0][0]-1
+        first = [t for t in turns if t["frame_idx"] > previous
+                 and .24 <= elapsed(frames, t["frame_idx"], last, fps) <= 1.25]
+        if len(first) == 1:
+            return [*ground[:-1], first[0], ground[-1]]
+    return ground
+
+
 def detect_double_bounce(
     track: List[Tuple[int, List[float]]],
     bounces: List[Dict[str, Any]],
@@ -225,12 +345,14 @@ def detect_double_bounce(
       - Paddle hits between the two bounces.
       - Temporary ball disappearances (never infers a bounce from a gap alone).
     """
-    if not track or not bounces or fps <= 0:
+    if not track or bounces is None or fps <= 0:
         return None
     ground = sorted(
         (b for b in bounces if b.get("is_ground_bounce", True) and b.get("court_ft") and int(b["frame_idx"]) in frames),
         key=lambda b: int(b["frame_idx"]),
     )
+    if crossed_fn is not None:
+        ground = _terminal_pair(track, ground, frames, court, fps)
     if len(ground) < 2:
         return None
 
@@ -324,6 +446,14 @@ def detect_double_bounce(
         hop = passive_hop(frames, f1, f2, receiver, fps, paddle_reach=paddle_reach_points)
         if hop is None:
             continue
+
+        if b1.get("recovered_height_turn") or b2.get("recovered_height_turn"):
+            if not hop["gravity_supported"] or any(f2 < int(h["frame_idx"]) <= f2 + 0.1 * fps for h in paddle_hits):
+                continue
+            hop["recovered_height_turn"] = True
+            hop["recovered_frames"] = [b["frame_idx"] for b in (b1, b2) if b.get("recovered_height_turn")]
+            if b2.get("floor_estimates_ft"):
+                hop["floor_estimates_ft"] = b2["floor_estimates_ft"]
 
         # Verify b2 is near the end of play (or followed only by dead bounces / relaxation)
         relax_score, _ = post_event_relaxation(frames, f2, end, fps)

@@ -18,6 +18,7 @@ from pbbase.rules.rally_boundaries import elapsed
 from pbbase.rules.shot_replay import direct_pixels, player_occlusion, subsequent_pixels
 from pbbase.rules.volley_replay import _overhead_near_hit
 from pbbase.tracking.replay import seek_replay_frame
+from pbbase.tracking.pose_contact import paddle_reach_points
 
 
 def _dead_rebounds(tail, frames, fps, top, height, *, sideways=False):
@@ -630,6 +631,135 @@ def _highres_far_mesh_check(path, frames, projection, impact_frame, x, top, base
         if max(ys_mesh) >= top + 0.45 * h and max(xs_mesh) - min(xs_mesh) <= 0.65 * h:
             result["mesh_drop_confirmed"] = True
     return result
+
+
+def _possible_mesh_touch(hit, frames, impact, fps):
+    """Distinguish a foreground box overlap from a reachable paddle."""
+    f = hit["frame_idx"]
+    if not hit.get("upward_reversal") or abs(f-impact) > .22*fps:
+        return True
+    row = frames[f]
+    pixel = (row.get("ball") or {}).get("pixel")
+    if not pixel:
+        return True
+    checked = False
+    for player in row.get("players", []):
+        box = player.get("box")
+        pose_frame = player.get("pose_frame_idx", f)
+        if not box or player.get("is_coasting") or pose_frame is None or abs(pose_frame-f) > 1:
+            continue
+        reach = paddle_reach_points(player)
+        if any(dist(pixel, pt) <= .20*(box[3]-box[1]) for pt in reach):
+            return True
+        if (player.get("id") is not None and player["id"] == hit.get("player_id")
+                and len(reach) == 4):
+            checked = True
+    return not checked and (hit.get("pose_swing_score") or 0) > 0
+
+
+def far_mesh_runout(track, bounces, frames, projection, fps, hits):
+    """Recognize a far return rattling down the mesh behind a near player.
+
+    The reconstructed depth can jump across the foreground player. Require
+    a far-side launch and three shrinking, directly visible low turns. Only
+    the lateral path may be linked through one verified player obstruction.
+    """
+    if not track or not projection or fps <= 0:
+        return None
+    end = track[-1][0]
+    if subsequent_pixels(frames, end, round(.65*fps)):
+        return None
+    pixels = [(f, p) for f, p in direct_pixels(track, frames, since=end-round(3*fps))
+              if not frames[f]["ball"].get("continuity_recovered")]
+    if len(pixels) < 18 or pixels[-1][0] != end:
+        return None
+    # Normalize against the tape and foot of the net at each column.
+    depths = []
+    for f, (x, y) in reversed(pixels):
+        section = _net_section(projection, x)
+        ball = frames[f]["ball"]
+        if (not section or section[1]-section[0] < 30 or ball.get("coast_frame")
+                or ball.get("track_id") is None):
+            break
+        depths.append((y-section[0])/(section[1]-section[0]))
+    depths.reverse()
+    if len(depths) < 18:
+        return None
+    pixels = pixels[-len(depths):]
+    above = max((i for i, z in enumerate(depths) if z < 0), default=-1)
+    if above < 5 or len(depths)-above < 13:
+        return None
+    entry = above+1
+    impact, (x, _) = pixels[entry]
+    top, base = _net_section(projection, x)
+    h = base-top
+    launch = above
+    while launch and depths[launch-1] <= depths[launch]+.015:
+        launch -= 1
+    origin, point = pixels[launch]
+    if (depths[launch] > -.65 or above-launch < 5 or not .15 <= elapsed(frames, origin, impact, fps) <= .8
+            or _player_sides(frames[origin], point) != {"B"}
+            or (frames[origin]["ball"].get("court_ft") or (0, 22))[1] >= CourtGeometry.NET_Y_FT-5
+            or any(int(b["frame_idx"]) >= origin for b in bounces)
+            or any(frames.get(i, {}).get("camera_cut") or frames.get(i, {}).get("court_visible") is False
+                   for i in range(origin, end+1))):
+        return None
+    if any(origin < a["frame_idx"] <= end and _possible_mesh_touch(a, frames, impact, fps)
+           for a in hits):
+        return None
+    if (min(depths[entry+1:]) < .13 or max(depths[entry:]) > .95
+            or not .8 <= elapsed(frames, impact, end, fps) <= 2.3):
+        return None
+    direction = 1 if pixels[-1][1][0] > x else -1
+    if not .45*h <= abs(pixels[-1][1][0]-x) <= 2*h:
+        return None
+    hidden = None
+    for i in range(launch, len(pixels)-1):
+        (f, p), (g, q) = pixels[i:i+2]
+        dt = elapsed(frames, f, g, fps)
+        switch = frames[f]["ball"]["track_id"] != frames[g]["ball"]["track_id"]
+        if dt <= 0 or dist(p, q) > h*(8*dt+.06) or direction*(q[0]-p[0]) < -.025*h:
+            return None
+        if dt > .13 or switch:
+            if (hidden or i < entry+3 or dt > .4 or i+3 >= len(pixels)
+                    or abs(depths[i+1]-depths[i]) > .15
+                    or not player_occlusion((f, p), (g, q), frames, "A")):
+                return None
+            # Verify both sides continue moving across the same strip.
+            speeds = [(pixels[b][1][0]-pixels[a][1][0])*direction /
+                      (h*elapsed(frames, pixels[a][0], pixels[b][0], fps))
+                      for a, b in ((i-2, i), (i, i+1), (i+1, i+3))]
+            if min(speeds) < .15 or max(speeds) > 4*min(speeds):
+                return None
+            hidden = (f, g)
+    if not hidden:
+        return None
+    lows = []
+    for i in range(entry+1, len(depths)-2):
+        if (depths[i] > max(depths[i-1], depths[i+1])
+                and depths[i]-max(depths[i-2], depths[i+2]) >= max(.04, 3/h)
+                and elapsed(frames, pixels[i-2][0], pixels[i+2][0], fps) <= .25):
+            lows.append(i)
+    if len(lows) < 3:
+        return None
+    first, second, third = lows[:3]
+    f1, f2, f3 = (pixels[i][0] for i in lows[:3])
+    if (not .55 <= depths[first] <= .93 or not f1 < hidden[0] < hidden[1] < f2
+            or depths[first]-depths[second] < .05 or depths[second]-depths[third] < .04
+            or min(depths[first:]) < depths[first]-.45
+            or not .14 <= elapsed(frames, f2, f3, fps) <= .5
+            or max(depths[third:]) > depths[third]+.03):
+        return None
+    relax, _ = post_event_relaxation(frames, f1, end, fps)
+    if relax < .45:
+        return None
+    return (impact, "A", "NET_FAULT"), {
+        "net_mesh_contact": True, "net_rebound": True, "net_drop_frame": f1,
+        "second_rebound_frame": f2, "far_mesh_runout": {
+            "launch_frame": origin, "occlusion": list(hidden), "turns": [f1, f2, f3],
+            "player_relaxation": relax,
+        },
+    }
 
 
 def far_side_net_fault(track, bounces, frames, projection, fps, path=None,

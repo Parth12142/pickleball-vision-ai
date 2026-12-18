@@ -88,10 +88,11 @@ def playlist(root, manifest):
             print(os.path.relpath(root / "clips" / name, manifest.parent), file=stream)
 
 
-def evaluate(root, manifest, *, telemetry_dir=None):
+def evaluate(root, manifest, *, telemetry_dir=None, replay=False):
     """Score each labeled video once. An event can only match one reviewed frame per rule."""
     sys.path.insert(0, str(ROOT))
     from pbbase.rules.basic_scoring import score_clip_rallies
+    from pbbase.feedback_store import ReviewFeedback
 
     grouped = defaultdict(list)
     with manifest.open(newline="", encoding="utf-8-sig") as file:
@@ -119,7 +120,11 @@ def evaluate(root, manifest, *, telemetry_dir=None):
         data = json.loads(source.read_bytes())
         if Path(data["video_path"]).name != video.name:
             raise ValueError(f"Telemetry mismatch: {clip}")
-        _, decisions = score_clip_rallies(data, automatic_doubles=True, starting_state_known=False)
+        _, decisions = score_clip_rallies(data, automatic_doubles=True, starting_state_known=False,
+                                          video_path=video if replay else None,
+                                          review_feedback=ReviewFeedback([], {}, {}, 0))
+        cues = [d["frame_idx"] for d in decisions if not d.get("winner_team")
+                and (d.get("temporal_replay") or {}).get("next_turn")]
         calls = {(d["fault_type"], d["frame_idx"]) for d in decisions if d.get("winner_team")}
         calls.update((c["fault_type"], c["frame_idx"]) for d in decisions for c in d.get("rule_checks", [])
                      if c["rule"] == "nvz" and c["status"] == "candidate" and not c["archived_projection"])
@@ -146,6 +151,8 @@ def evaluate(root, manifest, *, telemetry_dir=None):
                 continue
             actual = row["label"].strip().lower() == "yes"
             detected = any(r == rule and abs(t(f) - t(frame)) <= 0.10 for r, f in calls)
+            if replay and not detected and rule == "DOUBLE_BOUNCE" and any(abs(t(i)-t(frame)) <= .10 for i in cues):
+                counts[rule]["positive_review" if actual else "negative_review"] += 1
             counts[rule][("tp" if actual else "fp") if detected else ("fn" if actual else "tn")] += 1
     for rule, c in sorted(counts.items()):
         tp, fp, tn, fn = (c[name] for name in ("tp", "fp", "tn", "fn"))
@@ -154,7 +161,9 @@ def evaluate(root, manifest, *, telemetry_dir=None):
         fpr = fp / (fp + tn) if fp + tn else None
         print(json.dumps(dict(rule=rule, tp=tp, fp=fp, tn=tn, fn=fn, precision=precision,
                               missing_foot_measurement=c["missing_foot_measurement"],
-                              recall=recall, false_positive_rate=fpr)))
+                              recall=recall, false_positive_rate=fpr,
+                              **({"temporal_reviews": {"positive": c["positive_review"],
+                                                       "negative": c["negative_review"]}} if replay else {}))))
 
 
 if __name__ == "__main__":
@@ -164,10 +173,11 @@ if __name__ == "__main__":
     parser.add_argument("--csv", type=Path)
     parser.add_argument("--telemetry-dir", type=Path,
                         help="Prefer refreshed tracks for evaluation, falling back to output-JSON.")
+    parser.add_argument("--replay", action="store_true", help="Use the source video, with saved feedback disabled.")
     args = parser.parse_args()
     manifest = args.csv or args.root / "reports" / "step5_review.csv"
     if args.action == "evaluate":
-        evaluate(args.root, manifest, telemetry_dir=args.telemetry_dir)
+        evaluate(args.root, manifest, telemetry_dir=args.telemetry_dir, replay=args.replay)
     elif args.telemetry_dir is not None:
         parser.error("--telemetry-dir requires evaluate")
     else:

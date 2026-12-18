@@ -1,0 +1,78 @@
+{
+  "mode": "single-camera automatic doubles, no feedback, no saved calibration, no cached tracks",
+  "scope": "diagnostic development examples",
+  "runs": [
+    {
+      "clip": "upload_2eef4ffd68f1417cc9d25549.mp4",
+      "frame_count": 341,
+      "frames_with_ball": 306,
+      "windows": [
+        [
+          0,
+          330
+        ]
+      ],
+      "decisions": [
+        {
+          "frame_idx": 330,
+          "winner_team": "B",
+          "fault_type": "UNRETURNED_WINNER"
+        }
+      ]
+    },
+    {
+      "clip": "upload_40f2f01de3ce33bf45e77737.mp4",
+      "frame_count": 221,
+      "frames_with_ball": 184,
+      "windows": [
+        [
+          61,
+          189
+        ]
+      ],
+      "decisions": [
+        {
+          "frame_idx": 183,
+          "winner_team": "B",
+          "fault_type": "NET_FAULT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_a282e1234439a2bc0d858bab.mp4",
+      "frame_count": 242,
+      "frames_with_ball": 224,
+      "windows": [
+        [
+          0,
+          236
+        ]
+      ],
+      "decisions": [
+        {
+          "frame_idx": 236,
+          "winner_team": null,
+          "fault_type": "REVIEW"
+        }
+      ]
+    },
+    {
+      "clip": "upload_a5092de89618c461055d9db3.mp4",
+      "frame_count": 254,
+      "frames_with_ball": 225,
+      "windows": [
+        [
+          47,
+          242
+        ]
+      ],
+      "decisions": [
+        {
+          "frame_idx": 242,
+          "winner_team": "B",
+          "fault_type": "NET_FAULT"
+        }
+      ]
+    }
+  ]
+}

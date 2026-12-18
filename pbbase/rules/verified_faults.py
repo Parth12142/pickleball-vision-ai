@@ -1,10 +1,11 @@
 """Opening and volley rules for a single calibrated rally, in presentation order."""
 
-from math import isfinite
+from math import dist, isfinite
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry as Court
 from pbbase.rules.scoring_fsm import SERVICE_QUADRANT_BOUNDS_FT
-from pbbase.rules.serve_landing import _serving_box
+from pbbase.rules.net_recovery import _player_sides
+from pbbase.rules.serve_landing import _landing_projection, _serving_box
 
 NET = Court.NET_Y_FT
 KITCHEN = Court.NVZ_DEPTH_FT
@@ -63,7 +64,58 @@ def classify_service_landing(receiver, box, landing):
             "inside_box": distance >= 0 and distances["kitchen"] > 0}
 
 
-def _serve_check(frames, start, ground, hits, fps, server, fit):
+def _observed_service_return(frames, bounce, box, court, end, fps):
+    """Corroborate a low rebound well inside the box and a continuous return."""
+    f = int(bounce["frame_idx"])
+    projection = _landing_projection(court, bounce.get("pixel"))
+    if not projection:
+        return None
+    xy, margin, _ = projection
+    check = classify_service_landing(*box, {"court_xy_ft": xy, "uncertainty_ft": margin})
+    if not check or check["status"] != "legal":
+        return None
+    low = _direct(frames[f])
+    height = low.get("height_ft")
+    tid = low.get("track_id")
+    if (dist(low["pixel"], bounce["pixel"]) > 6 or dist(xy, bounce["court_ft"]) > margin
+            or tid is None or not _number(height) or not 0 <= height <= .5
+            or _player_sides(frames[f], low["pixel"])):
+        return None
+    receiver = box[0]
+    reached = False
+    recross = []
+    for i in range(f - 2, min(end, f + round(1.4 * fps)) + 1):
+        row = frames.get(i, {})
+        ball = _direct(row)
+        xy = ball.get("court_ft")
+        if (row.get("camera_cut") or row.get("court_visible") is False
+                or ball.get("track_id") != tid or ball.get("coast_frame")
+                or ball.get("continuity_recovered") or not _point(xy)):
+            return None
+        if i > f - 2 and not 0 < _time(frames, i, fps) - _time(frames, i - 1, fps) <= .11:
+            return None
+        if i <= f + 2:
+            if i != f and (ball["pixel"][1] >= low["pixel"][1]
+                           or not _number(ball.get("height_ft")) or ball["height_ft"] <= height):
+                return None
+            continue
+        depth = (xy[1] - NET) * (1 if receiver == "B" else -1)
+        if depth < -KITCHEN and _player_sides(row, ball["pixel"]) == {receiver}:
+            reached = True
+        if depth <= 2:
+            recross.clear()
+        elif reached:
+            recross.append(depth)
+            if len(recross) == 3:
+                if not recross[0] < recross[1] < recross[2]:
+                    return None
+                check.update(frame_idx=f, return_frame=i, verification="observed_rebound_and_return",
+                             basis="A low rebound inside the service box was followed by a tracked return.")
+                return check
+    return None
+
+
+def _serve_check(frames, start, ground, hits, fps, server, fit, *, court, end):
     if not ground:
         return None
     bounce = ground[0]
@@ -85,6 +137,15 @@ def _serve_check(frames, start, ground, hits, fps, server, fit):
         return None
     landing = physics.get("landing_3d") or {}
     t, vz = landing.get("t_land"), landing.get("vz_land_ft_s")
+    # A poorly constrained extrapolation can place the landing well after
+    # a measured rebound. Never use continued play alone to clear a line call.
+    sigma = landing.get("uncertainty_ft")
+    if (not physics.get("is_clearly_airborne") and physics.get("is_ground_contact_supported")
+            and _number(t) and t - _time(frames, f, fps) > .12
+            and _number(vz) and vz < 0 and _number(sigma) and sigma >= 3):
+        result = _observed_service_return(frames, bounce, box, court, end, fps)
+        if result:
+            return result
     if (physics.get("is_clearly_airborne") or not physics.get("is_ground_contact_supported")
             or not _number(t) or abs(t - _time(frames, f, fps)) > 0.12
             or not _number(vz) or vz >= 0):
@@ -251,7 +312,9 @@ def _resolve(rows, checks, enable_nvz_faults):
             opening = any(r.get("fault_type") in ("SERVE_FAULT", "OUT_OF_BOUNDS")
                           and r["frame_idx"] == f for r in rows)
             if check["status"] == "review":
-                if opening or linked or not any(r.get("winner_team") for r in rows):
+                if (opening or linked or any("tape_approach_frame" in r or "occluded_return" in r
+                                             or "tape_recoil_frame" in r for r in rows)
+                        or not any(r.get("winner_team") for r in rows)):
                     note = check.get("basis", "The service landing overlaps the 3D line margin.")
                     return [_replacement(rows, check, checks[:i + 1], note)]
             if check["status"] == "legal":
@@ -288,6 +351,37 @@ def _resolve(rows, checks, enable_nvz_faults):
     return rows
 
 
+def _disputed_opening(frames, hits, start, check, end, fps):
+    """An inferred serve between opposing hits may itself be a return."""
+    fault = check["frame_idx"]
+    if (check.get("fault_type") not in ("SERVE_VOLLEY_FAULT", "RETURN_VOLLEY_FAULT")
+            or end <= fault or not frames.get(start)):
+        return False
+    server = check["winner_team"] if check["fault_type"] == "SERVE_VOLLEY_FAULT" else check["team"]
+    track_id = _direct(frames[start]).get("track_id")
+    if track_id is None:
+        return False
+    direct = [h for h in hits if h.get("team") in ("A", "B") and h.get("player_id") is not None
+              and h.get("verified") is not False and _direct(frames[h["frame_idx"]]).get("track_id") == track_id]
+    before = next((h["frame_idx"] for h in reversed(direct)
+                   if h["frame_idx"] < start and h["team"] != server), None)
+    after = next((h["frame_idx"] for h in direct
+                  if fault < h["frame_idx"] <= end and h["team"] != check["team"]), None)
+    if (before is None or after is None or not 0 < _time(frames, start, fps) - _time(frames, before, fps) <= 1.5
+            or not 0.12 <= _time(frames, after, fps) - _time(frames, fault, fps) <= 1.5):
+        return False
+    previous = before
+    for f in range(before + 1, after + 1):
+        row = frames.get(f, {})
+        if row.get("camera_cut"):
+            return False
+        if ball := _direct(row):
+            if ball.get("track_id") != track_id or not 0 < _time(frames, f, fps) - _time(frames, previous, fps) <= 0.2:
+                return False
+            previous = f
+    return True
+
+
 def apply_verified_rules(telemetry, decisions, frames, starts, observed_serves, fps, *,
                          contacts, fit=None, enable_nvz_faults=False):
     """Run after rally merging, before trimming. Group linked cards for a single award."""
@@ -317,9 +411,20 @@ def apply_verified_rules(telemetry, decisions, frames, starts, observed_serves, 
             h.get("team") == server and h.get("verified") is not False and h.get("player_id") is not None
             and h["frame_idx"] - start <= round(0.12 * fps) for h in local)
         # A baseline return in a mid-rally excerpt can look like a serve.
-        serve = _serve_check(frames, start, bounces, local, fps, server, fit) if observed and server else None
+        serve = (_serve_check(frames, start, bounces, local, fps, server, fit,
+                              court=telemetry["court"], end=end) if observed and server else None)
         checks = [serve] if serve else []
         checks.extend(volley_checks(frames, start, server if observed else None, local, bounces, fps,
                                     court=telemetry.get("court")))
+        if (checks and not (serve and serve.get("fault_type"))
+                and _disputed_opening(frames, hits, start, checks[-1], end, fps)):
+            # Preserve the full playback window. Continued play by itself
+            # cannot establish whether a volley was legal.
+            check = checks[-1]
+            check["status"] = "review"
+            result.append(_replacement(rows, check, checks,
+                                       "Opposing hits before and after this opening suggest a live return. "
+                                       "Check the serve and volley before awarding a point."))
+            continue
         result.extend(_resolve(rows, checks, enable_nvz_faults) if checks else rows)
     return sorted(result, key=lambda r: r["frame_idx"])

@@ -57,12 +57,14 @@ def extend_track(images, stream, seed, direction, fps, max_seconds=0.6):
             return []
         row = stream[i]
         pixel = observed_pixel(row)
-        if row.get("camera_cut") or (row.get("ball") or {}).get("track_id") != ball.get("track_id"):
+        if row.get("camera_cut") or row.get("court_visible") is False:
             return []
         if not pixel or row["ball"].get("coast_frame"):
             if k == 0:
                 return []
             continue
+        if row["ball"].get("track_id") != ball.get("track_id"):
+            return []
         track.append((i, pixel))
         if len(track) == 4:
             break
@@ -74,7 +76,8 @@ def extend_track(images, stream, seed, direction, fps, max_seconds=0.6):
     for k in range(1, limit + 1):
         i = seed + k * direction
         if (not 0 <= i < len(stream) or abs(times[i] - times[seed]) > max_seconds
-                or stream[i].get("camera_cut") or observed_pixel(stream[i]) is not None
+                or stream[i].get("camera_cut") or stream[i].get("court_visible") is False
+                or observed_pixel(stream[i]) is not None
                 or any(j not in images for j in (i - offset, i, i + offset))):
             break
         first, p = track[-4]

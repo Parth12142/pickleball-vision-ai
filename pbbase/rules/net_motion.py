@@ -792,3 +792,62 @@ def recover_net_drop(track, bounces, frames, projection, fps, video_path, *, evi
         if impact is not None:
             return min(impact, track[-1][0]), "B"
     return _rebound_across_gap(video_path, pixels, frames, projection, bounces, fps)
+
+
+def tape_recoil_frame(images, projection, first, contact, last, x):
+    """Check for a shared tape impulse on both sides of a descending ball.
+
+    Track subpixel motion relative to the net base. Exclude the ball itself
+    and require a quiet lead-in, deflection away from camera and recoil.
+    """
+    section = _net_section(projection, x)
+    if not section or contact - first < 3 or last - contact < 3:
+        return None
+    h = section[1] - section[0]
+    points = []
+    for side in (-1, 1):
+        for depth in (0, .9):
+            for offset in np.linspace(.45, 1.55, 18):
+                u = x + side * offset * h
+                local = _net_section(projection, u)
+                if not local:
+                    return None
+                points.append((u, round(local[0]) + h * depth))
+    pts = np.array(points, dtype=np.float32)
+    if first not in images:
+        return None
+    ref = cv2.cvtColor(images[first], cv2.COLOR_BGR2GRAY)
+    if np.any(pts < 10) or np.any(pts >= np.array(ref.shape[::-1]) - 10):
+        return None
+    impulse = None
+    recoil = 0
+    for i in range(first + 1, last + 1):
+        if i not in images:
+            return None
+        current = cv2.cvtColor(images[i], cv2.COLOR_BGR2GRAY)
+        if current.shape != ref.shape:
+            return None
+        moved, status, error = cv2.calcOpticalFlowPyrLK(ref, current, pts, None, winSize=(15, 9), maxLevel=1)
+        if moved is None:
+            return None
+        dy = (moved - pts)[:, 1].reshape(2, 2, -1)
+        good = ((status == 1) & (error <= 20)).reshape(dy.shape)
+        if np.min(good.sum(axis=2)) < 10:
+            if i <= contact:
+                return None
+            continue
+        shifts = np.nanmedian(np.where(good, dy, np.nan), axis=2)
+        tape = shifts[:, 0] - shifts[:, 1]
+        if not np.all(np.isfinite(tape)) or np.max(np.abs(shifts[:, 1])) > .10:
+            return None
+        if i <= contact:
+            if np.max(np.abs(tape)) > .04:
+                return None
+        elif impulse is None:
+            if max(tape) < -.075 and min(tape) < -.13:
+                impulse = i
+            elif max(tape) > .10:
+                return None
+        elif min(tape) > .075:
+            recoil += 1
+    return impulse if recoil >= 2 else None

@@ -656,7 +656,8 @@ def recover_open_track_tails(
 
                 players_f = telemetry_stream[f].get("players", [])
                 local_players = [
-                    {"box": [b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0]}
+                    {"box": [b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0],
+                     "is_coasting": p.get("is_coasting", False)}
                     for p in players_f
                     if (b := p.get("box")) and len(b) == 4
                 ]
@@ -677,7 +678,9 @@ def recover_open_track_tails(
                     patch_fg = fg[my0:my1, mx0:mx1]
                     if patch_fg.size == 0 or int(patch_fg.max()) < 16:
                         continue
-                    if BallTrajectoryTracker._is_achromatic_player_decoy(crop, lcx, lcy, local_players):
+                    if BallTrajectoryTracker._is_achromatic_player_decoy(
+                        crop, lcx, lcy, local_players, det.get("box")
+                    ):
                         continue
                     gx, gy = float(x0 + lcx), float(y0 + lcy)
                     d_cur = dist((gx, gy), cur_pt)

@@ -344,6 +344,220 @@ def _occluding_player_box(
     return best_box
 
 
+def _complete_short_chain(chain, images, stream, left, right, times, scale):
+    """Check one missing or color-only point between measured detections.
+
+    Accept an image measurement only if the local velocity, the wider flight
+    and a unique two-sided motion peak agree. Never replace neural detections.
+    """
+    if (not 4 <= right-left <= 9 or left < 2 or right+2 >= len(stream)
+            or times[right]-times[left] > .25):
+        return chain
+    neural = {i: node["pt"] for i, node in chain if node["kind"] == "neural"}
+    holes = [i for i in range(left+1, right) if i not in neural]
+    if len(holes) != 1:
+        return chain
+    f = holes[0]
+    if any(i not in images for i in (f-1, f, f+1)):
+        return chain
+    if any(stream[i].get("camera_cut") or stream[i].get("court_visible") is False
+           for i in range(left-2, right+3)):
+        return chain
+    tid = (stream[left].get("ball") or {}).get("track_id")
+    for i in (left-2, left-1, left, right, right+1, right+2):
+        ball = stream[i].get("ball") or {}
+        if (tid is None or ball.get("track_id") != tid or not observed_pixel(stream[i])
+                or ball.get("coast_frame") or ball.get("continuity_recovered")):
+            return chain
+        neural[i] = observed_pixel(stream[i])
+    # Abrupt reversals near a paddle or the floor need a separate contact check.
+    a, b = np.array(neural[f-1]), np.array(neural[f+1])
+    span = times[f+1]-times[f-1]
+    if not 0 < span <= .13 or dist(a, b) < max(5, 6*scale):
+        return chain
+    target = a + (b-a)*((times[f]-times[f-1])/span)
+    indices = sorted(neural)
+    t = np.array([times[i]-times[f] for i in indices])
+    xy = np.array([neural[i] for i in indices])
+    accel, velocity, center = np.polyfit(t, xy, 2)
+    residual = xy - (center + t[:, None]*(velocity + t[:, None]*accel))
+    tol = max(3, 4*scale)
+    if (np.max(np.linalg.norm(residual, axis=1)) > 1.5*tol
+            or np.mean(np.sum(residual**2, axis=1)) > (.65*tol)**2 or dist(center, target) > tol
+            or np.linalg.norm(accel) > 3000*scale or np.dot(velocity, b-a) <= 0):
+        return chain
+
+    x, y = map(round, target)
+    r = round(5*tol)
+    h, w = images[f].shape[:2]
+    if not (r <= x < w-r and r <= y < h-r):
+        return chain
+    prev, cur, nxt = [cv2.cvtColor(images[j][y-r:y+r+1, x-r:x+r+1], cv2.COLOR_BGR2GRAY)
+                      for j in (f-1, f, f+1)]
+    heat = cv2.GaussianBlur(cv2.subtract(cur, np.maximum(prev, nxt)), (5, 5), 1)
+    peak = int(heat[r-3:r+4, r-3:r+4].max())
+    if peak < 16 or peak < 3*np.std(heat):
+        return chain
+    mask = heat >= max(10, .55*peak)
+    _, _, stats, centers = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
+    spots = []
+    for (u, v, bw, bh, area), (cx, cy) in zip(stats[1:], centers[1:]):
+        pt = (float(x-r+cx), float(y-r+cy))
+        if (min(bw, bh) < 2 or max(bw, bh) > 4*tol or area < 4 or area > 8*tol**2
+                or cur[round(cy), round(cx)] < 125 or dist(pt, target) > tol
+                or dist(pt, center) > tol):
+            continue
+        bx, by = int(x-r+u), int(y-r+v)
+        spots.append(dict(pt=pt, kind="bidirectional_motion", conf=.18,
+                          box=[bx, by, bx+int(bw), by+int(bh)]))
+    if len(spots) != 1:
+        return chain
+    existing = dict(chain)
+    if f in existing:
+        # Only recenter a blurred color blob if it overlaps the observed
+        # motion, is off the path, and the new peak is substantially closer.
+        old = existing[f]["pt"]
+        new = spots[0]["pt"]
+        if (existing[f]["kind"] != "color" or peak < 35 or dist(old, new) > 2.5*tol
+                or dist(old, target) <= tol or dist(new, target) >= .65*dist(old, target)):
+            return chain
+    existing[f] = spots[0]
+    return sorted(existing.items())
+
+
+def _short_gap_motion(images, stream, left, right, times, scale):
+    """Recover compact moving highlights through a short mesh or player overlap.
+
+    Require three direct observations on each side, one consistent flight and
+    independent contrast against both neighboring frames. Never fill a frame
+    from the fit alone or connect different IDs using this fallback.
+    """
+    if (left < 2 or right+2 >= len(stream) or not 3 <= right-left <= 13
+            or not 0 < times[right]-times[left] <= .60
+            or any(i not in images for i in range(left, right+1))):
+        return []
+    if any(stream[i].get("camera_cut") or stream[i].get("court_visible") is False
+           for i in range(left-2, right+3)):
+        return []
+    long_gap = right-left > 9 or times[right]-times[left] > .25
+    anchors = [left-2, left-1, left, right, right+1, right+2]
+    balls = [stream[i].get("ball") or {} for i in anchors]
+    tid = balls[0].get("track_id")
+    if tid is None or any(not observed_pixel(stream[i]) or b.get("track_id") != tid
+                          or b.get("coast_frame") or b.get("continuity_recovered")
+                          for i, b in zip(anchors, balls)):
+        return []
+    t = np.array([times[i]-times[left] for i in anchors])
+    xy = np.array([b["pixel"] for b in balls])
+    if dist(xy[2], xy[3]) < max(9, 3*(right-left)*scale):
+        return []
+    # Perspective changes horizontal speed as the ball moves in depth.
+    ax, vx, x0 = np.polyfit(t, xy[:, 0], 2)
+    a, vy, y0 = np.polyfit(t, xy[:, 1], 2)
+    tol = max(2.5, 4*scale)
+    if (abs(ax) > 2100*scale or not -1100*scale <= a <= 3000*scale
+            or np.max(np.hypot(xy[:, 0]-x0-vx*t-ax*t*t, xy[:, 1]-y0-vy*t-a*t*t)) > tol):
+        return []
+    radius = round(tol*3)
+    h, w = images[left].shape[:2]
+    result = []
+    for i in range(left+1, right):
+        dt = times[i]-times[left]
+        x, y = x0+vx*dt+ax*dt*dt, y0+vy*dt+a*dt*dt
+        u, v = round(x), round(y)
+        if not radius <= u < w-radius or not radius <= v < h-radius:
+            continue
+        prev, cur, nxt = [cv2.cvtColor(images[j][v-radius:v+radius+1, u-radius:u+radius+1],
+                                       cv2.COLOR_BGR2GRAY) for j in range(i-1, i+2)]
+        contrast = cv2.subtract(cur, np.maximum(prev, nxt))
+        mask = ((contrast >= 22) & (cur >= 135)).astype(np.uint8)
+        _, _, stats, centers = cv2.connectedComponentsWithStats(mask)
+        candidates = []
+        for (l, top, bw, bh, area), (cx, cy) in zip(stats[1:], centers[1:]):
+            pt = (float(u-radius+cx), float(v-radius+cy))
+            if (not 3 <= area <= 8*tol**2 or min(bw, bh) < 2 or max(bw, bh) > 3*tol
+                    or dist(pt, (x, y)) > tol or contrast[round(cy), round(cx)] < 30):
+                continue
+            bx, by = int(u-radius+l), int(v-radius+top)
+            candidates.append(dict(pt=pt, kind="bidirectional_motion", conf=.18,
+                                   box=[bx, by, bx+int(bw), by+int(bh)]))
+        if len(candidates) == 1:
+            spot = candidates[0]
+            if long_gap and BallTrajectoryTracker._is_achromatic_player_decoy(
+                    images[i], *spot["pt"], stream[i].get("players"), spot["box"]):
+                continue
+            result.append((i, spot))
+    # Over longer spans insist on visible support throughout the trajectory.
+    # Do not bridge a full occlusion based on the two fitted endpoints.
+    coverage = .75 if long_gap else .6
+    if len(result) < max(2, coverage*(right-left-1)):
+        return []
+    if len(result) < right-left-1:
+        # In a partial chain a white cap or lettering can supply the only
+        # companion to a genuine green ball. Require consistent color at a
+        # player overlap when another recovered center is clearly green.
+        green = []
+        for i, node in result:
+            x, y = map(round, node["pt"])
+            core = images[i][y-1:y+2, x-1:x+2].astype(np.int16)
+            green.append(np.median(core[:, :, 1]-core[:, :, 0]))
+        if max(green) > 70 and any(
+                color < 10 and any(p.get("box") and p["box"][0] <= node["pt"][0] <= p["box"][2]
+                                   and p["box"][1]-3 <= node["pt"][1] <= p["box"][3]
+                                   for p in stream[i].get("players", []))
+                for (i, node), color in zip(result, green)):
+            return []
+    # A tiny moving shirt detail can line up with a larger highlight.
+    areas = [(r-l)*(b-t) for _, node in result for l, t, r, b in [node["box"]]]
+    if max(areas) > 4*min(areas):
+        return []
+    points = [(left, xy[2]), *((i, n["pt"]) for i, n in result), (right, xy[3])]
+    for (i, p), (j, q) in zip(points, points[1:]):
+        dt = times[j]-times[i]
+        if long_gap and not 0 < dt <= .12:
+            return []
+        mid = times[j]+times[i]-2*times[left]
+        step = np.array([vx+ax*mid, vy+a*mid])*dt
+        if np.dot(np.subtract(q, p), step) <= 0 or dist(q, p+step) > tol:
+            return []
+    return result
+
+
+def _attach_chain(chain, left, right, times, scale):
+    """Assign only the connected prefixes and suffixes to their respective anchors."""
+    points = [left, *((i, node["pt"]) for i, node in chain), right]
+    breaks = []
+    for (i, a), (j, b) in zip(points, points[1:]):
+        dt = times[j] - times[i]
+        if dt > .20 or dist(a, b) > scale * (4 + 2460 * dt):
+            breaks.append((i, j))
+    if not breaks:
+        return {i: 0 for i, _ in chain}, True
+    return {i: int(i >= breaks[-1][1]) for i, _ in chain
+            if i <= breaks[0][0] or i >= breaks[-1][1]}, False
+
+
+def _join_segment(stream, start, original, replacement, times, scale):
+    """Do not propagate a relabel across a cut, long dropout or teleport."""
+    previous = start
+    for i in range(start, len(stream)):
+        row = stream[i]
+        if (row.get("court_visible") is False or row.get("camera_cut")
+                or i - previous > 4 or times[i] - times[previous] > .20):
+            break
+        ball = row.get("ball")
+        if not ball:
+            continue
+        if ball.get("track_id") != original:
+            break
+        a, b = observed_pixel(stream[previous]), observed_pixel(row)
+        if a and b and dist(a, b) > scale * (4 + 2460 * (times[i] - times[previous])):
+            break
+        ball["track_id"] = replacement
+        if b:
+            previous = i
+
+
 def recover_track_continuity(
     video_path: str,
     detector: Any,
@@ -478,7 +692,8 @@ def recover_track_continuity(
 
                         players_f = telemetry_stream[f].get("players", [])
                         local_players = [
-                            {"box": [b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0]}
+                            {"box": [b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0],
+                             "is_coasting": p.get("is_coasting", False)}
                             for p in players_f
                             if (b := p.get("box")) and len(b) == 4
                         ]
@@ -500,7 +715,7 @@ def recover_track_continuity(
                             if patch_motion.size == 0 or int(patch_motion.max()) < 16:
                                 continue
                             if BallTrajectoryTracker._is_achromatic_player_decoy(
-                                crop, lcx, lcy, local_players
+                                crop, lcx, lcy, local_players, det.get("box")
                             ):
                                 continue
                             gx = float(x0 + lcx)
@@ -571,21 +786,26 @@ def recover_track_continuity(
                         right_vel=right_vel,
                         allow_player_turn=is_player_occ,
                     )
+                    if chain:
+                        chain = _complete_short_chain(
+                            chain, gap_imgs, telemetry_stream, left_f, right_f, times, scale
+                        )
+                    else:
+                        chain = _short_gap_motion(gap_imgs, telemetry_stream, left_f, right_f, times, scale)
                     if not chain:
                         continue
 
                     left_tid = (telemetry_stream[left_f].get("ball") or {}).get("track_id")
                     right_tid = (telemetry_stream[right_f].get("ball") or {}).get("track_id")
-                    use_tid = left_tid if left_tid is not None else right_tid
-
-                    chain_frames = [left_f, *(f for f, _ in chain), right_f]
-                    fully_bridged = all(times[b] - times[a] <= 0.20 for a, b in zip(chain_frames, chain_frames[1:]))
-                    tail_contiguous = (
-                        times[right_f] - times[chain[-1][0]] <= 0.10
-                        and dist(chain[-1][1]["pt"], right_pt) <= 30.0 * scale
+                    sides, fully_bridged = _attach_chain(
+                        chain, (left_f, left_pt), (right_f, right_pt), times, scale
                     )
-
                     for f, node in chain:
+                        if f not in sides:
+                            continue
+                        use_tid = (left_tid, right_tid)[sides[f]]
+                        if fully_bridged and use_tid is None:
+                            use_tid = right_tid
                         px, py = node["pt"]
                         cft = calibrator.pixel_to_court_ft(px, py)
                         telemetry_stream[f]["ball"] = {
@@ -605,27 +825,12 @@ def recover_track_continuity(
                         recovered_count += 1
 
                     if (
-                        (fully_bridged or tail_contiguous)
+                        fully_bridged
                         and left_tid is not None
                         and right_tid is not None
                         and left_tid != right_tid
                     ):
-                        k = right_f
-                        while k < len(telemetry_stream):
-                            b_k = telemetry_stream[k].get("ball")
-                            if b_k is None:
-                                nxt_k = next(
-                                    (j for j in range(k + 1, min(len(telemetry_stream), k + 5)) if telemetry_stream[j].get("ball")),
-                                    None,
-                                )
-                                if nxt_k is None or telemetry_stream[nxt_k]["ball"].get("track_id") != right_tid:
-                                    break
-                                k = nxt_k
-                                continue
-                            if b_k.get("track_id") != right_tid:
-                                break
-                            b_k["track_id"] = left_tid
-                            k += 1
+                        _join_segment(telemetry_stream, right_f, right_tid, left_tid, times, scale)
             finally:
                 capture.release()
         else:
@@ -649,21 +854,11 @@ def recover_track_continuity(
         b_tid = (telemetry_stream[b_f].get("ball") or {}).get("track_id")
         if a_tid is None or b_tid is None or a_tid == b_tid:
             continue
-        k = b_f
-        while k < len(telemetry_stream):
-            b_k = telemetry_stream[k].get("ball")
-            if b_k is None:
-                nxt_k = next(
-                    (j for j in range(k + 1, min(len(telemetry_stream), k + 5)) if telemetry_stream[j].get("ball")),
-                    None,
-                )
-                if nxt_k is None or telemetry_stream[nxt_k]["ball"].get("track_id") != b_tid:
-                    break
-                k = nxt_k
-                continue
-            if b_k.get("track_id") != b_tid:
-                break
-            b_k["track_id"] = a_tid
-            k += 1
+        if any(telemetry_stream[j].get("camera_cut") or telemetry_stream[j].get("court_visible") is False
+               for j in range(a_f, b_f + 1)):
+            continue
+        if dist(a_pt, b_pt) > scale * (4 + 2460 * (times[b_f] - times[a_f])):
+            continue
+        _join_segment(telemetry_stream, b_f, b_tid, a_tid, times, scale)
 
     return recovered_count

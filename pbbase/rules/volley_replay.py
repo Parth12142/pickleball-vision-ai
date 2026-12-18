@@ -489,38 +489,38 @@ def _tape_deflection_rollout(samples, frames, projection, fps):
     return None
 
 
-def _near_exit_after_drop(path, frames, drop, bottom, height, direction, fps):
-    """Verify the ball re-emerges below the net bottom from behind a near player."""
+def _near_exit_spots(path, frames, drop, bottom, height, direction, fps, *, duration=0.95):
+    """Look for isolated moving spots matching the tracked ball below the net."""
     if not path or len(drop) < 2:
-        return False
+        return []
     end, (ex, ey) = drop[-1]
     prev_f, (px, py) = drop[-2]
     max_frame = max(frames)
-    stop = min(max_frame, end + round(0.95 * fps))
+    stop = min(max_frame, end + round(duration * fps))
     if stop - end < 3:
-        return False
+        return []
     capture = cv2.VideoCapture(str(path))
     try:
         if not seek_replay_frame(capture, prev_f, frames):
-            return False
+            return []
         ok, ref_img = capture.read()
         if not ok:
-            return False
+            return []
         h, w = ref_img.shape[:2]
         color = _ball_color(ref_img, (px, py))
         if color is None or not 22 <= color[0] <= 75:
-            return False
+            return []
         x_far = ex + direction * 2.3 * height
         x0, x1 = max(0, round(min(ex, x_far) - 0.25 * height)), min(w, round(max(ex, x_far) + 0.25 * height))
         y0, y1 = max(0, round(bottom + 0.05 * height)), min(h, round(bottom + 1.65 * height))
         if x1 - x0 < 16 or y1 - y0 < 16:
-            return False
+            return []
         # Advance to `end` so `previous` is the frame right before `end + 1`.
         previous = ref_img[y0:y1, x0:x1].copy()
         for _ in range(prev_f + 1, end + 1):
             ok, img = capture.read()
             if not ok:
-                return False
+                return []
             previous = img[y0:y1, x0:x1].copy()
         hits = []
         for f in range(end + 1, stop + 1):
@@ -538,6 +538,15 @@ def _near_exit_after_drop(path, frames, drop, bottom, height, direction, fps):
                 hits.append((f, spots[0]))
     finally:
         capture.release()
+    return hits
+
+
+def _near_exit_after_drop(path, frames, drop, bottom, height, direction, fps):
+    """Verify the ball re-emerges below the net bottom from behind a near player."""
+    hits = _near_exit_spots(path, frames, drop, bottom, height, direction, fps)
+    if not hits:
+        return False
+    end, (ex, ey) = drop[-1]
     for i in range(len(hits) - 1):
         (f1, p1), (f2, p2) = hits[i], hits[i + 1]
         dt_step = _seconds(frames, f1, f2, fps)
@@ -623,6 +632,134 @@ def _near_tape_stall_drop(samples, frames, projection, fps, path):
     return None
 
 
+def _recoil_landing(tail, sign, frames, projection, base, h, fps, path):
+    """Find the lower near-side rebound and confirm the ball runs back out."""
+    low, (x, y) = tail[0]
+    if (any(not _net_section(projection, u) or not -0.05 <= sign * (x - u) / h <= 0.75
+            or not y - 0.18 * h <= v <= base + h for _, (u, v) in tail)
+            or sign * (x - tail[-1][1][0]) < 0.2 * h):
+        return None
+    # Require two separate low rebounds. Ignore sub-pixel jitter and
+    # stop if the ball is lifted back into play.
+    landing = next((j for j in range(4, len(tail) - 3)
+                    if tail[j][1][1] >= base + 0.15 * h
+                    and tail[j - 1][1][1] < tail[j][1][1] >= tail[j + 1][1][1]), None)
+    if (landing is None or min(p[1] for _, p in tail[:landing]) > y - 0.05 * h
+            or not 0.2 <= _seconds(frames, low, tail[landing][0], fps) <= 0.65):
+        return None
+    floor = tail[landing][1][1]
+    rise = floor - min(p[1] for _, p in tail[landing:])
+    if not 0.04 * h <= rise <= 0.20 * h:
+        return None
+    end, (ex, ey) = tail[-1]
+    if ey < max(floor + 0.1 * h, base + 0.45 * h):
+        # Only the runout may come from replay. Both rebounds must
+        # already be visible, followed by a near player blocking the ball.
+        spots = _near_exit_spots(path, frames, tail, base, h, -sign, fps, duration=0.25)
+        if not spots:
+            return None
+        f, (u, v) = spots[0]
+        if (not player_occlusion(tail[-1], spots[0], frames, "A")
+                or not 0 < _seconds(frames, end, f, fps) <= 0.25
+                or not 0 < (ex - u) * sign <= 0.3 * h
+                or not max(floor + 0.1 * h, base + 0.45 * h) <= v <= base + h
+                or not _same_near_pair(frames, end, f, fps)
+                or any(frames.get(i, {}).get("camera_cut") or frames.get(i, {}).get("court_visible") is False
+                       for i in range(end + 1, f + 1))):
+            return None
+    if all(frames[g]["ball"].get("track_id") == frames[low]["ball"].get("track_id")
+           and 0 < _seconds(frames, f, g, fps) <= 0.22
+           and (q[0] - p[0]) * sign <= 0.02 * h and dist(p, q) < 0.5 * h
+           for (f, p), (g, q) in zip(tail, tail[1:])):
+        return landing
+    return None
+
+
+def _incoming_at_player(samples, hit, frames, fps, sign):
+    """Confirm the approach into a near hit across a possible body occlusion."""
+    if _continuous(samples[hit - 1:hit + 1], frames, fps):
+        return True
+    f, p = samples[hit - 1]
+    g, q = samples[hit]
+    if (hit < 3 or not 0 < _seconds(frames, f, g, fps) <= 0.25
+            or not player_occlusion(samples[hit - 1], samples[hit], frames, "A")
+            or not _continuous(samples[hit - 3:hit], frames, fps)
+            or _player_sides(frames[f], p) != {"A"}):
+        return False
+    # The incoming velocity must explain where the ball reappears.
+    a, prev = samples[hit - 3]
+    dt = _seconds(frames, f, g, fps) / _seconds(frames, a, f, fps)
+    expected = [v + (v - u) * dt for u, v in zip(prev, p)]
+    return (p[1] > prev[1] and (prev[0] - p[0]) * sign > 0
+            and dist(expected, q) <= 0.3 * dist(p, q))
+
+
+def _near_tape_recoil(samples, bounces, frames, projection, fps, path):
+    """A descending near shot slows at the tape and falls back towards its hitter.
+
+    The first low turn can be projected onto the far court. Require a
+    second, lower turn on the near side and an observed runout beyond it.
+    """
+    if not samples or not bounces:
+        return None
+    end = samples[-1][0]
+    for i in range(5, len(samples) - 8):
+        low, (x, y) = samples[i]
+        section = _net_section(projection, x)
+        if not section:
+            continue
+        top, base = section
+        h = base - top
+        if (h < 30 or not 0.6 <= (y - top) / h <= 0.95 or not _supported_bounce(samples[i], bounces, h)
+                or not 0.4 <= _seconds(frames, low, end, fps) <= 1.3
+                or not samples[i - 1][1][1] < y >= samples[i + 1][1][1]):
+            continue
+        # Locate the descent through the tape after the apex. A legal
+        # crossing should retain the shot's lateral momentum.
+        k = i
+        while k and samples[k - 1][1][1] >= top:
+            k -= 1
+        if k < 4 or i - k < 3:
+            continue
+        impact, (tx, ty) = samples[k]
+        dt = _seconds(frames, impact, low, fps)
+        lead = [(f, p) for f, p in samples[:k] if 0 < _seconds(frames, f, impact, fps) <= 0.22]
+        if (not 0.08 <= dt <= 0.32 or ty > top + 0.16 * h or len(lead) < 3
+                or lead[0][1][1] > top - 0.16 * h or y - ty < 2.5 * h * dt
+                or any(q[1] < p[1] for (_, p), (_, q) in zip(samples[k:i], samples[k + 1:i + 1]))):
+            continue
+        dx = tx - lead[0][1][0]
+        speed = abs(dx) / _seconds(frames, lead[0][0], impact, fps)
+        if speed < 2 * h or abs(x - tx) > 0.35 * speed * dt:
+            continue
+        sign = 1 if dx > 0 else -1
+        landing = _recoil_landing(samples[i:], sign, frames, projection, base, h, fps, path)
+        if landing is None:
+            continue
+        # Trace the whole arc to an actual change of direction at a near
+        # player. Never infer the hitter from the apparent landing alone.
+        hit = next((j for j in range(k - 1, 0, -1)
+                    if samples[j][1][1] > base + 0.2 * h
+                    and samples[j][1][1] - max(samples[j - 1][1][1], samples[j + 1][1][1]) > 0.08 * h
+                    and (samples[j][1][0] - samples[j - 1][1][0]) * sign < -0.05 * h
+                    and _player_sides(frames[samples[j][0]], samples[j][1]) == {"A"}), None)
+        if hit is None:
+            continue
+        start = samples[hit][0]
+        if (not 0.2 <= _seconds(frames, start, impact, fps) <= 1.25
+                or any(start < b["frame_idx"] < low - 1 for b in bounces)
+                or not _incoming_at_player(samples, hit, frames, fps, sign)
+                or not _continuous(samples[hit:i + landing + 2], frames, fps)
+                or not _same_near_pair(frames, start, end, fps)
+                or any(frames.get(f, {}).get("camera_cut") or frames.get(f, {}).get("court_visible") is False
+                       for f in range(samples[hit - 1][0], end + 1))
+                or any((q[0] - p[0]) * sign < -0.04 * h
+                       for (_, p), (_, q) in zip(samples[hit:k], samples[hit + 1:k + 1]))):
+            continue
+        return start, impact, samples[i + landing][0]
+    return None
+
+
 def near_tape_net_fault(track, bounces, frames, court, projection, fps, path):
     """Detect a near-side shot deflected at the tape that drops/rolls back on Team A's half."""
     if not projection or not track:
@@ -632,4 +769,5 @@ def near_tape_net_fault(track, bounces, frames, court, projection, fps, path):
         return None
     samples = direct_pixels(track, frames, since=end - round(2.5 * fps))
     return (_tape_deflection_rollout(samples, frames, projection, fps)
-            or _near_tape_stall_drop(samples, frames, projection, fps, path))
+            or _near_tape_stall_drop(samples, frames, projection, fps, path)
+            or _near_tape_recoil(samples, bounces, frames, projection, fps, path))

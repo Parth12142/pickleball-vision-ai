@@ -942,6 +942,20 @@ class BroadcastAnimator:
             nvz_short = f"NVZ: {len(nvz_in)} PLY"
         cv2.putText(frame, f"|  {nvz_short}", (bx1 + px_pad + int(round(120 * sc)), by1 + int(round(78 * sc))), cv2.FONT_HERSHEY_SIMPLEX, 0.36 * sc, (40, 235, 210) if nvz_in else (210, 235, 215), 1, cv2.LINE_AA)
 
+        if self.clip_lab and rule_frame.get("play_state"):
+            phase = rule_frame["play_state"]
+            label = {
+                "ACTIVE_RALLY": "LIVE", "GROUND_BOUNCE": "LIVE", "PADDLE_CONTACT": "LIVE",
+                "SERVE_CONTACT": "LIVE", "NET_CONTACT": "NET",
+                "POSSIBLE_RALLY_ENDING": "CHECK", "CONFIRMED_RALLY_ENDING": "DEAD BALL",
+                "DEAD_BALL": "DEAD BALL", "BALL_COLLECTION": "PICKUP",
+                "NEXT_RALLY_PREPARATION": "NEXT SERVE", "SERVE_PREPARATION": "SERVE",
+            }.get(phase)
+            if label:
+                color = (98, 161, 255) if label == "DEAD BALL" else (196, 248, 208)
+                cv2.putText(frame, label, (bx2 - round(88 * sc), by1 + round(78 * sc)),
+                            cv2.FONT_HERSHEY_SIMPLEX, .38 * sc, color, th, cv2.LINE_AA)
+
         return frame
 
     def render_frame(

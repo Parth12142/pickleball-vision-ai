@@ -27,6 +27,7 @@ from pbbase.tracking.physics_3d import (
     verify_net_clearance_3d,
 )
 from pbbase.tracking.replay import seek_replay_frame
+from pbbase.tracking.timing import observed_pixel
 
 
 class ReplayFrameCache:
@@ -153,15 +154,27 @@ class MultiPassRallyAnalyzer:
                     nc_3d = verify_net_clearance_3d(telemetry, f_idx, calibrator=cal_3d)
                     if nc_3d.get("available"):
                         dec_aug["net_crossing_3d"] = nc_3d
-                else:
-                    p3d = verify_ground_contact_vs_airborne_3d(telemetry, f_idx, calibrator=cal_3d)
+                # The last direct sample can precede an occluded replay marker.
+                # Never present its height as a measurement at the hidden frame.
+                elif not dec_aug.get("temporal_replay") or observed_pixel(frames[f_idx]):
+                    replay = dec_aug.get("temporal_replay") if dec_aug.get("winner_team") is None else None
+                    p3d = verify_ground_contact_vs_airborne_3d(
+                        telemetry, f_idx, calibrator=cal_3d, replay=replay
+                    )
                     if p3d.get("available"):
                         dec_aug["physics_3d"] = p3d
                         # Provide informative 3D trajectory note for unresolved REVIEW rallies
                         if dec_aug.get("winner_team") is None and p3d.get("is_clearly_airborne"):
                             land = p3d.get("landing_3d") or {}
                             notes = list(dec_aug.get("review_notes") or [])
-                            if land.get("court_xy_ft"):
+                            if p3d.get("replay_check"):
+                                check = p3d["replay_check"]
+                                notes.append(
+                                    f"Motion through frame {check['last_frame']} changes the predicted landing "
+                                    "from one side of the line to the other. Verify the actual landing."
+                                )
+                                dec_aug["review_notes"] = notes
+                            elif land.get("court_xy_ft"):
                                 lx, ly = land["court_xy_ft"]
                                 status = "in bounds" if land.get("in_bounds") else f"{land.get('out_margin_ft')} ft out"
                                 note = (

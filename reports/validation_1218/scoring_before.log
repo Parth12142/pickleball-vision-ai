@@ -1,0 +1,34 @@
+Clip Lab scoring from saved telemetry (automatic doubles (blank start), with website predict_rally_calls()).
+Skipping missing unverified source: clip2.webm
+clip5.mp4: found the labeled recording at upload_d1571ee5ea99fb608e32d625.mp4 (identical SHA-256).
+Skipping missing unverified source: test_pro_tour_new.webm
+Duplicate SHA-256 d1df4564cfccc8d7d8de326dd7e47391c65d42063d103e6391da664783e016d9: clip1.mp4, upload_b8885638164014e0e38e456b.mp4. Evaluating no verified member.
+Duplicate SHA-256 260d69e353f9cb088ce6238ecf5e308a4d9d1b37f595fcc019d3efc80e805124: match1.mp4, match11.mp4. Evaluating match1.mp4.
+Duplicate SHA-256 3e4d27544bd2bd31e0b1827737e654fa6084c01763a5b4be527dd1b1e287a553: upload_1c302ee330a7a57bca15d2b9.mp4, upload_24c7bb6c963d91d285285453.mp4, upload_369287eca1cc9196df1be602.mp4, upload_f458a9a94af226e322ef588a.mp4. Evaluating upload_f458a9a94af226e322ef588a.mp4.
+Duplicate SHA-256 47c984dac5c0d20ee7fe9e151650c5541a84abcd459c0d706f2c9b096378e160: upload_a2b9a665e117b5021fe80d07.mp4, upload_dd9a7fc1c66561a115302893.mp4, upload_e979be293bd841abb437d111.mp4. Evaluating upload_a2b9a665e117b5021fe80d07.mp4.
+Excluded pending label confirmation: upload_b8885638164014e0e38e456b.mp4
+Hashed 24 clip entries, 17 unique videos, 8 eligible for evaluation.
+Telemetry upload_d1571ee5ea99fb608e32d625.mp4: 449/449 frames (full) from output-JSON/upload_d1571ee5ea99fb608e32d625_base_telemetry.json
+Telemetry match1.mp4: 289/289 frames (full) from output-JSON/match1_base_telemetry.json
+Telemetry match2.mp4: 280/280 frames (full) from output-JSON/match2_base_telemetry.json
+Telemetry match_hd_1min.mp4: 1800/1800 frames (full) from output-JSON/match_hd_1min_base_telemetry.json
+Telemetry match_mlp.mp4: 300/300 frames (full) from output-JSON/match_mlp_base_telemetry.json
+Telemetry upload_f458a9a94af226e322ef588a.mp4: 208/208 frames (full) from output-JSON/upload_f458a9a94af226e322ef588a_base_telemetry.json
+Telemetry upload_21041af2f4365c2e4d2a2062.mp4: 112/112 frames (full) from outputs/validation/tracked/upload_21041af2f4365c2e4d2a2062_base_telemetry.json
+Telemetry upload_a2b9a665e117b5021fe80d07.mp4: 470/470 frames (full) from outputs/validation/tracked/upload_a2b9a665e117b5021fe80d07_base_telemetry.json
+Boundary tolerance: 0.5s. Split F1 lists matched/labeled/predicted windows.
+Outcome counts winner + reason. Timing is mean absolute frame error (paired outcomes).
+Incorrect calls includes incorrect and extra emitted outcomes. REVIEW is not an outcome.
+Coverage counts paired automatic calls per verified rally. Provisional calls count toward precision.
+Final score metrics use full clips with verified outcomes. Finalized counts scores with no pending review.
+REVIEW rate is labeled misses paired to explicit REVIEW events, divided by labeled rallies.
+Clip | Split F1 | Outcomes | Timing (pairs) | Final score | Incorrect calls | Coverage | Precision | REVIEW rate | REVIEW count | Misses flagged | Missing REVIEW | Finalized
+upload_d1571ee5ea99fb608e32d625.mp4 | 100.0% (1/1/1) | 1/1 | 1.0 (1) | 0/0 | 0 | 100.0% (1/1) | 100.0% (1/1) | 0.0% (0/1) | 0 | 0/0 | 0 | 0/0
+match1.mp4 | 100.0% (1/1/1) | 1/1 | 0.0 (1) | 0/0 | 0 | 100.0% (1/1) | 100.0% (1/1) | 0.0% (0/1) | 0 | 0/0 | 0 | 0/0
+match2.mp4 | 100.0% (1/1/1) | 1/1 | 1.0 (1) | 0/0 | 0 | 100.0% (1/1) | 100.0% (1/1) | 0.0% (0/1) | 0 | 0/0 | 0 | 0/0
+match_hd_1min.mp4 | 100.0% (4/4/4) | 3/4 | 5.3 (3) | 0/0 | 0 | 75.0% (3/4) | 100.0% (3/3) | 25.0% (1/4) | 1 | 1/1 | 0 | 0/0
+match_mlp.mp4 | 100.0% (1/1/1) | 1/1 | 12.0 (1) | 0/0 | 0 | 100.0% (1/1) | 100.0% (1/1) | 0.0% (0/1) | 0 | 0/0 | 0 | 0/0
+upload_f458a9a94af226e322ef588a.mp4 | 100.0% (1/1/1) | 1/1 | 9.0 (1) | 0/0 | 0 | 100.0% (1/1) | 100.0% (1/1) | 0.0% (0/1) | 0 | 0/0 | 0 | 0/0
+upload_21041af2f4365c2e4d2a2062.mp4 | 100.0% (1/1/1) | 1/1 | 4.0 (1) | 0/0 | 0 | 100.0% (1/1) | 100.0% (1/1) | 0.0% (0/1) | 0 | 0/0 | 0 | 0/0
+upload_a2b9a665e117b5021fe80d07.mp4 | 0.0% (0/1/1) | 0/1 | n/a | 0/0 | 0 | 0.0% (0/1) | n/a | 0.0% (0/1) | 1 | 0/1 | 1 | 0/0
+Overall | 90.9% (10/11/11) | 9/11 | 4.8 (9) | 0/0 | 0 | 81.8% (9/11) | 100.0% (9/9) | 9.1% (1/11) | 2 | 1/2 | 1 | 0/0

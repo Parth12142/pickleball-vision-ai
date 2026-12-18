@@ -1,0 +1,17 @@
+# Bounce & Continuity Benchmark (reanalyze)
+
+| Metric | Value |
+|---|---|
+| Clips evaluated | 2 |
+| Gameplay bounces (TP / FP / FN) | 6 / 0 / 0 |
+| Precision / Recall / F1 | 100.0% / 100.0% / 100.0% |
+| Pre-serve dribble leaks | 0 / 3 |
+| Paddle-as-bounce false positives | 0 / 8 |
+| Mean / P90 landing error (ft) | 0.29 / 0.417 |
+| Mean / P90 landing error (px) | 0.15 / 0.45 |
+| Mean ball detection rate | 98.2% (worst live gap: 5f) |
+
+| Clip | Split | TP/FP/FN | Dribble FP | Paddle FP | Ball % | Max Gap | Missed | FP Frames |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| upload_56353b18d7f518bcbaf18d9f.webm | dev | 3/0/0 | 0/3 | 0/3 | 97.0% | 5f (0.266s) | [] | [] |
+| upload_c73a9facd8a1b7915e60b213.webm | unseen | 3/0/0 | 0/0 | 0/5 | 99.3% | 1f (0.098s) | [] | [] |

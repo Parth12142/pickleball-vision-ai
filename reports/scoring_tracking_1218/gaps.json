@@ -1,0 +1,22 @@
+[
+  {
+    "video": "upload_a2b9a665e117b5021fe80d07.mp4",
+    "withheld": 33,
+    "recovered": 11,
+    "within_4px": 11,
+    "over_4px": 0,
+    "windows": 11,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "match_hd_1min.mp4",
+    "withheld": 198,
+    "recovered": 112,
+    "within_4px": 112,
+    "over_4px": 0,
+    "windows": 66,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  }
+]

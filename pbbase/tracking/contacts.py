@@ -55,6 +55,9 @@ def paddle_contacts(frames, bounces, fps):
     hits = []
     for f in sorted(frames):
         row = frames[f]
+        if row.get("camera_cut") or row.get("court_visible") is False:
+            samples.clear()
+            continue
         pixel = observed_pixel(row)
         if pixel is None:
             continue
@@ -73,6 +76,8 @@ def paddle_contacts(frames, bounces, fps):
         (_, ta, pa, _), (b, tb, pb, _), (k, tk, p, _), (d, td, pd, _), (_, te, pe, _) = samples
         if (any(j in excluded for j in (b, k, d)) or tk - tb > 0.15 or td - tk > 0.15
                 or max(tk - ta, te - tk) > 0.34):
+            continue
+        if any(frames[j]["ball"].get("recovery_kind") == "bidirectional_motion" for j, *_ in samples):
             continue
         player = _player_at(frames[k], p)
         if not player:
@@ -154,6 +159,8 @@ def last_touch(hits, frames, after, landing, fps):
     returned_to_hit_side = False
     for f in range(hit["frame_idx"] + 1, landing + 1):
         row = frames.get(f, {})
+        if row.get("camera_cut") or row.get("court_visible") is False:
+            return None
         if observed_pixel(row) is None:
             continue
         t = sample_time(row, f, fps)

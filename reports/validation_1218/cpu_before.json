@@ -1,0 +1,104 @@
+[
+  {
+    "upload_d1571ee5ea99fb608e32d625.mp4": {
+      "cpu_s": 3.0546,
+      "elapsed_s": 0.5674
+    },
+    "match1.mp4": {
+      "cpu_s": 0.0301,
+      "elapsed_s": 0.0301
+    },
+    "match2.mp4": {
+      "cpu_s": 19.6292,
+      "elapsed_s": 3.5631
+    },
+    "match_hd_1min.mp4": {
+      "cpu_s": 44.4462,
+      "elapsed_s": 6.5003
+    },
+    "match_mlp.mp4": {
+      "cpu_s": 0.0449,
+      "elapsed_s": 0.0449
+    },
+    "upload_f458a9a94af226e322ef588a.mp4": {
+      "cpu_s": 2.5327,
+      "elapsed_s": 0.4381
+    },
+    "upload_21041af2f4365c2e4d2a2062.mp4": {
+      "cpu_s": 13.5999,
+      "elapsed_s": 1.7911
+    },
+    "upload_a2b9a665e117b5021fe80d07.mp4": {
+      "cpu_s": 36.0478,
+      "elapsed_s": 4.7095
+    }
+  },
+  {
+    "upload_d1571ee5ea99fb608e32d625.mp4": {
+      "cpu_s": 3.7786,
+      "elapsed_s": 0.7031
+    },
+    "match1.mp4": {
+      "cpu_s": 0.0502,
+      "elapsed_s": 0.0502
+    },
+    "match2.mp4": {
+      "cpu_s": 20.6096,
+      "elapsed_s": 2.903
+    },
+    "match_hd_1min.mp4": {
+      "cpu_s": 47.7775,
+      "elapsed_s": 6.9633
+    },
+    "match_mlp.mp4": {
+      "cpu_s": 0.0493,
+      "elapsed_s": 0.0493
+    },
+    "upload_f458a9a94af226e322ef588a.mp4": {
+      "cpu_s": 2.3391,
+      "elapsed_s": 0.45
+    },
+    "upload_21041af2f4365c2e4d2a2062.mp4": {
+      "cpu_s": 12.8362,
+      "elapsed_s": 1.7659
+    },
+    "upload_a2b9a665e117b5021fe80d07.mp4": {
+      "cpu_s": 35.024,
+      "elapsed_s": 4.5558
+    }
+  },
+  {
+    "upload_d1571ee5ea99fb608e32d625.mp4": {
+      "cpu_s": 3.7534,
+      "elapsed_s": 0.6594
+    },
+    "match1.mp4": {
+      "cpu_s": 0.0551,
+      "elapsed_s": 0.0552
+    },
+    "match2.mp4": {
+      "cpu_s": 19.3582,
+      "elapsed_s": 2.6923
+    },
+    "match_hd_1min.mp4": {
+      "cpu_s": 45.5354,
+      "elapsed_s": 6.6009
+    },
+    "match_mlp.mp4": {
+      "cpu_s": 0.0439,
+      "elapsed_s": 0.0439
+    },
+    "upload_f458a9a94af226e322ef588a.mp4": {
+      "cpu_s": 2.4319,
+      "elapsed_s": 0.4225
+    },
+    "upload_21041af2f4365c2e4d2a2062.mp4": {
+      "cpu_s": 12.6662,
+      "elapsed_s": 1.6586
+    },
+    "upload_a2b9a665e117b5021fe80d07.mp4": {
+      "cpu_s": 37.5642,
+      "elapsed_s": 4.9714
+    }
+  }
+]

@@ -1,0 +1,152 @@
+[
+  {
+    "video": "upload_9082f15b1944236def15eaeb.mp4",
+    "withheld": 36,
+    "recovered": 0,
+    "within_4px": 0,
+    "over_4px": 0,
+    "windows": 12,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_f8a0619137bb124e8d25c070.mp4",
+    "withheld": 84,
+    "recovered": 2,
+    "within_4px": 2,
+    "over_4px": 0,
+    "windows": 28,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_879acee9a176c81062b7e874.mp4",
+    "withheld": 42,
+    "recovered": 2,
+    "within_4px": 2,
+    "over_4px": 0,
+    "windows": 14,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_d6c18e3eb1b80762dc83ae46.mp4",
+    "withheld": 66,
+    "recovered": 0,
+    "within_4px": 0,
+    "over_4px": 0,
+    "windows": 22,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_2d1edf1f28d8b79c5ce84927.mp4",
+    "withheld": 15,
+    "recovered": 2,
+    "within_4px": 2,
+    "over_4px": 0,
+    "windows": 5,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_84b2d6a2e6b6c27bdefb2098.mp4",
+    "withheld": 45,
+    "recovered": 2,
+    "within_4px": 2,
+    "over_4px": 0,
+    "windows": 15,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_2b579baa89b911eefecc03f7.mp4",
+    "withheld": 81,
+    "recovered": 3,
+    "within_4px": 3,
+    "over_4px": 0,
+    "windows": 27,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_385e41e13aac911851b22d9f.mp4",
+    "withheld": 48,
+    "recovered": 0,
+    "within_4px": 0,
+    "over_4px": 0,
+    "windows": 16,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_38f1ebe1b77752538c4a6190.mp4",
+    "withheld": 99,
+    "recovered": 4,
+    "within_4px": 4,
+    "over_4px": 0,
+    "windows": 33,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_3bedd33803e7c9d15bcb59eb.mp4",
+    "withheld": 369,
+    "recovered": 21,
+    "within_4px": 21,
+    "over_4px": 0,
+    "windows": 123,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_789c9388a7882ab4a07feca1.mp4",
+    "withheld": 87,
+    "recovered": 5,
+    "within_4px": 5,
+    "over_4px": 0,
+    "windows": 29,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_1c263fa846dbb03a2fc92e3d.mp4",
+    "withheld": 42,
+    "recovered": 0,
+    "within_4px": 0,
+    "over_4px": 0,
+    "windows": 14,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_afe4a5e7beefcc1db9502a62.mp4",
+    "withheld": 87,
+    "recovered": 9,
+    "within_4px": 9,
+    "over_4px": 0,
+    "windows": 29,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_72d717e9cfb7bd88e9c7d391.mp4",
+    "withheld": 54,
+    "recovered": 3,
+    "within_4px": 3,
+    "over_4px": 0,
+    "windows": 18,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  },
+  {
+    "video": "upload_2563aa759fd666bf2a53efa5.webm",
+    "withheld": 42,
+    "recovered": 0,
+    "within_4px": 0,
+    "over_4px": 0,
+    "windows": 14,
+    "static_false_positions": 0,
+    "reversed_positions": 0
+  }
+]

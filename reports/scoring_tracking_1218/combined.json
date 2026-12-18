@@ -1,0 +1,36 @@
+[
+  {
+    "video": "upload_a2b9a665e117b5021fe80d07.mp4",
+    "withheld": 33,
+    "before": {
+      "within_4px": 31,
+      "neural": 31,
+      "missed": 2
+    },
+    "after": {
+      "within_4px": 31,
+      "neural": 31,
+      "missed": 2
+    }
+  },
+  {
+    "video": "match_hd_1min.mp4",
+    "withheld": 198,
+    "before": {
+      "within_4px": 189,
+      "neural": 186,
+      "color": 3,
+      "missed": 8,
+      "temporal_fg": 1,
+      "over_4px": 1
+    },
+    "after": {
+      "within_4px": 189,
+      "neural": 186,
+      "color": 3,
+      "missed": 8,
+      "temporal_fg": 1,
+      "over_4px": 1
+    }
+  }
+]

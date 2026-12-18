@@ -1,0 +1,405 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_2eef4ffd68f1417cc9d25549.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 64,
+      "winner_team": null,
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "source": "inferred",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    },
+    {
+      "frame_idx": 323,
+      "winner_team": "B",
+      "reason": "UNRETURNED_WINNER",
+      "source": "reviewed",
+      "serve_frame": 72,
+      "serve_team": "A",
+      "prediction_frame_idx": 92,
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "state": "RALLY_ENDED_SIDE_OUT",
+      "provisional": true
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 341,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 64,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+    "next_serve_frame": 72,
+    "rally_window": [
+      0,
+      64
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "low",
+      "line_margin_ft": 1.0,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 32
+    },
+    "confidence": 0.0,
+    "supporting_evidence": {
+      "trajectory": 0.0,
+      "bounce": 0.0,
+      "contact": 0.0,
+      "geometry": 0.0,
+      "continuation": 0.0,
+      "dead_ball_confirmed": false,
+      "summary": "REVIEW: ball tracked beyond a court line, but the landing was unclear"
+    },
+    "hypothesis_scores": {
+      "NET_FAULT": 0.0,
+      "OUT_OF_BOUNDS": 0.82,
+      "UNRETURNED_WINNER": 0.0,
+      "DOUBLE_BOUNCE": 0.0,
+      "STILL_LIVE": 0.2
+    },
+    "physics_3d": {
+      "available": true,
+      "frame_idx": 64,
+      "n_samples": 5,
+      "start_height_prior_ft": 6.0,
+      "estimated_height_ft": 3.47,
+      "estimated_court_xy_ft": [
+        10.28,
+        45.16
+      ],
+      "vz_ft_s": -15.07,
+      "reproj_rmse_free_px": 17.41,
+      "reproj_rmse_ground_px": 16.64,
+      "ground_vs_free_error_ratio": 0.96,
+      "is_clearly_airborne": false,
+      "is_ground_contact_supported": true,
+      "landing_3d": {
+        "t_land": 2.862,
+        "extrap_s": 0.195,
+        "court_xy_ft": [
+          11.58,
+          48.83
+        ],
+        "in_bounds": false,
+        "out_margin_ft": 4.83,
+        "vz_land_ft_s": -20.38,
+        "speed_mph": 19.2,
+        "uncertainty_ft": 8.0,
+        "reproj_rmse_px": 17.41
+      },
+      "net_crossing_3d": null
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 64,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "next_serve_frame": 72,
+      "rally_window": [
+        0,
+        64
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "low",
+        "line_margin_ft": 1.0,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 32
+      },
+      "confidence": 0.0,
+      "supporting_evidence": {
+        "trajectory": 0.0,
+        "bounce": 0.0,
+        "contact": 0.0,
+        "geometry": 0.0,
+        "continuation": 0.0,
+        "dead_ball_confirmed": false,
+        "summary": "REVIEW: ball tracked beyond a court line, but the landing was unclear"
+      },
+      "hypothesis_scores": {
+        "NET_FAULT": 0.0,
+        "OUT_OF_BOUNDS": 0.82,
+        "UNRETURNED_WINNER": 0.0,
+        "DOUBLE_BOUNCE": 0.0,
+        "STILL_LIVE": 0.2
+      },
+      "physics_3d": {
+        "available": true,
+        "frame_idx": 64,
+        "n_samples": 5,
+        "start_height_prior_ft": 6.0,
+        "estimated_height_ft": 3.47,
+        "estimated_court_xy_ft": [
+          10.28,
+          45.16
+        ],
+        "vz_ft_s": -15.07,
+        "reproj_rmse_free_px": 17.41,
+        "reproj_rmse_ground_px": 16.64,
+        "ground_vs_free_error_ratio": 0.96,
+        "is_clearly_airborne": false,
+        "is_ground_contact_supported": true,
+        "landing_3d": {
+          "t_land": 2.862,
+          "extrap_s": 0.195,
+          "court_xy_ft": [
+            11.58,
+            48.83
+          ],
+          "in_bounds": false,
+          "out_margin_ft": 4.83,
+          "vz_land_ft_s": -20.38,
+          "speed_mph": 19.2,
+          "uncertainty_ft": 8.0,
+          "reproj_rmse_px": 17.41
+        },
+        "net_crossing_3d": null
+      }
+    },
+    {
+      "frame_idx": 92,
+      "winner_team": "A",
+      "fault_type": "SERVE_VOLLEY_FAULT",
+      "reason": "SERVE_VOLLEY_FAULT",
+      "serve_frame": 72,
+      "serve_team": "A",
+      "rally_window": [
+        72,
+        92
+      ],
+      "tracking_window": [
+        72,
+        330
+      ],
+      "rule_checks": [
+        {
+          "frame_idx": 92,
+          "team": "B",
+          "player_id": 4,
+          "height_ft": 3.14,
+          "rule": "two_bounce",
+          "status": "fault",
+          "fault_type": "SERVE_VOLLEY_FAULT",
+          "winner_team": "A"
+        }
+      ],
+      "confidence": 0.728,
+      "supporting_evidence": {
+        "trajectory": 0.9,
+        "bounce": 0.5,
+        "contact": 0.72,
+        "geometry": 0.75,
+        "continuation": 0.805,
+        "player_relaxation": 0.605,
+        "dead_ball_confirmed": false,
+        "physics_3d_corroborated": false
+      },
+      "hypothesis_scores": {
+        "NET_FAULT": 0.0,
+        "OUT_OF_BOUNDS": 0.0,
+        "UNRETURNED_WINNER": 0.0,
+        "DOUBLE_BOUNCE": 0.0,
+        "STILL_LIVE": 0.53
+      },
+      "physics_3d": {
+        "available": true,
+        "frame_idx": 92,
+        "n_samples": 14,
+        "start_height_prior_ft": 0.8,
+        "estimated_height_ft": 4.77,
+        "estimated_court_xy_ft": [
+          8.53,
+          22.49
+        ],
+        "vz_ft_s": -11.19,
+        "reproj_rmse_free_px": 2.99,
+        "reproj_rmse_ground_px": 3.91,
+        "ground_vs_free_error_ratio": 1.31,
+        "is_clearly_airborne": false,
+        "is_ground_contact_supported": true,
+        "landing_3d": {
+          "t_land": 4.1405,
+          "extrap_s": 0.307,
+          "court_xy_ft": [
+            7.73,
+            17.58
+          ],
+          "in_bounds": true,
+          "out_margin_ft": -7.73,
+          "vz_land_ft_s": -19.69,
+          "speed_mph": 17.1,
+          "uncertainty_ft": 8.0,
+          "reproj_rmse_px": 2.99
+        },
+        "net_crossing_3d": {
+          "t_net": 3.863,
+          "x_ft": 8.45,
+          "y_ft": 22.0,
+          "z_ft": 4.43,
+          "net_tape_ft": 2.86,
+          "clearance_ft": 1.57,
+          "sigma_z_ft": 1.43,
+          "vy_ft_s": -16.56,
+          "vz_ft_s": -12.05,
+          "clears_net": null,
+          "within_observed_span": false
+        }
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        64
+      ],
+      "events": [
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 32,
+          "timestamp_s": 1.3531,
+          "court_ft": [
+            3.05,
+            6.67
+          ],
+          "pixel": [
+            496.29,
+            231.83
+          ]
+        },
+        {
+          "frame_idx": 42,
+          "timestamp_s": 1.75,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 2,
+          "pixel": [
+            440.3,
+            121.9
+          ],
+          "upward_reversal": false,
+          "impulse": 2.82,
+          "pose_swing_score": 0.226
+        },
+        {
+          "frame_idx": 63,
+          "timestamp_s": 2.625,
+          "kind": "volley",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 2,
+          "pixel": [
+            671.9,
+            531.9
+          ],
+          "upward_reversal": false,
+          "impulse": 6.438,
+          "pose_swing_score": 1.0
+        }
+      ]
+    },
+    {
+      "rally_window": [
+        72,
+        92
+      ],
+      "events": [
+        {
+          "kind": "serve",
+          "team": "A",
+          "frame_idx": 72,
+          "timestamp_s": 3.0
+        },
+        {
+          "frame_idx": 92,
+          "timestamp_s": 3.833333,
+          "kind": "volley",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 2,
+          "pixel": [
+            625.1,
+            218.7
+          ],
+          "upward_reversal": false,
+          "impulse": 3.438,
+          "pose_swing_score": 1.0
+        },
+        {
+          "kind": "serve_volley_fault",
+          "frame_idx": 92,
+          "timestamp_s": 3.833333,
+          "winner_team": "A"
+        }
+      ]
+    }
+  ],
+  "multipass_diagnostics": {
+    "passes_executed": [
+      "Pass 1: perception_telemetry_reused",
+      "Pass 2: candidate_window_and_uncertainty_scan",
+      "Pass 3: targeted_highres_roi_replay",
+      "Pass 4: forward_backward_trajectory_physics",
+      "Pass 5: rule_and_evidence_validation",
+      "Pass 6: rally_timeline_and_state_machine"
+    ],
+    "scoring_time_s": 0.1586,
+    "physics_3d_time_s": 0.4675,
+    "state_machine_time_s": 0.0042,
+    "total_analysis_time_s": 0.6532,
+    "peak_rss_mb": 1281.2,
+    "replay_cache": {
+      "hits": 0,
+      "misses": 0,
+      "cached_frames": 0
+    }
+  },
+  "inference_device": "cpu",
+  "manual_reviewed_at_ns": 1797586689041964782
+}

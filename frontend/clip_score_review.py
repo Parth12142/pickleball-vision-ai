@@ -498,7 +498,7 @@ def predict_rally_calls(telem, decisions):
             and row.get("serve_team") in ("A", "B")
             and next_serve_info.get("team") != row.get("serve_team")
         )
-        if (row["winner_team"] is not None or row.get("rule_review_required")
+        if (row["winner_team"] is not None or row.get("rule_review_required") or row.get("rolling_dead_ball")
                 or row.get("close_landing") or frame in linked or sideout_next_serve
                 or row.get("same_rally_review_frame") is not None
                 or (
@@ -691,6 +691,18 @@ def preview_score(state, events, last):
     return frames[-1]
 
 
+def apply_play_states(frame_rules, transitions):
+    """Keep visual play status separate from the scoreboard and points."""
+    index = 0
+    state = None
+    for row in frame_rules:
+        while index < len(transitions) and transitions[index]["frame_idx"] <= row["frame_idx"]:
+            state = transitions[index]["state"]
+            index += 1
+        if state:
+            row["play_state"] = state
+
+
 def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=None, on_source_frame=None):
     """Recreate the broadcast with the existing renderer and saved frame observations."""
     capture = cv2.VideoCapture(str(source))
@@ -870,6 +882,11 @@ def rerender_review(root, clip, telem, saved, state, frames, audit, *, on_progre
     source, _, report, video = paths_for(root, clip)
     revised = {**saved, **state, "events": audit, "score_review_version": 2,
                "score_source": "automatic_doubles" if saved.get("score_source") == "automatic_doubles" else "rally_events"}
+    # Never display stale play states across a manual boundary correction.
+    if [e["frame_idx"] for e in audit] == [e["frame_idx"] for e in saved.get("events", [])]:
+        apply_play_states(frames, saved.get("rally_state_transitions") or [])
+    else:
+        revised.pop("rally_state_transitions", None)
     video.parent.mkdir(exist_ok=True)
     with (tempfile.TemporaryDirectory(dir=video.parent) as tmp_video,
           tempfile.TemporaryDirectory(dir=report.parent) as tmp_report,

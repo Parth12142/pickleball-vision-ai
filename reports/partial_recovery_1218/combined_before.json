@@ -1,0 +1,92 @@
+[
+  {
+    "video": "upload_a2b9a665e117b5021fe80d07.mp4",
+    "withheld": 33,
+    "within_4px": 31,
+    "over_4px": [],
+    "missed": [
+      58,
+      123
+    ],
+    "sources": {
+      "neural": 31
+    },
+    "motion": []
+  },
+  {
+    "video": "match_hd_1min.mp4",
+    "withheld": 198,
+    "within_4px": 189,
+    "over_4px": [
+      {
+        "frame": 1030,
+        "error_px": 10.85
+      }
+    ],
+    "missed": [
+      53,
+      755,
+      756,
+      757,
+      1290,
+      1521,
+      1588,
+      1626
+    ],
+    "sources": {
+      "neural": 186,
+      "color": 3,
+      "temporal_fg": 1
+    },
+    "motion": []
+  },
+  {
+    "video": "upload_9082f15b1944236def15eaeb.mp4",
+    "withheld": 36,
+    "within_4px": 36,
+    "over_4px": [],
+    "missed": [],
+    "sources": {
+      "neural": 36
+    },
+    "motion": []
+  },
+  {
+    "video": "upload_2b579baa89b911eefecc03f7.mp4",
+    "withheld": 81,
+    "within_4px": 78,
+    "over_4px": [],
+    "missed": [
+      80,
+      181,
+      342
+    ],
+    "sources": {
+      "neural": 78
+    },
+    "motion": []
+  },
+  {
+    "video": "upload_afe4a5e7beefcc1db9502a62.mp4",
+    "withheld": 87,
+    "within_4px": 81,
+    "over_4px": [
+      {
+        "frame": 139,
+        "error_px": 5.39
+      }
+    ],
+    "missed": [
+      121,
+      122,
+      123,
+      299,
+      385
+    ],
+    "sources": {
+      "neural": 77,
+      "color": 5
+    },
+    "motion": []
+  }
+]

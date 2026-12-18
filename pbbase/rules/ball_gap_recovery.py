@@ -134,6 +134,7 @@ def _recover_gap(capture, detector, frames, left, right, first, last, radius):
     if not seek_replay_frame(capture, left + 1, frames):
         return []
     hits = []
+    detect = getattr(detector, "detect_gap_patch", detector.detect_patch)
     for frame in range(left + 1, right):
         ok, image = capture.read()
         if not ok:
@@ -146,7 +147,7 @@ def _recover_gap(capture, detector, frames, left, right, first, last, radius):
         if x1 - x0 < 10 or y1 - y0 < 10:
             continue
         candidates = []
-        for candidate in detector.detect_patch(image[y0:y1, x0:x1], conf=0.18):
+        for candidate in detect(image[y0:y1, x0:x1], conf=0.18):
             x, y = candidate["center_px"]
             pixel = (x + x0, y + y0)
             error = dist(pixel, expected)

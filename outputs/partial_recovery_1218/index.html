@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickviz · Tracking and scoring review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08131f;color:#f4f8fc;font:16px/1.55 system-ui,sans-serif}
+main{width:min(1360px,94%);margin:26px auto}header,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+h1{font-size:clamp(20px,3vw,28px);margin:0}header b{color:#baf552;letter-spacing:1px;margin-right:18px;font-size:17px}
+header span,footer,small{color:#a6bdcf;font-size:14px}section{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(304px,1fr);gap:22px;margin-top:20px}
+video{width:100%;display:block;background:#0c1826;border-radius:10px}
+article,aside{min-width:0}aside{display:grid;align-content:start;gap:12px}
+button{background:#132438;color:white;cursor:pointer;font:inherit;font-size:15px;padding:9px 13px;border:1px solid #30435a;border-radius:8px}
+aside button{display:block;text-align:left;padding:18px;line-height:1.5}
+button.active,button:hover,button:focus-visible{border-color:#baf552;background:#192e43}
+button strong{display:block;color:#ffca72;font-size:17px;margin:6px 0}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:14px 0}p{margin:10px 0;color:#b9cbd8;font-size:15px}
+a{color:#baf552}footer{border-top:1px solid #283c50;padding:16px 0;margin-top:18px}
+@media(max-width:900px){section{display:block}aside{margin-top:16px}aside button{padding:12px}}
+
+h2{font-size:21px;margin:22px 0 6px} .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+figure{margin:0;border:1px solid #30435a;border-radius:10px;overflow:hidden;background:#112238}
+figure div{position:relative} img{display:block;width:100%;image-rendering:pixelated}
+i{position:absolute;width:21%;aspect-ratio:1;border-radius:50%;border:2px solid #58d8ff;box-shadow:0 0 0 1px #12283a;transform:translate(-50%,-50%)}
+em{position:absolute;width:6px;height:6px;background:#baf552;box-shadow:0 0 0 1px #08131f;border-radius:50%;transform:translate(-50%,-50%)}
+figcaption{padding:12px;font-size:14px}figcaption b{display:block}#marks{font-size:14px}.plain i,.plain em{display:none}
+@media(max-width:760px){.tiles{grid-template-columns:repeat(2,1fr);gap:8px}figcaption{font-size:13px;padding:8px}}
+</style>
+<main>
+<header><h1><b>PICKVIZ</b>Tracking and scoring review</h1><span>18 December 2026 · Development footage</span></header>
+<section><article>
+<video controls playsinline preload="auto" src="../ending_review_1218/endings.mp4"></video>
+<nav><button id="back">−1 frame</button><button id="next">+1 frame</button><button id="turn">Jump to low turn</button>
+<button id="later">Jump to later turn</button><button id="reappear" hidden>Jump to frame 1435</button></nav>
+<p>The enlarged view runs at quarter speed. Lime marks a detector observation. Blue marks a position recovered from motion. Amber marks a weaker signal that could include a shoe or the net. Frame controls step through the exported video.</p>
+</article><aside>
+<button data-start="0" data-turn="4.94" data-later="7.61"><small>01 &nbsp; / &nbsp; Phone · a2b9a665</small>
+<strong>Possible double bounce</strong>The ball turns 18 pixels above the lower net band at frame 332 and 25 pixels above it at 372. A missed return would favor Team A. Check the order of the bounces and the receiver’s paddle.</button>
+<button data-start="9.267" data-turn="11.69" data-later="14.89"><small>02 &nbsp; / &nbsp; match_hd_1min · Rally 3</small>
+<strong>Far baseline flight</strong>The first five positions predict a landing 17.4 ft out. Adding ten later positions puts it 3.3 ft inside, with 5.2 ft of uncertainty. Check the low turn at 1403, the possible touch at 1427 and the return to view at 1435.</button>
+</aside></section>
+<h2>Four improved positions in the hidden-frame test</h2>
+<p>We hid three consecutive detections at a time. The tracker matched 224 of 231 positions within four pixels across these two clips, up from 220. Blue rings mark the new estimate. Green dots mark the original detector center. These are development checks on visible balls.</p>
+<button id="marks" aria-pressed="false">Hide markers</button>
+<div class="tiles"><figure><div><img src="123.png" alt="Ball in phone frame 123"><i style="left:50.00%;top:47.00%"></i><em style="left:50.00%;top:51.00%"></em></div>
+<figcaption><b>Phone · 123</b>2.40 px from reference</figcaption></figure>
+<figure><div><img src="1030.png" alt="Ball in broadcast frame 1030"><i style="left:49.90%;top:46.50%"></i><em style="left:50.31%;top:50.33%"></em></div>
+<figcaption><b>Broadcast · 1030</b>2.33 px from reference</figcaption></figure>
+<figure><div><img src="1521.png" alt="Ball in broadcast frame 1521"><i style="left:49.58%;top:50.83%"></i><em style="left:50.63%;top:50.50%"></em></div>
+<figcaption><b>Broadcast · 1521</b>1.02 px from reference</figcaption></figure>
+<figure><div><img src="1626.png" alt="Ball in broadcast frame 1626"><i style="left:50.00%;top:50.67%"></i><em style="left:50.83%;top:51.00%"></em></div>
+<figcaption><b>Broadcast · 1626</b>0.82 px from reference</figcaption></figure>
+</div>
+<p>Frames 123, 1521 and 1626 previously had no estimate. The error at frame 1030 fell from 10.85 to 2.33 pixels.</p>
+<footer><span>Both decisions remain in review. Team A is near the camera.</span>
+<a href="endings.json">Replay data</a><a href="../ending_review_1218/endings.mp4" download>Save video</a>
+<a href="../validation/index.html">Recent 15 clips</a></footer>
+</main>
+<script>
+const v=document.querySelector("video"), rows=[...document.querySelectorAll("aside button")];
+function current(){return rows[Number(v.currentTime>=Number(rows[1].dataset.start)-.001)]}
+function show(){const row=current();rows.forEach(r=>r.classList.toggle("active",r===row));
+document.querySelector("#reappear").hidden=row===rows[0];
+document.querySelector("#later").textContent=row===rows[0]?"Jump to later turn":"Jump to frame 1427"}
+function seek(t){v.pause();v.currentTime=Math.max(0,Math.min(v.duration||Infinity,t));show()}
+rows.forEach(row=>row.onclick=()=>{seek(+row.dataset.start);v.play()});
+document.querySelector("#turn").onclick=()=>seek(+current().dataset.turn);
+document.querySelector("#later").onclick=()=>seek(+current().dataset.later);
+document.querySelector("#back").onclick=()=>seek(v.currentTime-1/30);
+document.querySelector("#reappear").onclick=()=>seek(15.95);
+document.querySelector("#next").onclick=()=>seek(v.currentTime+1/30);
+const toggle=document.querySelector("#marks");
+toggle.onclick=()=>{const off=document.querySelector(".tiles").classList.toggle("plain");
+toggle.textContent=off?"Show markers":"Hide markers";toggle.setAttribute("aria-pressed",String(off))};
+v.ontimeupdate=show;show()
+</script>
+</html>

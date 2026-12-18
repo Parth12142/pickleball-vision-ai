@@ -775,6 +775,7 @@ def run_pipeline_worker(
             status="Stage 4/4: Rendering broadcast scoreboard, 2D minimap & bounce FX...",
         )
 
+        clip_score_review.apply_play_states(frame_rules, multipass["rally_state_timeline"]["transitions"])
         clip_score_review.render_telemetry_video(clip_path, out_video, telem, frame_rules,
                                                  on_progress=_render_progress(base, 82))
         index_upload(ROOT_DIR, base, completed=True)

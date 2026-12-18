@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pickviz · Two rally reviews</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08131e;color:#f3f6fb;font:16px/1.5 system-ui,sans-serif}main{width:min(1380px,94%);margin:28px auto}h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.5px;margin:0}header,nav,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer,.row{justify-content:space-between}header b{font-size:16px;color:#bbf751;letter-spacing:1px;margin-right:18px}small,footer,.hint{font-size:14px;color:#a8bfd4}nav{margin:22px 0}button{font:inherit;font-size:14px;padding:9px 14px;border:1px solid #364b60;border-radius:8px;background:#142435;color:#f4f8fc;cursor:pointer}button[aria-pressed=true],button:hover,button:focus-visible{border-color:#bafa55;background:#20372e;color:#c7fc80}nav button{flex:1;text-align:left;min-width:210px;font-size:16px;font-weight:600;padding:14px 20px}button span{display:block;font-weight:400;font-size:13px;color:#b5c6d8}section{display:grid;grid-template-columns:minmax(0,2fr) minmax(310px,1fr);gap:22px}video,canvas{width:100%;height:auto;display:block;aspect-ratio:16/9;background:#020a10;border-radius:9px}canvas{margin-top:10px}article,aside{min-width:0}.control{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.control button{padding:7px 11px}#frame{font-variant-numeric:tabular-nums;color:#bafa55}h2{font-size:18px;color:#ffcb74;margin:16px 0 6px}p{margin:6px 0 12px;font-size:15px;color:#cedbe7}footer{margin:22px 0;border-top:1px solid #304155;padding:14px 0}a{color:#bafa55}#jumps{margin-top:10px}#jumps button{font-size:14px}#jumps b{color:#bafa55;padding-right:8px}#mode{font-size:14px}#verdict{padding:12px 16px;background:#112437;border-left:3px solid #ffcb74;border-radius:0 7px 7px 0}#verdict b{color:#ffcb74}#verdict p{margin:2px 0}
+@media(max-width:850px){section{display:block}aside{margin-top:20px}main{margin:12px auto}nav{margin:14px 0;gap:6px}nav button{padding:9px 12px}header b{display:block}button{padding:8px 10px}}
+</style>
+<main>
+<header><h1><b>PICKVIZ</b>Two rally reviews</h1><small>18 December 2026 · 24 fps · Team A near / Team B far</small></header>
+<nav><button id="one">01 &nbsp; 05071b8b<span>4.83 s &nbsp; · &nbsp; Serve and net</span></button><button id="two">02 &nbsp; 54f40e80<span>8.38 s &nbsp; · &nbsp; Hidden contact and sideline</span></button></nav>
+<section>
+<article>
+<video controls muted playsinline preload="auto" id="player"></video>
+<div class="row"><div class="control"><button id="prev">−1 frame</button><button id="next">+1 frame</button><button id="speed">¼ speed</button><button id="mode">Show Pickviz export</button></div><span id="frame"></span></div>
+<div id="verdict"><b>Automatic call &nbsp; · &nbsp; REVIEW</b><p id="why"></p></div>
+<h2>Visual assessment &nbsp; · &nbsp; Likely Team B</h2><p id="read"></p>
+</article>
+<aside>
+<div class="row"><strong>Enlarged detail</strong><small id="zone"></small></div>
+<canvas width="720" height="405" id="detail"></canvas>
+<p class="hint">Jump to a source frame, then step through the action or press play. The detail follows the selected area.</p>
+<div id="jumps" class="control"></div>
+</aside></section>
+<footer><span>Fresh tracking on clean sources. No saved calls or court pins used. No points awarded.</span><a href="predictions.json">Fresh predictions and file hashes</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),v=$('player'),ctx=$('detail').getContext('2d');
+const clips=[
+{file:'upload_05071b8b9cc50aac2c5dd774.mp4',frames:116,
+why:'The serve bounce at frame 38 failed the 3D check. The rally continued past the review marker.',
+read:'The far team returns the serve. The near team’s next shot appears to catch the tape around frame 91 and drop back near the foot of the net at 98. No further return is visible.',
+jumps:[[38,'Serve bounce',727,163,335],[91,'Tape',526,191,315],[98,'Net base',533,233,330],[112,'Later bounce',540,240,360]],start:1},
+{file:'upload_54f40e80cfa3bb49c123f0c4.mp4',frames:201,
+why:'Pickviz could not link the incoming shot to a confirmed out landing. The review marker is the last frame.',
+read:'The near player blocks the view at frames 159–162. The ball reappears on the near side, drops close to the right sideline around 181 and bounces farther outside at 194. The far pair tap paddles. The last touch and first line call remain uncertain.',
+jumps:[[158,'Before gap',797,345,480],[161,'Blocked view',797,358,495],[163,'Ball reappears',810,363,410],[181,'Sideline',952,320,320],[194,'Later bounce',1045,322,360],[200,'Review marker',1045,322,430]],start:1}
+];
+let index=0,part=0,overlay=false,slow=false;
+const current=()=>Math.max(0,Math.min(clips[index].frames-1,Math.floor(v.currentTime*24+0.0001)));
+function draw(){let [f,name,x,y,w]=clips[index].jumps[part];$('zone').textContent=name;$('frame').textContent='Frame '+current()+' / '+(clips[index].frames-1);
+if(v.readyState>=2)ctx.drawImage(v,x-w/2,y-w*9/32,w,w*9/16,0,0,720,405)}
+function jump(f){v.pause();v.currentTime=(Math.max(0,Math.min(f,clips[index].frames-1))+.15)/24;draw()}
+function select(j){part=j;[...$('jumps').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===part));jump(clips[index].jumps[j][0])}
+function loadFilm(f){v.pause();v.onloadedmetadata=()=>{v.playbackRate=slow?.25:1;jump(f)};v.src=(overlay?'../':'../../clips/')+clips[index].file;$('mode').textContent=overlay?'Show clean source':'Show Pickviz export'}
+function choose(i){index=i;const c=clips[i];$('one').setAttribute('aria-pressed',!i);$('two').setAttribute('aria-pressed',!!i);$('why').textContent=c.why;$('read').textContent=c.read;$('jumps').replaceChildren();part=c.start;
+c.jumps.forEach(([f,title],j)=>{const b=document.createElement('button');b.innerHTML='<b>'+f+'</b>'+title;b.onclick=()=>select(j);b.setAttribute('aria-pressed',j===part);$('jumps').append(b)});loadFilm(c.jumps[part][0])}
+$('one').onclick=()=>choose(0);$('two').onclick=()=>choose(1);$('prev').onclick=()=>jump(current()-1);$('next').onclick=()=>jump(current()+1);
+$('speed').onclick=()=>{slow=!slow;v.playbackRate=slow?.25:1;$('speed').setAttribute('aria-pressed',slow)};
+$('mode').onclick=()=>{overlay=!overlay;loadFilm(current())};
+v.onseeked=draw;v.onloadeddata=draw;v.ontimeupdate=draw;v.onpause=draw;
+if(v.requestVideoFrameCallback){const refresh=()=>{draw();v.requestVideoFrameCallback(refresh)};v.requestVideoFrameCallback(refresh)}
+choose(0)
+</script></html>

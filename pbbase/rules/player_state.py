@@ -266,3 +266,45 @@ def post_event_relaxation(frames, event_frame, end_frame, fps):
     summary = analyze_player_behavior(frames, event_frame, look_end, fps)
     return summary["relaxation_score"], summary
 
+
+
+def teammate_reach(frames, start, end, fps):
+    """Two teammates bring their paddle hands together, then separate.
+
+    This is a reset cue, never proof of contact or of the winning side.
+    Use fresh poses only. Reusing a held wrist estimate can fake a pause.
+    """
+    from pbbase.tracking.pose_contact import paddle_reach_points
+
+    history = {}
+    for f in range(start, end + 1):
+        players = [p for p in frames.get(f, {}).get("players", [])
+                   if not p.get("is_coasting") and p.get("id") is not None
+                   and p.get("box") and p.get("court_ft") and p.get("wrists_px")
+                   and p.get("pose_frame_idx", f) == f]
+        for a, b in combinations(sorted(players, key=lambda p: p["box"][0]), 2):
+            pa, pb = a["court_ft"], b["court_ft"]
+            net = CourtGeometry.NET_Y_FT
+            if (pa[1] - net) * (pb[1] - net) <= 0 or not 2 <= dist(pa, pb) <= 9:
+                continue
+            heights = [p["box"][3] - p["box"][1] for p in (a, b)]
+            if min(heights) < max(30, .65 * max(heights)):
+                continue
+            scale = sum(heights) / 2
+            gaps = [dist(x, y) / scale for x in paddle_reach_points(a) for y in paddle_reach_points(b)]
+            if gaps:
+                key = (a["id"], b["id"], pa[1] > net)
+                history.setdefault(key, []).append((f, min(gaps), dist(pa, pb)))
+    for (a, b, _), samples in history.items():
+        for i, (f, gap, separation) in enumerate(samples):
+            if gap > .45:
+                continue
+            t = sample_time(frames[f], f, fps)
+            approach = any(g > gap + .3 and d > separation + .4
+                           and .08 <= t - sample_time(frames[j], j, fps) <= .65
+                           for j, g, d in samples[:i])
+            release = any(g > gap + .12 and .1 <= sample_time(frames[j], j, fps) - t <= .65
+                          for j, g, _ in samples[i + 1:])
+            if approach and release:
+                return {"frame_idx": f, "player_ids": [a, b]}
+    return None

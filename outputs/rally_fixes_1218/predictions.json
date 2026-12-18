@@ -1,0 +1,395 @@
+{
+  "date": "2026-12-18",
+  "source": "Clean project originals matching both downloaded Pickviz exports",
+  "method": "Fresh clean-source tracking with the active weights, then automatic doubles replay with blank start and no saved feedback. Both clips informed development.",
+  "saved_review_feedback": false,
+  "saved_calibration": false,
+  "blind_accuracy_measured": false,
+  "records": [
+    {
+      "clip": "upload_05071b8b9cc50aac2c5dd774.mp4",
+      "sha256": "b396b3d9265de2f948cd3705cd3a9a4bd319f7f736968f9f657733b1fe498d35",
+      "download_sha256": "901ce3caf792848e8571a8b273813484358e50e6684d8031033720052fd13383",
+      "fps": 24.0,
+      "frames": 116,
+      "calibrated": true,
+      "decisions": [
+        {
+          "frame_idx": 91,
+          "winner_team": "B",
+          "fault_type": "NET_FAULT",
+          "reason": "NET_FAULT",
+          "serve_frame": 22,
+          "serve_team": "A",
+          "rally_window": [
+            22,
+            98
+          ],
+          "tracking_window": [
+            22,
+            114
+          ],
+          "net_mesh_contact": true,
+          "net_rebound": true,
+          "rule_checks": [
+            {
+              "rule": "serve_box",
+              "status": "legal",
+              "receiving_team": "B",
+              "service_box": "LEFT",
+              "court_xy_ft": [
+                13.835991859436035,
+                8.50433349609375
+              ],
+              "uncertainty_ft": 1.3646984637166377,
+              "line_margin_ft": 2.7293969274332754,
+              "boundary": "wrong diagonal",
+              "signed_distance_ft": 3.836,
+              "inside_box": true,
+              "frame_idx": 38,
+              "return_frame": 62,
+              "verification": "observed_rebound_and_return",
+              "basis": "A low rebound inside the service box was followed by a tracked return."
+            }
+          ],
+          "prediction_basis": "The near shot slowed at the tape, dropped at the net and rebounded on the near side.",
+          "net_drop_frame": 98,
+          "second_rebound_frame": 112,
+          "tape_approach_frame": 79,
+          "confidence": 0.873,
+          "supporting_evidence": {
+            "trajectory": 0.9,
+            "bounce": 0.94,
+            "contact": 0.72,
+            "geometry": 0.9,
+            "continuation": 0.895,
+            "player_relaxation": 0.104,
+            "dead_ball_confirmed": true,
+            "physics_3d_corroborated": true
+          },
+          "hypothesis_scores": {
+            "NET_FAULT": 0.873,
+            "OUT_OF_BOUNDS": 0.0,
+            "UNRETURNED_WINNER": 0.0,
+            "DOUBLE_BOUNCE": 0.0,
+            "STILL_LIVE": 0.028
+          },
+          "net_crossing_3d": {
+            "available": true,
+            "reproj_rmse_px": 3.25,
+            "n_samples": 12,
+            "t_net": 4.0718,
+            "x_ft": 6.16,
+            "y_ft": 22.0,
+            "z_ft": 0.87,
+            "net_tape_ft": 2.9,
+            "clearance_ft": -2.03,
+            "sigma_z_ft": 1.35,
+            "vy_ft_s": -21.88,
+            "vz_ft_s": -16.43,
+            "clears_net": false,
+            "within_observed_span": false
+          }
+        }
+      ],
+      "track_missing_frames": [
+        115
+      ],
+      "interpolated_frames": [
+        6,
+        7,
+        8,
+        73,
+        74,
+        75
+      ],
+      "previous_decisions": [
+        {
+          "frame_idx": 38,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: The 3D flight does not confirm ground contact at the proposed bounce.",
+          "serve_frame": 22,
+          "serve_team": "A",
+          "rally_window": [
+            22,
+            114
+          ],
+          "rule_checks": [
+            {
+              "rule": "serve_box",
+              "frame_idx": 38,
+              "status": "review",
+              "basis": "The 3D flight does not confirm ground contact at the proposed bounce."
+            }
+          ],
+          "rule_review_required": true,
+          "confidence": 0.0,
+          "supporting_evidence": {
+            "trajectory": 0.0,
+            "bounce": 0.0,
+            "contact": 0.0,
+            "geometry": 0.0,
+            "continuation": 0.0,
+            "summary": "REVIEW: The 3D flight does not confirm ground contact at the proposed bounce."
+          },
+          "hypothesis_scores": {
+            "NET_FAULT": 0.0,
+            "OUT_OF_BOUNDS": 0.0,
+            "UNRETURNED_WINNER": 0.0,
+            "DOUBLE_BOUNCE": 0.0,
+            "STILL_LIVE": 0.65
+          },
+          "physics_3d": {
+            "available": true,
+            "frame_idx": 38,
+            "n_samples": 11,
+            "start_height_prior_ft": null,
+            "estimated_height_ft": 5.63,
+            "estimated_court_xy_ft": [
+              11.91,
+              31.37
+            ],
+            "vz_ft_s": -10.72,
+            "reproj_rmse_free_px": 2.67,
+            "reproj_rmse_ground_px": 4.03,
+            "ground_vs_free_error_ratio": 1.51,
+            "is_clearly_airborne": false,
+            "is_ground_contact_supported": true,
+            "landing_3d": {
+              "t_land": 1.9416,
+              "extrap_s": 0.358,
+              "court_xy_ft": [
+                12.85,
+                22.62
+              ],
+              "in_bounds": true,
+              "out_margin_ft": -7.15,
+              "vz_land_ft_s": -20.5,
+              "speed_mph": 21.1,
+              "uncertainty_ft": 8.0,
+              "reproj_rmse_px": 2.67
+            },
+            "net_crossing_3d": {
+              "t_net": 1.9684,
+              "x_ft": 12.92,
+              "y_ft": 22.0,
+              "z_ft": -0.56,
+              "net_tape_ft": 2.88,
+              "clearance_ft": -3.44,
+              "sigma_z_ft": 1.78,
+              "vy_ft_s": -22.89,
+              "vz_ft_s": -21.18,
+              "clears_net": false,
+              "within_observed_span": false
+            }
+          },
+          "review_notes": [
+            "The 3D flight does not confirm ground contact at the proposed bounce."
+          ]
+        }
+      ]
+    },
+    {
+      "clip": "upload_54f40e80cfa3bb49c123f0c4.mp4",
+      "sha256": "f9d78ea46d6a29550ba6ba627cfe37566906ed68c02cba90e6f1bb3d5d7ef45e",
+      "download_sha256": "f1589311714322b0a934cbd8d6435199f94000b013e0ee3d25343b5fba84229a",
+      "fps": 24.0,
+      "frames": 201,
+      "calibrated": true,
+      "decisions": [
+        {
+          "frame_idx": 181,
+          "winner_team": "B",
+          "fault_type": "UNRETURNED_WINNER",
+          "reason": "UNRETURNED_WINNER",
+          "rally_window": [
+            0,
+            181
+          ],
+          "tracking_window": [
+            0,
+            200
+          ],
+          "prediction_basis": "The near player's attempted return stayed on the near side and bounced twice.",
+          "second_rebound_frame": 194,
+          "occluded_return": {
+            "last_seen": 158,
+            "reacquired": 163,
+            "player_id": 1,
+            "incoming_track": 3,
+            "outgoing_track": 6
+          },
+          "confidence": 0.787,
+          "supporting_evidence": {
+            "trajectory": 0.868,
+            "bounce": 0.72,
+            "contact": 0.72,
+            "geometry": 0.72,
+            "continuation": 0.944,
+            "player_relaxation": 0.46,
+            "dead_ball_confirmed": true,
+            "physics_3d_corroborated": false
+          },
+          "hypothesis_scores": {
+            "NET_FAULT": 0.0,
+            "OUT_OF_BOUNDS": 0.0,
+            "UNRETURNED_WINNER": 0.787,
+            "DOUBLE_BOUNCE": 0.0,
+            "STILL_LIVE": 0.028
+          },
+          "physics_3d": {
+            "available": true,
+            "frame_idx": 181,
+            "n_samples": 13,
+            "start_height_prior_ft": 5.46,
+            "estimated_height_ft": 0.0,
+            "estimated_court_xy_ft": [
+              20.03,
+              28.46
+            ],
+            "vz_ft_s": -10.26,
+            "reproj_rmse_free_px": 4.61,
+            "reproj_rmse_ground_px": 4.61,
+            "ground_vs_free_error_ratio": 1.0,
+            "is_clearly_airborne": false,
+            "is_ground_contact_supported": true,
+            "landing_3d": {
+              "t_land": 7.5413,
+              "extrap_s": 0.0,
+              "court_xy_ft": [
+                20.03,
+                28.46
+              ],
+              "in_bounds": false,
+              "out_margin_ft": 0.03,
+              "vz_land_ft_s": -10.25,
+              "speed_mph": 8.2,
+              "uncertainty_ft": 0.58,
+              "reproj_rmse_px": 4.61
+            },
+            "net_crossing_3d": null
+          }
+        }
+      ],
+      "track_missing_frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        21,
+        22,
+        23,
+        24,
+        25,
+        39,
+        159,
+        160,
+        161,
+        162
+      ],
+      "interpolated_frames": [
+        34,
+        35,
+        92,
+        93,
+        118,
+        119,
+        146,
+        147,
+        165
+      ],
+      "previous_decisions": [
+        {
+          "frame_idx": 200,
+          "winner_team": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce",
+          "rally_window": [
+            0,
+            200
+          ],
+          "serve_landing": {
+            "verified": false,
+            "status": "unknown",
+            "calibration_confidence": "low",
+            "line_margin_ft": 1.44,
+            "nearest_line": null,
+            "line_distance_ft": null,
+            "opening_supported": false,
+            "basis": "The opening flight and server\u2019s court half could not be established.",
+            "frame_idx": 52
+          },
+          "confidence": 0.0,
+          "supporting_evidence": {
+            "trajectory": 0.0,
+            "bounce": 0.0,
+            "contact": 0.0,
+            "geometry": 0.0,
+            "continuation": 0.0,
+            "summary": "REVIEW: possible out landing, but the incoming shot could not be tracked to the bounce"
+          },
+          "hypothesis_scores": {
+            "NET_FAULT": 0.0,
+            "OUT_OF_BOUNDS": 0.82,
+            "UNRETURNED_WINNER": 0.0,
+            "DOUBLE_BOUNCE": 0.0,
+            "STILL_LIVE": 0.08
+          },
+          "physics_3d": {
+            "available": true,
+            "frame_idx": 200,
+            "n_samples": 6,
+            "start_height_prior_ft": 0.0,
+            "estimated_height_ft": 3.04,
+            "estimated_court_xy_ft": [
+              21.62,
+              33.7
+            ],
+            "vz_ft_s": 7.77,
+            "reproj_rmse_free_px": 1.33,
+            "reproj_rmse_ground_px": 1.64,
+            "ground_vs_free_error_ratio": 1.23,
+            "is_clearly_airborne": false,
+            "is_ground_contact_supported": true,
+            "landing_3d": {
+              "t_land": 9.0729,
+              "extrap_s": 0.74,
+              "court_xy_ft": [
+                16.94,
+                49.64
+              ],
+              "in_bounds": false,
+              "out_margin_ft": 5.64,
+              "vz_land_ft_s": -15.28,
+              "speed_mph": 17.4,
+              "uncertainty_ft": 8.0,
+              "reproj_rmse_px": 1.33
+            },
+            "net_crossing_3d": {
+              "t_net": 7.8703,
+              "x_ft": 25.06,
+              "y_ft": 22.0,
+              "z_ft": -4.44,
+              "net_tape_ft": 3.0,
+              "clearance_ft": -7.44,
+              "sigma_z_ft": 1.39,
+              "vy_ft_s": 27.32,
+              "vz_ft_s": 25.14,
+              "clears_net": false,
+              "within_observed_span": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

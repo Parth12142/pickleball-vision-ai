@@ -1,0 +1,148 @@
+{
+  "clips": 2,
+  "tp": 6,
+  "fp": 0,
+  "fn": 0,
+  "precision_pct": 100.0,
+  "recall_pct": 100.0,
+  "f1_pct": 100.0,
+  "dribble_fp": 0,
+  "dribble_total": 3,
+  "paddle_fp": 0,
+  "paddle_total": 8,
+  "mean_px_err": 0.15,
+  "p90_px_err": 0.45,
+  "mean_ft_err": 0.29,
+  "p90_ft_err": 0.417,
+  "mean_time_err_ms": 1.6,
+  "mean_ball_detect_pct": 98.2,
+  "worst_live_gap_frames": 5,
+  "by_tag": {
+    "return_far": {
+      "tp": 1,
+      "fn": 0
+    },
+    "kitchen_overlap": {
+      "tp": 1,
+      "fn": 0
+    },
+    "serve_perspective": {
+      "tp": 1,
+      "fn": 0
+    },
+    "return_vfr_drop": {
+      "tp": 1,
+      "fn": 0
+    },
+    "out_baseline_perspective": {
+      "tp": 1,
+      "fn": 0
+    },
+    "serve_far": {
+      "tp": 1,
+      "fn": 0
+    }
+  },
+  "per_clip": [
+    {
+      "clip": "upload_56353b18d7f518bcbaf18d9f.webm",
+      "split": "dev",
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "dribble_fp": 0,
+      "dribble_total": 3,
+      "paddle_fp": 0,
+      "paddle_total": 3,
+      "px_errors": [
+        0.0,
+        0.06,
+        0.84
+      ],
+      "ft_errors": [
+        0.401,
+        0.37,
+        0.014
+      ],
+      "time_errors_ms": [
+        0.0,
+        0.0,
+        0.5
+      ],
+      "missed_frames": [],
+      "fp_frames": [],
+      "tag_stats": {
+        "return_far": {
+          "tp": 1,
+          "fn": 0
+        },
+        "kitchen_overlap": {
+          "tp": 1,
+          "fn": 0
+        },
+        "serve_perspective": {
+          "tp": 1,
+          "fn": 0
+        }
+      },
+      "continuity": {
+        "frames": 168,
+        "ball_detect_pct": 97.0,
+        "raw_ball_detect_pct": 91.1,
+        "max_live_gap_frames": 5,
+        "max_live_gap_s": 0.266,
+        "live_track_ids": 2
+      }
+    },
+    {
+      "clip": "upload_c73a9facd8a1b7915e60b213.webm",
+      "split": "unseen",
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "dribble_fp": 0,
+      "dribble_total": 0,
+      "paddle_fp": 0,
+      "paddle_total": 5,
+      "px_errors": [
+        0.0,
+        0.0,
+        0.03
+      ],
+      "ft_errors": [
+        0.3,
+        0.22,
+        0.434
+      ],
+      "time_errors_ms": [
+        0.0,
+        0.0,
+        9.3
+      ],
+      "missed_frames": [],
+      "fp_frames": [],
+      "tag_stats": {
+        "return_vfr_drop": {
+          "tp": 1,
+          "fn": 0
+        },
+        "out_baseline_perspective": {
+          "tp": 1,
+          "fn": 0
+        },
+        "serve_far": {
+          "tp": 1,
+          "fn": 0
+        }
+      },
+      "continuity": {
+        "frames": 143,
+        "ball_detect_pct": 99.3,
+        "raw_ball_detect_pct": 96.5,
+        "max_live_gap_frames": 1,
+        "max_live_gap_s": 0.098,
+        "live_track_ids": 1
+      }
+    }
+  ]
+}

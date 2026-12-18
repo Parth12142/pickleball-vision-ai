@@ -697,13 +697,15 @@ def report_score_decisions(decisions):
                                         "rally_window", "tracking_window", "net_mesh_contact", "net_rebound", "next_serve",
                                         "serve_formation", "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
                                         "rule_checks", "rule_review_required", "double_bounce_evidence",
+                                        "far_mesh_runout", "recovered_out_landing", "competing_out_landing",
                                         "observed_in_bounds", "sideline_crossing_frame", "wide_exit_frame",
                                         "replayed_departure_frame", "replayed_landing_frame", "rebound_frame",
                                         "ball_gap", "ball_gaps", "prediction_basis", "net_drop_frame", "second_rebound_frame",
+                                        "tape_approach_frame", "occluded_return", "rolling_dead_ball", "tape_recoil_frame",
                                         "first_landing_frame", "second_bounce_frame", "escape_frame",
                                         "confidence", "supporting_evidence", "hypothesis_scores",
                                         "straight_on", "far_side_net_fault",
-                                        "physics_incoming_flight", "physics_3d", "net_crossing_3d", "review_notes",
+                                        "physics_incoming_flight", "physics_3d", "net_crossing_3d", "review_notes", "temporal_replay",
                                         "post_rally_collection",
                                         "deflected_return", "review_feedback", "last_touch", "close_landing")
              if key in event}

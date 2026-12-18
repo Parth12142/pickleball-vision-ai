@@ -1,0 +1,688 @@
+{
+  "manifest": "tests/latest15_benchmark.json",
+  "independent_mode": false,
+  "lock": null,
+  "independent_target_rallies": null,
+  "independent_requirement_met": null,
+  "missing_independent_rallies": null,
+  "excluded_dev_clips": [],
+  "duplicate_clips_skipped": [],
+  "clips_evaluated": 15,
+  "production_pass": false,
+  "rally_detection": {
+    "labeled": 18,
+    "detected": 18,
+    "matched_within_0_5s": 18,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_windows": 0,
+    "false_negative_windows": 0,
+    "missed": 0,
+    "duplicated": 0,
+    "merged": 0,
+    "structural_error_rate": 0.0
+  },
+  "timing_errors": {
+    "start_mae_s": 0.01389,
+    "start_median_s": 0.0,
+    "start_max_s": 0.25,
+    "end_mae_s": 0.00231,
+    "end_median_s": 0.0,
+    "end_max_s": 0.04167,
+    "start_mae_frames": 0.33333,
+    "start_median_frames": 0.0,
+    "start_max_frames": 6,
+    "end_mae_frames": 0.05556,
+    "end_median_frames": 0.0,
+    "end_max_frames": 1
+  },
+  "outcomes": {
+    "labeled": 18,
+    "automatic_calls": 18,
+    "matched_automatic_calls": 18,
+    "correct_winner_and_fault": 18,
+    "correct_winner": 18,
+    "false_positives_wrong_calls": 0,
+    "unmatched_calls": 0,
+    "unmatched_labels": 0,
+    "false_negatives_manual_review": 0,
+    "overall_accuracy": 1.0,
+    "winner_accuracy": 1.0,
+    "automatic_precision": 1.0,
+    "automatic_resolution_rate": 1.0,
+    "manual_review_rate": 0.0,
+    "by_category": {
+      "OUT_OF_BOUNDS": {
+        "labeled": 9,
+        "correct": 9,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      },
+      "NET_FAULT": {
+        "labeled": 8,
+        "correct": 8,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      },
+      "DOUBLE_BOUNCE": {
+        "labeled": 0,
+        "correct": 0,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      },
+      "UNRETURNED_WINNER": {
+        "labeled": 1,
+        "correct": 1,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      },
+      "SERVE_FAULT": {
+        "labeled": 0,
+        "correct": 0,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      },
+      "SERVE_VOLLEY_FAULT": {
+        "labeled": 0,
+        "correct": 0,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      },
+      "RETURN_VOLLEY_FAULT": {
+        "labeled": 0,
+        "correct": 0,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      },
+      "NVZ_DIRECT_VOLLEY_FAULT": {
+        "labeled": 0,
+        "correct": 0,
+        "wrong": 0,
+        "review": 0,
+        "unmatched": 0
+      }
+    },
+    "dead_ball_trimming": {
+      "labeled": 15,
+      "trimmed_within_tol": 15
+    }
+  },
+  "gates": {
+    "split_f1_at_least_96pct": true,
+    "winner_and_fault_precision_at_least_97pct": true,
+    "automatic_coverage_at_least_90pct": true,
+    "missed_duplicated_merged_at_most_2pct": true
+  },
+  "per_clip": [
+    {
+      "clip": "upload_9082f15b1944236def15eaeb.mp4",
+      "sha256": "b5693033b9dc89fe154f3c20b26c40094049f60fe91a190145a03b1cb12b0e42",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.326,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 151,
+            "winner_team": "A",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 151,
+            "winner_team": "A",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              0,
+              151
+            ],
+            "confidence": 0.889
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_f8a0619137bb124e8d25c070.mp4",
+      "sha256": "cb27b08a1b80b9812319e137d6df75972cf41574d84abe4b8841c31e10155b98",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 1.425,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 25,
+            "end_frame": 445,
+            "end_frame_min": 437,
+            "end_frame_max": 446,
+            "winner_team": "B",
+            "reason": "UNRETURNED_WINNER",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 445,
+            "winner_team": "B",
+            "fault_type": "UNRETURNED_WINNER",
+            "rally_window": [
+              25,
+              445
+            ],
+            "confidence": 0.906
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_879acee9a176c81062b7e874.mp4",
+      "sha256": "efd5e7ce854b71a6e851cd6848d9ea5d99f31f91cd4a9995a8f1d70613023b5e",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.463,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 186,
+            "end_frame_min": 185,
+            "end_frame_max": 191,
+            "winner_team": "B",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 185,
+            "winner_team": "B",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              0,
+              190
+            ],
+            "confidence": 0.926
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_d6c18e3eb1b80762dc83ae46.mp4",
+      "sha256": "bd68027cd4c7549d0b593d83c5dda4b63576b8dcc26920b8481a0eed81675912",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.765,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 14,
+            "end_frame": 321,
+            "end_frame_min": 321,
+            "end_frame_max": 327,
+            "winner_team": "B",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 321,
+            "winner_team": "B",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              14,
+              327
+            ],
+            "confidence": 0.907
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_2d1edf1f28d8b79c5ce84927.mp4",
+      "sha256": "964322f095f753f0942c47b791db1cf9d2eba3fa4ffec06d44827d2746aefbeb",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.408,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 64,
+            "winner_team": "A",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 64,
+            "winner_team": "A",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              0,
+              64
+            ],
+            "confidence": 0.851
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_84b2d6a2e6b6c27bdefb2098.mp4",
+      "sha256": "03e6ee2f83cb2aafb979c99d3ab836cd3c408b5aa76a79f863a519fc8bf93836",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.166,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 160,
+            "end_frame_min": 160,
+            "end_frame_max": 166,
+            "winner_team": "B",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 160,
+            "winner_team": "B",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              0,
+              166
+            ],
+            "confidence": 0.912
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_2b579baa89b911eefecc03f7.mp4",
+      "sha256": "9bad65b604235a7f8b210d5587c2aaf182f628d72b23ef6a15293e8a0e2ee7e0",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.415,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 354,
+            "end_frame_min": 354,
+            "end_frame_max": 358,
+            "winner_team": "B",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 354,
+            "winner_team": "B",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              0,
+              358
+            ],
+            "confidence": 0.926
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_385e41e13aac911851b22d9f.mp4",
+      "sha256": "d1c3894be6ec65d613c59e0a35183e66afefc03b7c05ac7e4ef5c5829e38aaa3",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.655,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 166,
+            "end_frame_min": 166,
+            "end_frame_max": 172,
+            "winner_team": "B",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 166,
+            "winner_team": "B",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              0,
+              172
+            ],
+            "confidence": 0.914
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_38f1ebe1b77752538c4a6190.mp4",
+      "sha256": "d9ae125d296b217a4360cc79e025a5a9079c58e340f56f96007ef31243515e96",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.179,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 337,
+            "end_frame_min": 335,
+            "end_frame_max": 340,
+            "winner_team": "B",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 335,
+            "winner_team": "B",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              0,
+              340
+            ],
+            "confidence": 0.917
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_3bedd33803e7c9d15bcb59eb.mp4",
+      "sha256": "50a9296d42464cba113e9277e9639ee41a69e87698210ec823e318c3ad755965",
+      "fps": 24.0,
+      "labeled_rallies": 4,
+      "detected_windows": 4,
+      "matched_windows": 4,
+      "scoring_s": 3.478,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 312,
+            "winner_team": "A",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": false
+          },
+          "predicted": {
+            "frame_idx": 312,
+            "winner_team": "A",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              0,
+              312
+            ],
+            "confidence": 0.8
+          },
+          "status": "CORRECT"
+        },
+        {
+          "expected": {
+            "start_frame": 412,
+            "end_frame": 845,
+            "winner_team": "A",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": false
+          },
+          "predicted": {
+            "frame_idx": 844,
+            "winner_team": "A",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              412,
+              844
+            ],
+            "confidence": 0.656
+          },
+          "status": "CORRECT"
+        },
+        {
+          "expected": {
+            "start_frame": 1097,
+            "end_frame": 1316,
+            "winner_team": "B",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 1316,
+            "winner_team": "B",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              1097,
+              1316
+            ],
+            "confidence": 0.858
+          },
+          "status": "CORRECT"
+        },
+        {
+          "expected": {
+            "start_frame": 1588,
+            "end_frame": 2022,
+            "winner_team": "B",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 2022,
+            "winner_team": "B",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              1588,
+              2022
+            ],
+            "confidence": 0.856
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_789c9388a7882ab4a07feca1.mp4",
+      "sha256": "ea265cb8782fa59edb797a80580a66ca66a35080f574992765285e99975e368f",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.918,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 307,
+            "winner_team": "A",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 307,
+            "winner_team": "A",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              0,
+              307
+            ],
+            "confidence": 0.871
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_1c263fa846dbb03a2fc92e3d.mp4",
+      "sha256": "4e95b6dba39bf81bce068481a1e2339296b88242d7b0d0199d13daa7c3d4b5be",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.14,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 78,
+            "end_frame": 175,
+            "winner_team": "A",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 175,
+            "winner_team": "A",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              84,
+              175
+            ],
+            "confidence": 0.808
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_afe4a5e7beefcc1db9502a62.mp4",
+      "sha256": "8353244ac7015aa13fe92410cde3d92bdebeec68457b41311665930fbe3637cd",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.158,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 391,
+            "winner_team": "A",
+            "reason": "NET_FAULT",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 391,
+            "winner_team": "A",
+            "fault_type": "NET_FAULT",
+            "rally_window": [
+              0,
+              391
+            ],
+            "confidence": 0.84
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_72d717e9cfb7bd88e9c7d391.mp4",
+      "sha256": "347d5deb8e117daf337d053c6b22eba07f955de378fae72e0c28c83d08affcc5",
+      "fps": 24.0,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.468,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 277,
+            "winner_team": "A",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": true
+          },
+          "predicted": {
+            "frame_idx": 277,
+            "winner_team": "A",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              0,
+              277
+            ],
+            "confidence": 0.81
+          },
+          "status": "CORRECT"
+        }
+      ]
+    },
+    {
+      "clip": "upload_2563aa759fd666bf2a53efa5.webm",
+      "sha256": "606c4109a74257695cd50b27a3f840d0a0aa72e327b1feee9ffc812129e4e4e1",
+      "fps": 30.3,
+      "labeled_rallies": 1,
+      "detected_windows": 1,
+      "matched_windows": 1,
+      "scoring_s": 0.494,
+      "details": [
+        {
+          "expected": {
+            "start_frame": 0,
+            "end_frame": 149,
+            "winner_team": "A",
+            "reason": "OUT_OF_BOUNDS",
+            "verified": true,
+            "has_dead_ball_tail": false
+          },
+          "predicted": {
+            "frame_idx": 149,
+            "winner_team": "A",
+            "fault_type": "OUT_OF_BOUNDS",
+            "rally_window": [
+              0,
+              149
+            ],
+            "confidence": 0.854
+          },
+          "status": "CORRECT"
+        }
+      ]
+    }
+  ],
+  "resources": {
+    "total_scoring_time_s": 10.541,
+    "mean_clip_scoring_s": 0.703,
+    "peak_rss_mb": 848.5
+  }
+}

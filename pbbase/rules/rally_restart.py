@@ -808,6 +808,27 @@ def _ball_at_player(frame, player, *, padding=0):
     return left - reach <= x <= right + reach and top <= y <= bottom
 
 
+def _fast_arrival(pixels, i, frames, height, fps):
+    """Bridge a brief missed detection only along an already fast approach."""
+    if i == 0:
+        return False
+    (a, prior), (f, p), (g, q) = pixels[i - 1:i + 2]
+    dt = elapsed(frames, f, g, fps)
+    history = elapsed(frames, a, f, fps)
+    if (g - f <= 1 or dt > 0.125 or history > 0.1
+            or dist(p, q) > height * (6.5 * dt + 0.05)):
+        return False
+    ids = {frames[k]["ball"].get("track_id") for k in (a, f, g)}
+    if None in ids or len(ids) != 1 or any(frames.get(k, {}).get("camera_cut") for k in range(a + 1, g + 1)):
+        return False
+    # A sudden jump to another object can have the right vertical sign.
+    # Require the incoming velocity to agree in both image coordinates.
+    length = dist(prior, p) * dist(p, q)
+    dot = sum((v - u) * (w - v) for u, v, w in zip(prior, p, q))
+    return (length > 0 and dot >= 0.96 * length
+            and dist(p, q) * history <= 2.5 * dist(prior, p) * dt)
+
+
 def _incoming_image_flight(track, setup, launch, serving, frames, fps):
     """A depth fit can jump between halves while a return stays visible in the image."""
     receiver = frames[launch]
@@ -829,7 +850,9 @@ def _incoming_image_flight(track, setup, launch, serving, frames, fps):
         g, q = pixels[i + 1]
         dt = elapsed(frames, f, g, fps)
         if (elapsed(frames, f, setup, fps) > 0.85 or dt > 0.2
-                or (q[1] - p[1]) * direction < -2 or dist(p, q) > height * (5 * dt + 0.05)):
+                or (q[1] - p[1]) * direction < -2):
+            break
+        if dist(p, q) > height * (5 * dt + 0.05) and not _fast_arrival(pixels, i, frames, height, fps):
             break
         if len(pixels) - i < 6 or direction * (end_y - p[1]) < 0.8 * height:
             continue
@@ -860,13 +883,63 @@ def _incoming_rally_shot(track, setup, serving, fps, connected):
     return False
 
 
-def serve_bounded_windows(windows, track, frames, fps, *, connected):
+def _held_opening(track, frames, contacts, fps):
+    """Locate a first strike after a stationary hold and a visible toss."""
+    if len(track) < 6:
+        return None
+    first = track[0][0]
+    hit = next((h for h in contacts if first <= h["frame_idx"] <= track[-1][0]
+                and h.get("kind") in ("paddle_hit", "paddle_contact", "ground_bounce")), None)
+    if (not hit or hit.get("team") not in ("A", "B") or hit.get("player_id") is None
+            or not hit.get("upward_reversal") or hit.get("verified") is False):
+        return None
+    launch, team = hit["frame_idx"], hit["team"]
+    if not 0.4 <= elapsed(frames, first, launch, fps) <= 2:
+        return None
+    before = [(f, p) for f, p in track if f <= launch]
+    pixels = direct_pixels(before, frames)
+    if (len(pixels) < 5 or len(pixels) != len(before) or pixels[-1][0] != launch
+            or len(before) == len(track) or any(frames.get(i, {}).get("camera_cut")
+                                               for i in range(first, launch + 1))):
+        return None
+    baseline = CourtGeometry.LENGTH_FT if team == "A" else 0
+    track_id = frames[launch]["ball"].get("track_id")
+    if track_id is None or abs(before[-1][1][1] - baseline) > 5:
+        return None
+    previous = first
+    anchor = None
+    for f, point in before:
+        row = frames[f]
+        server = next((p for p in row.get("players", []) if p.get("id") == hit["player_id"]
+                       and p.get("box") and p.get("court_ft") and not p.get("is_coasting")), None)
+        if (not server or abs(server["court_ft"][1] - baseline) > 5
+                or row["ball"].get("track_id") != track_id or court_team(point) != team
+                or elapsed(frames, previous, f, fps) > 0.125):
+            return None
+        anchor = anchor or server["court_ft"]
+        height = server["box"][3] - server["box"][1]
+        if (dist(anchor, server["court_ft"]) > 2 or not _ball_at_player(row, server, padding=0.1 * height)
+                or dist(row["ball"]["pixel"], pixels[0][1]) > 0.3 * height):
+            return None
+        previous = f
+    if _launched_serve(track[len(before) - 1:], frames, team, fps):
+        return launch, team
+    return None
+
+
+def serve_bounded_windows(windows, track, frames, fps, *, connected, contacts=()):
     """Split at observed serves and keep an interrupted opening return together."""
     starts = {}
     observed_serves = set()
     segments = []
     restarts = list(serve_restarts(track, frames, fps, connected=connected))
     for start, end in windows:
+        if not segments and contacts and not any(start <= launch <= end for _, launch, *_ in restarts):
+            opening = _held_opening([(f, p) for f, p in track if start <= f <= end], frames, contacts, fps)
+            if opening:
+                start, serving = opening
+                starts[start] = serving
+                observed_serves.add(start)
         # A short gap after a serve can hide the receiver's contact. Merge
         # only when the ball reappears moving back into the serving half.
         if segments:
