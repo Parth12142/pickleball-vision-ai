@@ -77,7 +77,21 @@ def _observed_service_return(frames, bounce, box, court, end, fps):
     low = _direct(frames[f])
     height = low.get("height_ft")
     tid = low.get("track_id")
-    if (dist(low["pixel"], bounce["pixel"]) > 6 or dist(xy, bounce["court_ft"]) > margin
+    # `bounce["pixel"]` is a sub-frame interpolated coordinate at f + sub_frame_offset,
+    # so scale pixel agreement with the local frame-to-frame step (perspective- and resolution-invariant).
+    local_step = max(
+        (dist(low["pixel"], nb["pixel"])
+         for nb_f in (f - 1, f + 1)
+         if (nb := _direct(frames.get(nb_f, {}))).get("pixel")
+         and low.get("pixel") and nb.get("track_id") == tid
+         and 0 < abs(_time(frames, nb_f, fps) - _time(frames, f, fps)) <= 0.11),
+        default=0.0,
+    )
+    corners = court.get("corners_px") or []
+    near_span = dist(corners[2], corners[3]) if len(corners) >= 4 else 800.0
+    px_tol = max(6.0, min(0.05 * near_span, 0.75 * local_step))
+    if (not low.get("pixel") or dist(low["pixel"], bounce["pixel"]) > px_tol
+            or dist(xy, bounce["court_ft"]) > margin
             or tid is None or not _number(height) or not 0 <= height <= .5
             or _player_sides(frames[f], low["pixel"])):
         return None

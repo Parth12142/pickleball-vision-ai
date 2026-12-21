@@ -1,0 +1,7 @@
+index,file,modified_local,source_frames,processed_frames,fps,ball_detection_pct,rally_window,decision_frame,seconds,status,winner,outcome,reason,effect,final_call,pending,same_without_feedback,preview
+1,tt.webm,2026-12-21T10:52:44,233,245,24.0,89.0,"[0, 222]",222,9.25,Automatic,A,DOUBLE_BOUNCE,DOUBLE_BOUNCE,RALLY_ENDED_SIDE_OUT,0-0-1,False,True,screencast_20261221_01.mp4
+2,Screencast From 2026-12-21 10-53-35.webm,2026-12-21T10:53:41,135,135,24.0,65.9,"[33, 128]",128,5.333,Review,,,REVIEW: rally ending could not be determined,RALLY_REVIEW,0-0-2,True,True,screencast_20261221_02.mp4
+3,Screencast From 2026-12-21 10-55-00.webm,2026-12-21T10:55:07,162,173,24.0,88.4,"[0, 158]",158,6.583,Automatic,B,OUT_OF_BOUNDS,OUT_OF_BOUNDS,RALLY_ENDED_POINT,1-0-2,False,True,screencast_20261221_03.mp4
+4,Screencast From 2026-12-21 10-55-55.webm,2026-12-21T10:56:05,226,239,24.0,100.0,"[0, 217]",217,9.042,Automatic,B,OUT_OF_BOUNDS,OUT_OF_BOUNDS,RALLY_ENDED_SIDE_OUT,0-0-1,False,True,screencast_20261221_04.mp4
+5,Screencast From 2026-12-21 10-58-12.webm,2026-12-21T10:58:27,333,348,24.0,87.6,"[37, 312]",312,13.0,Automatic,A,OUT_OF_BOUNDS,OUT_OF_BOUNDS,RALLY_ENDED_SIDE_OUT,0-0-1,False,True,screencast_20261221_05.mp4
+6,Screencast From 2026-12-21 10-59-25.webm,2026-12-21T10:59:47,507,520,24.0,86.0,"[33, 519]",519,21.625,Review,,,REVIEW: rally ending could not be determined,RALLY_REVIEW,0-0-2,True,True,screencast_20261221_06.mp4

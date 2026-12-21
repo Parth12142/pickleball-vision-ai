@@ -159,3 +159,25 @@ def _line_match(image, endpoints, radius):
     if abs(observed_normal @ normal) < 0.995:
         return None
     return observed_normal, float(observed_normal @ line[2:4]), coverage
+
+
+def verify_replay_lines(views, corners, tolerance):
+    """Check the saved court against actual paint without refining or saving pins.
+
+    Number the edges in the same order as the corners (far, right, near,
+    left). Require repeated support across views and both court axes.
+    """
+    if len(views) != 3 or len(corners) != 4:
+        return []
+    points = np.asarray(corners, dtype=np.float32)
+    support = [0] * 4
+    for view in views:
+        plane = view.min(axis=2).astype(np.float32)
+        for j in range(4):
+            edge = points[[j, (j+1) % 4]]
+            match = _line_match(plane, edge, max(5, round(2*tolerance)))
+            if match is not None:
+                normal, offset, _ = match
+                if np.max(np.abs(edge @ normal - offset)) <= tolerance:
+                    support[j] += 1
+    return [j for j, count in enumerate(support) if count >= 2]

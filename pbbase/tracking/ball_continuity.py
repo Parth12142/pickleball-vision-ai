@@ -28,6 +28,131 @@ from pbbase.tracking.tiled_gap_search import (
 from pbbase.tracking.timing import observed_pixel, stream_times
 
 
+def classify_bidirectional_occlusion(
+    ids: List[int],
+    gap_index: int,
+    frames: Dict[int, Dict[str, Any]],
+    measured: Dict[int, Tuple[Tuple[float, float], float]],
+    times: Dict[int, float],
+    diameter: float,
+    *,
+    max_gap_s: float = 0.30,
+    net_projection: Optional[Tuple[Any, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Classify a missing interval between measured frames using bidirectional physics.
+
+    Requires at least 3 measured observations on both sides of the gap and tight
+    agreement between independently extrapolated forward and backward gravity arcs
+    at every hidden frame. Hidden frames are never added as observations.
+
+    Returns a classification dict (`kind`: `"player_body"` or `"net_tape"`) when
+    a visible physical obstruction covers the entire hidden path, or `None` when
+    the gap remains unexplained.
+    """
+    if gap_index < 2 or gap_index + 3 >= len(ids):
+        return None
+    left, right = ids[gap_index], ids[gap_index + 1]
+    gap_dt = times[right] - times[left]
+    if not (0.0 < gap_dt <= max_gap_s):
+        return None
+    before = ids[gap_index - 2 : gap_index + 1]
+    after = ids[gap_index + 1 : gap_index + 4]
+    if any(not (0.025 <= times[part[-1]] - times[part[0]] <= 0.18) for part in (before, after)):
+        return None
+
+    # Local weak-perspective gravity (px/s^2) scaled by apparent ball diameter (~0.24 ft)
+    g_px = 32.174 * float(diameter) / 0.24
+
+    def _extrapolate(part: List[int]):
+        t = np.array([times[j] - times[left] for j in part], dtype=float)
+        xy = np.array([measured[j][0] for j in part], dtype=float)
+        xy[:, 1] -= 0.5 * g_px * t * t
+        v, p = np.polyfit(t, xy, 1)
+        return lambda s: p + v * s + np.array([0.0, 0.5 * g_px * s * s])
+
+    forward = _extrapolate(before)
+    backward = _extrapolate(after)
+
+    agree_tol = max(1.3 * diameter, (1.45 if gap_dt > 0.20 else 1.3) * diameter)
+    max_agree_px = 0.0
+    common_players: Optional[set] = None
+    all_in_net_band = bool(net_projection and gap_dt <= 0.16)
+
+    net_bottom = net_top = None
+    if all_in_net_band:
+        try:
+            ((nlx, nby_l), (nrx, nby_r)), ((_, nty_l), (_, nty_r)) = net_projection
+            if nrx > nlx:
+                net_bottom = (nlx, nby_l, nrx, nby_r)
+                net_top = (nty_l, nty_r)
+            else:
+                all_in_net_band = False
+        except Exception:
+            all_in_net_band = False
+
+    hidden_count = 0
+    for j in range(left, right + 1):
+        if j not in times or j not in frames:
+            return None
+        if frames[j].get("camera_cut") or frames[j].get("court_visible") is False:
+            return None
+        dt = times[j] - times[left]
+        a, b = forward(dt), backward(dt)
+        gap_err = dist(a, b)
+        if gap_err > agree_tol:
+            return None
+        max_agree_px = max(max_agree_px, gap_err)
+        if j in (left, right):
+            continue
+        hidden_count += 1
+
+        covering = set()
+        for pl in frames[j].get("players", []):
+            box = pl.get("box")
+            if not box or pl.get("is_coasting") or pl.get("id") is None:
+                continue
+            x, y, u, v = box
+            bh = v - y
+            if all(x < px < u and y + 0.10 * bh < py < v - 0.16 * bh for px, py in (a, b)):
+                covering.add(pl["id"])
+        common_players = covering if common_players is None else (common_players & covering)
+
+        if all_in_net_band and net_bottom is not None and net_top is not None:
+            nlx, nby_l, nrx, nby_r = net_bottom
+            nty_l, nty_r = net_top
+            for px, py in (a, b):
+                if not (nlx <= px <= nrx):
+                    all_in_net_band = False
+                    break
+                frac = (px - nlx) / (nrx - nlx)
+                by = nby_l + frac * (nby_r - nby_l)
+                ty = nty_l + frac * (nty_r - nty_l)
+                nh = max(6.0, by - ty)
+                if not (ty - 0.12 * nh <= py <= by + 0.12 * nh):
+                    all_in_net_band = False
+                    break
+
+    if hidden_count == 0:
+        return None
+    if common_players:
+        return {
+            "span": [left, right],
+            "kind": "player_body",
+            "player_ids": sorted(common_players),
+            "duration_s": round(gap_dt, 4),
+            "max_agreement_px": round(max_agree_px, 2),
+        }
+    if all_in_net_band:
+        return {
+            "span": [left, right],
+            "kind": "net_tape",
+            "player_ids": [],
+            "duration_s": round(gap_dt, 4),
+            "max_agreement_px": round(max_agree_px, 2),
+        }
+    return None
+
+
 def _observed_anchors(stream: List[Dict[str, Any]]) -> List[Tuple[int, Tuple[float, float]]]:
     """Return frames with genuine non-interpolated ball centers."""
     anchors: List[Tuple[int, Tuple[float, float]]] = []

@@ -44,7 +44,7 @@ def _classify_unmatched(labels, windows, fps):
     return hits.count(0), sum(max(0, n - 1) for n in hits), merged
 
 
-def measure_clip(labels, decisions, times, fps, tolerance=0.5):
+def measure_clip(labels, decisions, times, fps, tolerance=0.5, *, include_bounce=False):
     from scripts.eval_scoring import pair_ordered
 
     rows = _window_rows(decisions)
@@ -98,12 +98,13 @@ def measure_clip(labels, decisions, times, fps, tolerance=0.5):
         if j not in matched:
             totals["extra_calls"] += int(decision.get("winner_team") is not None)
             details.append({"expected": None, "predicted": decision, "status": "UNMATCHED_PREDICTION"})
+    fields = ("frame_idx", "winner_team", "fault_type", "rally_window", "confidence")
+    if include_bounce:
+        fields += ("double_bounce_review", "first_landing_frame", "second_bounce_frame", "recovered_double_bounce")
     for detail in details:
         prediction = detail["predicted"]
         if prediction:
-            detail["predicted"] = {k: prediction[k] for k in
-                                   ("frame_idx", "winner_team", "fault_type", "rally_window", "confidence")
-                                   if k in prediction}
+            detail["predicted"] = {k: prediction[k] for k in fields if k in prediction}
     return totals, categories, samples, details
 
 
@@ -146,11 +147,11 @@ def summarize(totals, categories, samples):
     }
 
 
-def _predict(telem, video, detector):
+def _predict(telem, video, detector, *, full_bounce_review=False):
     from pbbase.feedback_store import ReviewFeedback
 
     kwargs = dict(video_path=video, ball_detector=detector, automatic_doubles=True, starting_state_known=False,
-                  review_feedback=ReviewFeedback([], {}, {}, 0))
+                  review_feedback=ReviewFeedback([], {}, {}, 0), full_bounce_review=full_bounce_review)
     if find_spec("pbbase.rules.multipass_analyzer"):
         from pbbase.rules.multipass_analyzer import MultiPassRallyAnalyzer
         return MultiPassRallyAnalyzer().analyze(telem, **kwargs)["decisions"]
@@ -161,7 +162,7 @@ def _predict(telem, video, detector):
 
 
 def run_benchmark(manifest_path, *, clips_dir, telemetry_dir=None, boundary_tol_s=0.5,
-                  independent_mode=False, min_independent_rallies=200, use_video_replay=True):
+                  independent_mode=False, min_independent_rallies=200, use_video_replay=True, compare_double_bounce=False):
     """Independent runs never read saved predictions, review feedback or court pins."""
     lock = None
     if independent_mode:
@@ -174,6 +175,23 @@ def run_benchmark(manifest_path, *, clips_dir, telemetry_dir=None, boundary_tol_
     from pbbase.tracking.timing import stream_times
     from run_base import verify_and_refine_telemetry
     from scripts.eval_scoring import track_fresh_clip
+
+    if compare_double_bounce:
+        from pbbase.rules.bounce_review import recover_double_bounces
+        from scripts.double_bounce_metrics import BounceMetrics, validate_annotation
+
+        if not use_video_replay:
+            raise ValueError("Comparing double-bounce recovery requires video replay")
+        baseline, candidate = BounceMetrics(), BounceMetrics()
+        recovered_totals = Counter()
+        for entry in data["clips"].values():
+            if entry.get("verified") is not True:
+                continue
+            for label in entry["rallies"]:
+                if label.get("verified", True):
+                    if not label.get("reason") or label.get("winner_team") not in ("A", "B"):
+                        raise ValueError("Double-bounce comparison requires outcome labels")
+                    validate_annotation(label)
 
     seen, duplicates, results = set(), [], []
     totals, samples = Counter(), []
@@ -214,8 +232,22 @@ def run_benchmark(manifest_path, *, clips_dir, telemetry_dir=None, boundary_tol_
         if not times or independent_mode and list(times) != list(range(len(stream))):
             raise ValueError(f"Incomplete frame index for {name}")
         labels = sorted((r for r in entry["rallies"] if r.get("verified", True)), key=lambda r: r["start_frame"])
-        decisions = _predict(telem, str(video) if use_video_replay else None, detector)
-        counts, by_kind, timing, details = measure_clip(labels, decisions, times, fps, boundary_tol_s)
+        decisions = _predict(telem, str(video) if use_video_replay else None, detector,
+                             full_bounce_review=compare_double_bounce)
+        counts, by_kind, timing, details = measure_clip(
+            labels, decisions, times, fps, boundary_tol_s, include_bounce=compare_double_bounce)
+        if compare_double_bounce:
+            # Both arms share identical perception, review evidence and baseline calls.
+            # Labels are only passed to the matcher and metrics, never to recovery.
+            recovered = recover_double_bounces(decisions, enabled=True)
+            alt_counts, _, _, alternate = measure_clip(
+                labels, recovered, times, fps, boundary_tol_s, include_bounce=True)
+            recovered_totals.update(alt_counts)
+            source = data.get("sources", {}).get(name, {})
+            tags = [*source.get("conditions", []), f"fps={fps:.2f}",
+                    f"resolution={telem.get('resolution', 'unknown')}"]
+            baseline.add(name, details, times, tags)
+            candidate.add(name, alternate, times, tags)
         totals.update(counts)
         samples.extend(timing)
         for reason, counts_for_reason in by_kind.items():
@@ -227,7 +259,18 @@ def run_benchmark(manifest_path, *, clips_dir, telemetry_dir=None, boundary_tol_
     metrics = summarize(totals, categories, samples)
     if independent_mode and (totals["outcomes"] != lock["summary"]["rallies"] or len(results) != len(data["clips"])):
         raise ValueError("Incomplete evaluation. No independent result can be issued.")
-    return {"manifest": str(manifest_path), "independent_mode": independent_mode, "lock": lock,
+    comparison = {}
+    if compare_double_bounce:
+        opt_in = candidate.report()
+        alt = summarize(recovered_totals, {}, [])
+        opt_in["rally_detection"] = alt["rally_detection"]
+        opt_in["gates"] = {**alt["gates"], **opt_in["targets"]}
+        opt_in["independent_targets_passed"] = independent_mode and all(opt_in["gates"].values())
+        comparison["double_bounce_comparison"] = {
+            "current": baseline.report(), "opt_in": opt_in,
+            "shared_tracking": True, "independent": independent_mode,
+        }
+    return {**comparison, "manifest": str(manifest_path), "independent_mode": independent_mode, "lock": lock,
             "independent_target_rallies": max(200, min_independent_rallies) if independent_mode else None,
             "independent_requirement_met": True if independent_mode else None,
             "missing_independent_rallies": 0 if independent_mode else None, "excluded_dev_clips": [],
@@ -247,6 +290,8 @@ def main():
     parser.add_argument("--independent", action="store_true")
     parser.add_argument("--min-rallies", type=int, default=200)
     parser.add_argument("--no-video", action="store_true")
+    parser.add_argument("--compare-double-bounce", action="store_true",
+                        help="Compare final calls with opt-in recovery on identical evidence")
     parser.add_argument("--out-json", type=Path)
     args = parser.parse_args()
     if args.independent and args.telemetry_dir:
@@ -257,7 +302,8 @@ def main():
         report = run_benchmark(args.manifest, clips_dir=args.clips_dir or
                                (args.manifest.parent if args.independent else ROOT) / "clips",
                                telemetry_dir=args.telemetry_dir, independent_mode=args.independent,
-                               min_independent_rallies=args.min_rallies, use_video_replay=not args.no_video)
+                               min_independent_rallies=args.min_rallies, use_video_replay=not args.no_video,
+                               compare_double_bounce=args.compare_double_bounce)
     except (OSError, ValueError, KeyError) as exc:
         parser.error(str(exc))
     raw = json.dumps(report, indent=2, allow_nan=False)
@@ -265,6 +311,8 @@ def main():
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
         args.out_json.write_text(raw + "\n", encoding="utf-8")
     print(raw)
+    if args.independent and args.compare_double_bounce:
+        return int(not report["double_bounce_comparison"]["opt_in"]["independent_targets_passed"])
     return int(args.independent and not report["production_pass"])
 
 

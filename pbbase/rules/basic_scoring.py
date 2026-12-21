@@ -9,6 +9,7 @@ from pbbase.tracking.physics_3d import verify_ground_contact_vs_airborne_3d
 from pbbase.tracking.contacts import last_touch, observed_contacts, paddle_contacts
 from pbbase.tracking.timing import sample_time
 from pbbase.tracking.temporal_tail import replay_tail
+from pbbase.tracking.pose_state import PlayerPoseEnricher
 from pbbase.feedback_store import feedback_for_clip
 from pbbase.rules.ball_gap_recovery import recover_ball_gaps, recover_out_bounces
 from pbbase.rules.baseline_recovery import (
@@ -16,6 +17,8 @@ from pbbase.rules.baseline_recovery import (
     replay_far_out, replay_passing_winner,
 )
 from pbbase.rules.double_bounce import detect_double_bounce, detect_unreturned_winner, observed_floor_turns
+from pbbase.rules.bounce_review import evaluate_double_bounce_review, format_double_bounce_review_note
+from pbbase.rules.contact_replay import replay_ending_contacts
 from pbbase.rules.exchange_replay import far_baseline_reception
 from pbbase.rules.general_scoring import OUT_MARGIN_FT, court_team, general_rally_windows, observed_positions, outside_distance
 from pbbase.rules.general_scoring import PENDING_SERVE_REASON, continue_past_serve_review, score_decisions
@@ -1171,12 +1174,13 @@ def _review_floor_geometry(tail, court):
     return ""
 
 
-def _review_temporal_tails(decisions, frames, telemetry, fps, path, contacts):
+def _review_temporal_tails(decisions, frames, telemetry, fps, path, contacts, *, full_bounce_review=False):
     """Revisit isolated unresolved endings only after all normal rule checks."""
     if not path or not decisions:
         return decisions
     windows = [d["rally_window"] for d in decisions if d.get("rally_window")]
     projection = None
+    pose_enricher = PlayerPoseEnricher()  # Lazy, shared only within this replay.
     for row in decisions:
         window = row.get("rally_window")
         if (not window or row.get("winner_team") or row.get("rule_review_required")
@@ -1189,14 +1193,31 @@ def _review_temporal_tails(decisions, frames, telemetry, fps, path, contacts):
         limit = min((lo-1 for lo, _ in windows if lo > end), default=max(frames))
         if projection is None:
             projection = net_projection(telemetry)
-        tail = replay_tail(path, frames, end, limit, fps, projection, telemetry.get("court", {}))
+        court = telemetry.get("court", {})
+        tail = replay_tail(path, frames, end, limit, fps, projection, court)
         if not tail:
+            # Attach non-awarding double-bounce diagnostics to isolated unresolved
+            # reviews without modifying the rally window, winner, or rule state.
+            db_diag = evaluate_double_bounce_review(
+                path, frames, window, court, projection, fps, contacts, tail=None,
+                pose_enricher=pose_enricher, full_bounce_review=full_bounce_review,
+            )
+            if db_diag:
+                db_note = format_double_bounce_review_note(db_diag)
+                row["double_bounce_review"] = db_diag
+                if db_note:
+                    row["review_notes"] = [*row.get("review_notes", []), db_note]
             continue
         first, last = tail["span"]
         if any(end < h["frame_idx"] <= last and h["kind"] in ("paddle_hit", "paddle_contact")
                for h in contacts):
             continue
+        db_diag = None
         if tail["kind"] == "mesh_rebound":
+            db_diag = evaluate_double_bounce_review(
+                path, frames, window, court, projection, fps, contacts, tail=tail,
+                pose_enricher=pose_enricher, full_bounce_review=full_bounce_review,
+            )
             turn = tail["turn"]["frame_idx"]
             later = tail.get("next_turn")
             note = f"Possible bounce behind the mesh at frame {turn}."
@@ -1222,15 +1243,21 @@ def _review_temporal_tails(decisions, frames, telemetry, fps, path, contacts):
                     tail["review_evidence"] = attack
                     note += " " + attack["basis"]
                 note += " Check for a paddle touch or an unreturned bounce. Out is unconfirmed."
-        note += _review_floor_geometry(tail, telemetry.get("court", {}))
+        note += _review_floor_geometry(tail, court)
+        notes = [*row.get("review_notes", []), note]
+        if db_diag:
+            row["double_bounce_review"] = db_diag
+            db_note = format_double_bounce_review_note(db_diag)
+            if db_note:
+                notes.append(db_note)
         row.update(temporal_replay=tail, reason="REVIEW: " + note, rule_review_required=True,
-                   review_notes=[*row.get("review_notes", []), note],
+                   review_notes=notes,
                    evidence_intervals=[*(row.get("evidence_intervals") or [window]), (first, last)])
     return decisions
 
 
 def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, video_path=None, ball_detector=None,
-                      review_feedback=None, frame_cache=None, enable_nvz_faults=False):
+                      review_feedback=None, frame_cache=None, enable_nvz_faults=False, full_bounce_review=False):
     """Use the same independent ending evidence in automatic and configured scoring."""
     if not automatic_doubles and not starting_state_known:
         return None, score_decisions(telemetry, starting_state_known=False)
@@ -1250,6 +1277,12 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
             fit=lambda f: verify_ground_contact_vs_airborne_3d(telemetry, f),
             enable_nvz_faults=enable_nvz_faults,
         )
+        # A ground anchor precludes the ordinary hit search at that frame.
+        # Revisit conflicts on the untrimmed window with source pixels and
+        # fresh poses before any feedback-free website suggestion is applied.
+        if automatic_doubles and video_path:
+            changes = replay_ending_contacts(joined, telemetry, frames, contacts, fps, video_path)
+            joined = [changes.get(i, row) for i, row in enumerate(joined)]
         # End playback even when replay cannot attribute a fault. Leave
         # disputed opening calls, linked reviews and manual outcomes intact.
         rolls = {tuple(r["rally_window"]): r["rolling_dead_ball"] for r in supported
@@ -1267,7 +1300,8 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
                            rally_window=(window[0], stop),
                            reason="REVIEW: play stopped near the net. Check the last touch and net contact.")
         trimmed = trim_dead_bounces(_end_rally_windows(joined, supported), telemetry, frames, fps)
-        return _review_temporal_tails(trimmed, frames, telemetry, fps, video_path, contacts)
+        return _review_temporal_tails(trimmed, frames, telemetry, fps, video_path, contacts,
+                                      full_bounce_review=full_bounce_review)
 
     windows, starts, observed_serves = serve_bounded_windows(
         general_rally_windows(telemetry), observed_positions(telemetry), frames, fps, connected=_connected,

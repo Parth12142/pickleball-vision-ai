@@ -1,0 +1,492 @@
+{
+  "dataset": "datasets/youtube_dev/rallies (disjoint from datasets/step6)",
+  "single_camera_policy": "centered end-on single-camera only (zero side views)",
+  "clips_evaluated": 8,
+  "summary": {
+    "before_wrong_automatic_calls": 1,
+    "after_wrong_automatic_calls": 0,
+    "before_automatic_precision": "0/1 (0.0%)",
+    "after_automatic_precision": "2/2 (100.0%)",
+    "after_hard_negative_double_bounce_fp": 0,
+    "double_bounce_recovery_default_enabled": false
+  },
+  "repo_verification": {
+    "pytest": "1699 passed, 9 subtests passed, 0 failed, 0 skipped",
+    "rally_regressions": "0 regressions across 67 entries",
+    "missing_landings": "9 correct, 5 review, 0 wrong",
+    "bounce_benchmark": "6/6 (100% P/R/F1), 0 dribble FP, 0 paddle FP",
+    "dev_benchmark_latest15": "18/18 (100% precision, 100% coverage)",
+    "broader_eval_scoring": "100% split F1 (11/11), 9/11 outcomes, 9/9 (100%) automatic precision, 0 incorrect",
+    "rally_boundaries": "100% split F1 (4/4) + 0/0 empty clip",
+    "step5_calibration": "0/45 FP (0.0% FPR), 1/1 temporal positive review"
+  },
+  "step6_holdout_status": {
+    "blind": true,
+    "ai_inference_run_on_step6": false,
+    "source_clips": 13,
+    "distinct_unseen_games": 12,
+    "practice_no_rally_clips": 1,
+    "frame_numbered_labeling_videos": 13,
+    "human_labeled_rallies": 0,
+    "target_labeled_rallies": 200
+  },
+  "clips": [
+    {
+      "clip": "ytdev_02_b02_short_2m44.mp4",
+      "description": "Outdoor shadowed 30fps \u00b7 short unreturned winner / near bounce",
+      "before_current": [
+        {
+          "frame_idx": 34,
+          "winner": "A",
+          "fault_type": "OUT_OF_BOUNDS",
+          "reason": "OUT_OF_BOUNDS"
+        }
+      ],
+      "after_corners_px": [
+        [
+          459.8,
+          169.0
+        ],
+        [
+          820.5,
+          169.0
+        ],
+        [
+          2251.4,
+          1438.5
+        ],
+        [
+          -1286.8,
+          1438.5
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 170,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": "review",
+          "db_notes": [
+            "Double-bounce diagnostic: turns at frames 106 and 120. Kept in review: possible paddle contact, recorded paddle contact, insufficient court lines, passive hop unverified, possible return impulse, same court half unverified, incoming crossing unverified, inactive rally context."
+          ]
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 170,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": "review"
+        }
+      ]
+    },
+    {
+      "clip": "ytdev_03_b02_lowdig_3m07.mp4",
+      "description": "Outdoor shadowed 30fps \u00b7 HARD NEGATIVE low paddle dig + far error",
+      "before_current": [
+        {
+          "frame_idx": 329,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined"
+        }
+      ],
+      "after_corners_px": [
+        [
+          408.6,
+          199.0
+        ],
+        [
+          864.8,
+          199.0
+        ],
+        [
+          1454.8,
+          730.2
+        ],
+        [
+          -295.1,
+          730.2
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 329,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": "review",
+          "db_notes": [
+            "Double-bounce diagnostic: turns at frames 219 and 252. Kept in review: weak contact pixels, unexplained tracking gap, possible paddle contact, recorded paddle contact, insufficient court lines, passive hop unverified, possible return impulse, same court half unverified, incoming crossing unverified, inactive rally context."
+          ]
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 329,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": "review"
+        }
+      ]
+    },
+    {
+      "clip": "ytdev_04_b02_dbl_3m25.mp4",
+      "description": "Outdoor shadowed 30fps \u00b7 REAL DOUBLE BOUNCE #1 (near kitchen)",
+      "before_current": [
+        {
+          "frame_idx": 58,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear"
+        },
+        {
+          "frame_idx": 299,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear"
+        }
+      ],
+      "after_corners_px": [
+        [
+          432.0,
+          183.0
+        ],
+        [
+          846.7,
+          183.0
+        ],
+        [
+          1685.3,
+          937.6
+        ],
+        [
+          -590.3,
+          937.6
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 58,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "db_review_status": null,
+          "db_notes": []
+        },
+        {
+          "frame_idx": 299,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "db_review_status": null,
+          "db_notes": []
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 58,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "db_review_status": null
+        },
+        {
+          "frame_idx": 299,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "db_review_status": null
+        }
+      ]
+    },
+    {
+      "clip": "ytdev_05_b02_dbl_3m40.mp4",
+      "description": "Outdoor shadowed 30fps \u00b7 REAL DOUBLE BOUNCE #2 (near kitchen + failed lunge/pickup)",
+      "before_current": [
+        {
+          "frame_idx": 254,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined"
+        }
+      ],
+      "after_corners_px": [
+        [
+          464.2,
+          167.7
+        ],
+        [
+          822.2,
+          167.7
+        ],
+        [
+          2268.4,
+          1468.4
+        ],
+        [
+          -1326.4,
+          1468.5
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 194,
+          "winner": "B",
+          "fault_type": "UNRETURNED_WINNER",
+          "reason": "UNRETURNED_WINNER",
+          "db_review_status": "review",
+          "db_notes": [
+            "Double-bounce diagnostic: turns at frames 153 and 170 (0.57s, hop RMSE 9.83 px vs 36.12 px straight, peak ~1.29 ft) on near half (candidate Team B). Kept in review: possible paddle contact, competing contact model plausible, possible later return, incoming crossing unverified."
+          ]
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 194,
+          "winner": "B",
+          "fault_type": "UNRETURNED_WINNER",
+          "reason": "UNRETURNED_WINNER",
+          "db_review_status": "review"
+        }
+      ]
+    },
+    {
+      "clip": "ytdev_05b_b02_dbl60_3m40.mp4",
+      "description": "Outdoor shadowed 60fps \u00b7 REAL DOUBLE BOUNCE #2 native 60fps",
+      "before_current": [
+        {
+          "frame_idx": 506,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined"
+        }
+      ],
+      "after_corners_px": [
+        [
+          452.5,
+          170.6
+        ],
+        [
+          824.7,
+          170.6
+        ],
+        [
+          1964.0,
+          1197.3
+        ],
+        [
+          -901.1,
+          1197.4
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 385,
+          "winner": "B",
+          "fault_type": "UNRETURNED_WINNER",
+          "reason": "UNRETURNED_WINNER",
+          "db_review_status": "review",
+          "db_notes": [
+            "Double-bounce diagnostic: turns at frames 263 and 304. Kept in review: possible paddle contact, moving camera, passive hop unverified, possible return impulse, same court half unverified, incoming crossing unverified, inactive rally context."
+          ]
+        },
+        {
+          "frame_idx": 502,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": null,
+          "db_notes": []
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 385,
+          "winner": "B",
+          "fault_type": "UNRETURNED_WINNER",
+          "reason": "UNRETURNED_WINNER",
+          "db_review_status": "review"
+        },
+        {
+          "frame_idx": 502,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": null
+        }
+      ]
+    },
+    {
+      "clip": "ytdev_06_b02_lowret_4m20.mp4",
+      "description": "Outdoor shadowed 30fps \u00b7 HARD NEGATIVE low paddle return + wide out",
+      "before_current": [
+        {
+          "frame_idx": 326,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined"
+        }
+      ],
+      "after_corners_px": [
+        [
+          394.0,
+          187.0
+        ],
+        [
+          881.7,
+          187.0
+        ],
+        [
+          1535.7,
+          776.1
+        ],
+        [
+          -414.3,
+          776.1
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 331,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "db_review_status": null,
+          "db_notes": []
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 331,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "db_review_status": null
+        }
+      ]
+    },
+    {
+      "clip": "ytdev_07_b02_dive_5m48.mp4",
+      "description": "Outdoor shadowed 30fps \u00b7 near net fault + dead-ball pickup",
+      "before_current": [
+        {
+          "frame_idx": 370,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear"
+        }
+      ],
+      "after_corners_px": [
+        [
+          396.1,
+          161.7
+        ],
+        [
+          876.8,
+          161.7
+        ],
+        [
+          1751.9,
+          949.3
+        ],
+        [
+          -672.0,
+          949.3
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 380,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": null,
+          "db_notes": []
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 380,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": null
+        }
+      ]
+    },
+    {
+      "clip": "ytdev_10_b04_pro_rally.mp4",
+      "description": "Pro elevated 30fps \u00b7 low off-court ATP scoop + far double bounce winner",
+      "before_current": [
+        {
+          "frame_idx": 57,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear"
+        },
+        {
+          "frame_idx": 489,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined"
+        }
+      ],
+      "after_corners_px": [
+        [
+          442.9,
+          156.4
+        ],
+        [
+          830.4,
+          156.4
+        ],
+        [
+          1035.1,
+          615.0
+        ],
+        [
+          249.3,
+          615.0
+        ]
+      ],
+      "after_current": [
+        {
+          "frame_idx": 57,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "db_review_status": null,
+          "db_notes": []
+        },
+        {
+          "frame_idx": 489,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": null,
+          "db_notes": []
+        }
+      ],
+      "after_opt_in": [
+        {
+          "frame_idx": 57,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "db_review_status": null
+        },
+        {
+          "frame_idx": 489,
+          "winner": null,
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "db_review_status": null
+        }
+      ]
+    }
+  ]
+}

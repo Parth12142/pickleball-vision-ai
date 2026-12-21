@@ -1,0 +1,7 @@
+index,file,user_observation,before,prior_team,prior_score,status,winner,outcome,decision_frame,seconds,effect,final_call,same_without_feedback,preview
+1,tt.webm,Paddle return at disputed contact. Final winner and ending unspecified.,DOUBLE_BOUNCE,A,0-0-1,Review,,REVIEW,222,9.25,RALLY_REVIEW,0-0-2,True,contact_replay_20261221_01.mp4
+2,Screencast From 2026-12-21 10-53-35.webm,Ball landed outside the court.,REVIEW: rally ending could not be determined,,0-0-2,Automatic,B,OUT_OF_BOUNDS,114,4.75,RALLY_ENDED_SIDE_OUT,0-0-1,True,contact_replay_20261221_02.mp4
+3,Screencast From 2026-12-21 10-55-00.webm,,OUT_OF_BOUNDS,B,1-0-2,Automatic,B,OUT_OF_BOUNDS,158,6.5833,RALLY_ENDED_POINT,1-0-2,True,screencast_20261221_03.mp4
+4,Screencast From 2026-12-21 10-55-55.webm,,OUT_OF_BOUNDS,B,0-0-1,Automatic,B,OUT_OF_BOUNDS,217,9.0417,RALLY_ENDED_SIDE_OUT,0-0-1,True,screencast_20261221_04.mp4
+5,Screencast From 2026-12-21 10-58-12.webm,Near team A touched the ball last.,OUT_OF_BOUNDS,A,0-0-1,Automatic,B,OUT_OF_BOUNDS,312,13.0,RALLY_ENDED_POINT,1-0-2,True,contact_replay_20261221_05.mp4
+6,Screencast From 2026-12-21 10-59-25.webm,Net fault.,REVIEW: rally ending could not be determined,,0-0-2,Automatic,B,NET_FAULT,481,20.0417,RALLY_ENDED_SIDE_OUT,0-0-1,True,contact_replay_20261221_06.mp4

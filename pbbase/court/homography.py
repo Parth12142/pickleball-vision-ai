@@ -457,7 +457,8 @@ class CourtCalibrator:
                 threshold=40, minLineLength=min_line_len, maxLineGap=25,
             )
             if lines is None or len(lines) < 4:
-                return init_corners
+                partial = cls._refine_partial_end_on_court(frame, gray, hsv, white_mask)
+                return partial if partial is not None else init_corners
 
             horiz_segs: List[Tuple[float, float, float, float]] = []
             left_segs: List[Tuple[float, float, float]] = []   # (x_at_mid_h, dx_dy, length)
@@ -642,17 +643,279 @@ class CourtCalibrator:
 
             # Sanity guard: valid perspective trapezoid inside frame bounds
             fl, fr, nr, nl = refined
-            if (
+            full_court_valid = (
                 0.0 <= fl[0] < fr[0] <= w
                 and -0.02 * w <= nl[0] < nr[0] <= 1.02 * w
                 and (fr[0] - fl[0]) < 0.90 * (nr[0] - nl[0])
                 and 0.10 * h < far_y < 0.45 * h
                 and 0.55 * h < near_y < 0.96 * h
-            ):
+            )
+            if full_court_valid and left_segs and right_segs and near_paint is not None:
+                return refined
+
+            # Fallback for wide-angle, portrait, or fence-mounted behind-baseline
+            # single-camera views where the near baseline or near corners extend
+            # beyond the frame boundary (or full-court baseline detection missed).
+            partial = cls._refine_partial_end_on_court(frame, gray, hsv, white_mask)
+            if partial is not None:
+                return partial
+            if full_court_valid:
                 return refined
             return init_corners
         except Exception:
             return init_corners
+
+    @classmethod
+    def _refine_partial_end_on_court(
+        cls,
+        frame: np.ndarray,
+        gray: np.ndarray,
+        hsv: np.ndarray,
+        white_mask: np.ndarray,
+    ) -> Optional[List[Tuple[float, float]]]:
+        """Solve end-on single-camera homography when near corners lie off-screen.
+
+        Uses converging behind-baseline sidelines + visible transverse court lines
+        (e.g. far baseline, kitchen lines, or near baseline) and independently verifies
+        the solution on held-out painted lines, the universal pickleball centerline-vs-kitchen
+        gap invariant (logo-safe), and physical net geometry at Y = 22 ft.
+        """
+        from pbbase.court.bounce_alignment import _net_base, _net_tape
+
+        h, w = frame.shape[:2]
+        mid_h = 0.5 * h
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+        tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, kernel)
+        mask = cv2.inRange(hsv, (0, 0, 155), (180, 80, 255)) & ((tophat > 16).astype(np.uint8) * 255)
+        edges = cv2.Canny(cv2.bitwise_and(gray, gray, mask=mask), 50, 150)
+        min_len = max(30, int(0.06 * min(w, h)))
+        lines = cv2.HoughLinesP(edges, 1.0, np.pi / 180.0, threshold=35, minLineLength=min_len, maxLineGap=25)
+        if lines is None or len(lines) < 4:
+            return None
+
+        left_segs, right_segs = [], []
+        for x1, y1, x2, y2 in lines.reshape(-1, 4).astype(float):
+            dx, dy = x2 - x1, y2 - y1
+            ln = float(np.hypot(dx, dy))
+            if ln < min_len or abs(dy) <= 1e-3:
+                continue
+            ang = float(np.degrees(np.arctan2(dy, dx)))
+            if ang < -90.0:
+                ang += 180.0
+            elif ang > 90.0:
+                ang -= 180.0
+            sl = dx / dy
+            xm = x1 + (mid_h - y1) * sl
+            if -80.0 < ang < -26.0 and -0.40 * w <= xm <= 0.48 * w:
+                left_segs.append((xm, sl, ln, min(y1, y2), max(y1, y2)))
+            elif 26.0 < ang < 80.0 and 0.52 * w <= xm <= 1.40 * w:
+                right_segs.append((xm, sl, ln, min(y1, y2), max(y1, y2)))
+        if not left_segs or not right_segs:
+            return None
+
+        dark = frame.min(axis=2) if frame.ndim == 3 else gray
+        white_band = cv2.dilate((mask > 0).astype(np.float32), np.ones((5, 5), np.uint8))
+
+        def _cluster_side(segs):
+            cands = []
+            for xm_c, sl_c, _, _, _ in segs:
+                cl = [s for s in segs if abs(s[0] - xm_c) <= 0.035 * w and abs(s[1] - sl_c) <= 0.14]
+                if not cl:
+                    continue
+                tw = sum(s[2] for s in cl)
+                xm = sum(s[0] * s[2] for s in cl) / tw
+                sl = sum(s[1] * s[2] for s in cl) / tw
+                y_lo = max(int(0.15 * h), int(min(s[3] for s in cl)))
+                y_hi = min(h - 1, int(max(s[4] for s in cl)))
+                hits = tot = 0
+                for yr in range(y_lo, y_hi + 1, 2):
+                    xc = int(round(xm + (yr - mid_h) * sl))
+                    if 3 <= xc < w - 3:
+                        tot += 1
+                        if white_band[yr, xc - 3:xc + 4].max() > 0:
+                            hits += 1
+                if tot < 20:
+                    continue
+                cov = hits / tot
+                if any(abs(xm - ox) < 0.03 * w and abs(sl - os) < 0.12 for _, ox, os, _ in cands):
+                    continue
+                cands.append((cov * (1.0 + 0.8 * min(tw / max(1.0, float(h)), 4.0)), xm, sl, cov))
+            cands.sort(key=lambda c: -c[0])
+            return [(xm, sl, cov) for _, xm, sl, cov in cands[:8]]
+
+        left_cands = _cluster_side(left_segs)
+        right_cands = _cluster_side(right_segs)
+        if not left_cands or not right_cands:
+            return None
+
+        def _x_at(line, y):
+            return line[0] + (y - mid_h) * line[1]
+
+        def _row_cov(ll, rl, y_row):
+            if not (2 <= y_row < h - 2):
+                return 0.0
+            xl = max(0, int(round(_x_at(ll, y_row))))
+            xr = min(w - 1, int(round(_x_at(rl, y_row))))
+            if xr - xl < max(40, int(0.12 * w)):
+                return 0.0
+            return float(white_band[y_row, xl:xr].mean())
+
+        def _seg_cov(p1, p2, tol_px=4):
+            xs = np.linspace(p1[0], p2[0], 70)
+            ys = np.linspace(p1[1], p2[1], 70)
+            hits = tot = 0
+            for x, y in zip(xs, ys):
+                xi, yi = int(round(x)), int(round(y))
+                if tol_px <= xi < w - tol_px and 3 <= yi < h - 3:
+                    tot += 1
+                    if white_band[yi - 2:yi + 3, xi - tol_px:xi + tol_px + 1].max() > 0:
+                        hits += 1
+            return (hits / tot, tot) if tot >= 12 else (0.0, tot)
+
+        net_rad = max(10, int(round(0.030 * h)))
+        net_tol = max(4.0, 0.011 * h)
+        tol_y = max(4, int(0.015 * h))
+        cl_tol = max(3, int(round(0.006 * w)))
+        best = None
+
+        for ll in left_cands:
+            for rl in right_cands:
+                if ll[1] >= -0.08 or rl[1] <= 0.08:
+                    continue
+                slope_ratio = abs(ll[1]) / max(1e-6, abs(rl[1]))
+                if not (0.55 <= slope_ratio <= 1.85):
+                    continue
+                vp_y = mid_h + (rl[0] - ll[0]) / (ll[1] - rl[1])
+                vp_x = _x_at(ll, vp_y)
+                if not (0.18 * w <= vp_x <= 0.82 * w and vp_y < 0.55 * h):
+                    continue
+
+                covs = np.array([_row_cov(ll, rl, y) for y in range(h)], dtype=float)
+                lo_y, hi_y = max(int(0.08 * h), int(vp_y + 15)), int(0.985 * h)
+                rad = max(6, int(0.022 * h))
+                peaks = []
+                for y in range(lo_y, hi_y):
+                    if covs[y] < 0.28:
+                        continue
+                    if covs[y] >= covs[max(lo_y, y - rad):min(hi_y, y + rad + 1)].max():
+                        if not peaks or y - peaks[-1][0] >= rad:
+                            peaks.append((float(y), float(covs[y])))
+                if len(peaks) < 2:
+                    continue
+                peaks.sort(key=lambda p: -p[1])
+                top_peaks = sorted(peaks[:10], key=lambda p: p[0])
+
+                for i in range(len(top_peaks)):
+                    for j in range(i + 1, len(top_peaks)):
+                        ya, ca = top_peaks[i]
+                        yb, cb = top_peaks[j]
+                        if yb - ya < 0.05 * h:
+                            continue
+                        for wy_a, wy_b in ((0.0, 44.0), (0.0, 29.0), (29.0, 44.0), (15.0, 29.0), (0.0, 15.0)):
+                            src_w = np.float32([[0.0, wy_a], [20.0, wy_a], [20.0, wy_b], [0.0, wy_b]])
+                            dst_p = np.float32([
+                                [_x_at(ll, ya), ya], [_x_at(rl, ya), ya],
+                                [_x_at(rl, yb), yb], [_x_at(ll, yb), yb],
+                            ])
+                            if (dst_p[1, 0] - dst_p[0, 0] < 0.12 * w
+                                    or dst_p[2, 0] - dst_p[3, 0] <= 1.05 * (dst_p[1, 0] - dst_p[0, 0])
+                                    or not cv2.isContourConvex(dst_p)):
+                                continue
+                            H = cv2.getPerspectiveTransform(src_w, dst_p)
+                            if not np.isfinite(H).all():
+                                continue
+                            outer = cv2.perspectiveTransform(
+                                np.float32([[[0.0, 0.0], [20.0, 0.0], [20.0, 44.0], [0.0, 44.0]]]), H
+                            ).reshape(4, 2)
+                            fl, fr, nr, nl = outer
+                            far_y, near_y = 0.5 * (fl[1] + fr[1]), 0.5 * (nl[1] + nr[1])
+                            far_w, near_w = fr[0] - fl[0], nr[0] - nl[0]
+                            if not (max(0.10 * h, vp_y + 10) < far_y < 0.62 * h
+                                    and max(0.55 * h, far_y + 0.25 * h) < near_y <= 2.40 * h):
+                                continue
+                            if not (0.12 * w < far_w < 0.85 * near_w and -1.25 * w <= nl[0] < nr[0] <= 2.25 * w):
+                                continue
+                            net_mid_x = float(cv2.perspectiveTransform(np.float32([[[10.0, 22.0]]]), H)[0, 0, 0])
+                            if not (0.20 * w <= net_mid_x <= 0.80 * w) or not cv2.isContourConvex(outer.astype(np.float32)):
+                                continue
+
+                            # Full-span visible sideline paint check
+                            c_ls, n_ls = _seg_cov(fl, nl, tol_px=4)
+                            c_rs, n_rs = _seg_cov(fr, nr, tol_px=4)
+                            if n_ls < 16 or n_rs < 16 or min(c_ls, c_rs) < 0.40 or max(c_ls, c_rs) < 0.55:
+                                continue
+
+                            # Every visible near kitchen or near baseline well inside frame must have paint;
+                            # far lines (0, 15) can be thin or partly occluded by net/players so score softly.
+                            held_h_ok = 0
+                            held_h_scores = []
+                            missing_visible = False
+                            for wy in (0.0, 15.0, 29.0, 44.0):
+                                if wy in (wy_a, wy_b):
+                                    continue
+                                yp = int(round(float(cv2.perspectiveTransform(np.float32([[[10.0, wy]]]), H)[0, 0, 1])))
+                                if int(0.06 * h) <= yp <= int(0.985 * h):
+                                    best_c = float(covs[max(0, yp - tol_y):min(h, yp + tol_y + 1)].max())
+                                    min_req = 0.14 if wy in (0.0, 15.0) else 0.28
+                                    if best_c >= min_req:
+                                        held_h_ok += 1
+                                        held_h_scores.append(best_c)
+                                    elif wy in (29.0, 44.0) and yp <= int(0.95 * h):
+                                        missing_visible = True
+                                        break
+                            if missing_visible:
+                                continue
+
+                            # Universal pickleball centerline-vs-kitchen gap invariant (logo-safe)
+                            far_cl_pts = cv2.perspectiveTransform(np.float32([[[10.0, 0.5], [10.0, 14.5]]]), H)[0]
+                            near_cl_pts = cv2.perspectiveTransform(np.float32([[[10.0, 29.5], [10.0, 43.5]]]), H)[0]
+                            kit_near_pts = cv2.perspectiveTransform(np.float32([[[10.0, 23.5], [10.0, 28.0]]]), H)[0]
+                            kit_l_pts = cv2.perspectiveTransform(np.float32([[[8.5, 23.5], [8.5, 28.0]]]), H)[0]
+                            kit_r_pts = cv2.perspectiveTransform(np.float32([[[11.5, 23.5], [11.5, 28.0]]]), H)[0]
+                            c_far, n_far = _seg_cov(far_cl_pts[0], far_cl_pts[1], tol_px=cl_tol)
+                            c_near, n_near = _seg_cov(near_cl_pts[0], near_cl_pts[1], tol_px=cl_tol)
+                            c_kit, n_kit = _seg_cov(kit_near_pts[0], kit_near_pts[1], tol_px=cl_tol)
+                            c_kl, _ = _seg_cov(kit_l_pts[0], kit_l_pts[1], tol_px=cl_tol)
+                            c_kr, _ = _seg_cov(kit_r_pts[0], kit_r_pts[1], tol_px=cl_tol)
+                            kit_line_only = max(0.0, c_kit - 0.5 * (c_kl + c_kr))
+                            if n_near >= 12 and c_near < 0.50:
+                                continue
+                            if n_near < 12 and (n_far < 10 or c_far < 0.45):
+                                continue
+                            if n_near >= 12 and n_kit >= 10 and kit_line_only > 0.35:
+                                continue
+
+                            # Physical net alignment at Y = 22 ft (dark net base Z=0 & 3D white tape Z=3ft)
+                            net_pts = cv2.perspectiveTransform(np.float32([[[0.0, 22.0], [20.0, 22.0]]]), H)[0]
+                            delta_net = _net_base(dark, net_pts, net_rad)
+                            net_base_ok = delta_net is not None and abs(delta_net) <= net_tol
+                            delta_tape = _net_tape(gray, outer, (h, w), net_rad)
+                            net_tape_ok = delta_tape is not None and abs(delta_tape) <= 1.4 * net_tol
+
+                            indep_checks = (
+                                held_h_ok
+                                + int(n_near >= 12 and c_near >= 0.55)
+                                + int(n_far >= 10 and c_far >= 0.45)
+                                + int(net_base_ok)
+                                + int(net_tape_ok)
+                            )
+                            if indep_checks < 3:
+                                continue
+
+                            net_term = (
+                                (2.4 * (1.0 - abs(delta_net) / net_tol) if net_base_ok else 0.0)
+                                + (1.6 * (1.0 - abs(delta_tape) / (1.4 * net_tol)) if net_tape_ok else 0.0)
+                            )
+                            cl_term = (
+                                1.4 * c_near
+                                + (0.8 * c_far if n_far >= 10 else 0.0)
+                                - (1.2 * kit_line_only if n_kit >= 10 else 0.0)
+                            )
+                            score = ca + cb + sum(held_h_scores) + 1.5 * cl_term + net_term + 1.8 * (c_ls + c_rs)
+                            if best is None or score > best[0]:
+                                best = (score, [(float(p[0]), float(p[1])) for p in outer])
+
+        return best[1] if best is not None else None
 
     def auto_calibrate_broadcast(self, frame: np.ndarray, clip_name: Optional[str] = None) -> bool:
         """

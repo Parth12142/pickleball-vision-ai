@@ -475,34 +475,33 @@ def observed_net_mesh_bounce_out(track, bounces, frames, projection, fps):
 
     Unlike a straight-on dead stop (`observed_net_mesh_drop`), a cross-court shot
     hitting the mesh keeps sliding sideways along the net while losing most of its
-    speed and bouncing repeatedly strictly below the top net cord until the rally ends.
+    speed and bouncing repeatedly strictly below the top net cord until the rally ends
+    (or until the hitter's team walks up to pick up the dead ball).
     """
     if not track or projection is None:
         return None
+    from pbbase.rules.player_state import post_event_relaxation
     from pbbase.tracking.contacts import paddle_contacts
-
-    end = track[-1][0]
-    end_t = sample_time(frames[end], end, fps)
 
     def elapsed(f, g):
         return sample_time(frames[g], g, fps) - sample_time(frames[f], f, fps)
 
-    # Collect trailing directly observed pixels over the final ~2.4 seconds,
-    # tolerating a brief player/mesh occlusion (<= 0.28 s) inside the dead bounce.
-    pixels = []
-    for f, _ in reversed(track):
-        ball = frames[f]["ball"]
-        if (end_t - sample_time(frames[f], f, fps) > 2.4
-                or not ball.get("pixel") or ball.get("gap_redetected") or ball.get("interpolated")):
-            continue
-        if pixels and elapsed(f, pixels[-1][0]) > 0.28:
-            break
-        pixels.append((f, ball["pixel"]))
-    pixels.reverse()
+    # Collect directly observed pixels across the window (scanning backwards from the end
+    # first, and also scanning earlier segments when a player later picks up and tosses
+    # the dead ball back to the server inside the same tracking window).
+    pixels = [
+        (f, ball["pixel"])
+        for f, _ in track
+        if (ball := frames[f]["ball"]).get("pixel")
+        and not ball.get("gap_redetected")
+        and not ball.get("interpolated")
+    ]
     if len(pixels) < 14:
         return None
 
-    hits = None
+    hits = paddle_contacts({f: frames[f] for f, _ in track}, bounces, fps)
+    hit_frames = {int(h["frame_idx"]) for h in hits}
+
     for i in range(4, len(pixels) - 10):
         f_entry, (ex, ey) = pixels[i]
         sec = _net_section(projection, ex)
@@ -510,19 +509,67 @@ def observed_net_mesh_bounce_out(track, bounces, frames, projection, fps):
             continue
         top, base = sec
         height = base - top
-        if height <= 0 or not (top + 0.12 * height <= ey <= top + 0.55 * height):
+        if height <= 0 or not (top + 0.10 * height <= ey <= top + 0.55 * height):
             continue
         if pixels[i - 1][1][1] > top + 0.08 * height:
             continue
-        tail = pixels[i:]
-        tail_dt = elapsed(f_entry, tail[-1][0])
-        if tail_dt < 0.65 or len(tail) < 10:
+
+        # Walk forward while the ball remains strictly confined inside the net band
+        # (tolerating brief <= 0.28s mesh/player occlusions). Stopping when confinement
+        # breaks — or when the ball begins rising out of the band inside a player's reach
+        # during a post-fault pickup — separates dead bounces from dead-ball retrieval.
+        tail = [pixels[i]]
+        tail_end_idx = i
+        for j in range(i + 1, len(pixels)):
+            f_t, (px, py) = pixels[j]
+            if elapsed(tail[-1][0], f_t) > 0.28:
+                break
+            t_sec = _net_section(projection, px)
+            if t_sec is None:
+                break
+            t_top, t_base = t_sec
+            t_h = t_base - t_top
+            if not (t_top + 0.08 * t_h <= py <= t_base + 0.16 * t_h):
+                break
+            tail.append((f_t, (px, py)))
+            tail_end_idx = j
+
+        is_terminal = (tail_end_idx == len(pixels) - 1)
+        # If the ball later exits above the net band (pickup/toss-back), exclude the
+        # trailing rising lift frames inside a player's pickup reach from the settled tail.
+        settled_tail = tail
+        if not is_terminal:
+            cut = len(tail)
+            while cut > 10 and tail[cut - 1][1][1] < tail[cut - 2][1][1] and _player_sides(frames[tail[cut - 1][0]], tail[cut - 1][1]):
+                cut -= 1
+            settled_tail = tail[:cut]
+
+        tail_dt = elapsed(f_entry, settled_tail[-1][0])
+        if tail_dt < (0.65 if is_terminal else 0.85) or len(settled_tail) < 10:
             continue
 
-        lead = [p for p in pixels[:i + 1] if 0.0 <= elapsed(p[0], f_entry) <= 0.50]
-        if len(lead) < 4:
+        # Trace only the actual descending shot leg into `f_entry`, stopping at a paddle
+        # contact, vertical apex/reversal, or horizontal direction reversal so round-trip
+        # motion before the strike does not cancel out the true incoming shot speed.
+        lead = [pixels[i]]
+        for j in range(i - 1, -1, -1):
+            fj, pj = pixels[j]
+            if elapsed(fj, f_entry) > 0.55 or elapsed(fj, lead[-1][0]) > 0.18:
+                break
+            if pj[1] > lead[-1][1][1] + 0.03 * height:
+                break
+            if len(lead) >= 2:
+                dx_after = lead[-2][1][0] - lead[-1][1][0]
+                dx_before = lead[-1][1][0] - pj[0]
+                if abs(dx_after) > 0.08 * height and abs(dx_before) > 0.08 * height and dx_after * dx_before < 0:
+                    break
+            lead.append((fj, pj))
+            if fj in hit_frames:
+                break
+        lead.reverse()
+        if len(lead) < 3:
             continue
-        if min(p[1][1] for p in lead[:-1]) > top - 0.22 * height:
+        if min(p[1][1] for p in lead[:-1]) > top - 0.18 * height:
             continue
         dt_in = elapsed(lead[0][0], f_entry)
         if dt_in <= 0.05:
@@ -531,32 +578,17 @@ def observed_net_mesh_bounce_out(track, bounces, frames, projection, fps):
         if spd_in < 2.8 * height:
             continue
 
-        confined = True
-        max_tail_y = ey
-        post_settle_min_y = float("inf")
-        for f_t, (px, py) in tail:
-            t_sec = _net_section(projection, px)
-            if t_sec is None:
-                confined = False
-                break
-            t_top, t_base = t_sec
-            t_h = t_base - t_top
-            if not (t_top + 0.12 * t_h <= py <= t_base + 0.16 * t_h):
-                confined = False
-                break
-            if py > max_tail_y:
-                max_tail_y = py
-            if elapsed(f_entry, f_t) >= 0.22 and py < post_settle_min_y:
-                post_settle_min_y = py
-        if not confined or post_settle_min_y < top + 0.28 * height:
+        max_tail_y = max(py for _, (_, py) in settled_tail)
+        post_settle = [py for f_t, (_, py) in settled_tail if elapsed(f_entry, f_t) >= 0.22]
+        if not post_settle or min(post_settle) < top + 0.28 * height:
             continue
 
-        spd_tail = dist((ex, ey), tail[-1][1]) / tail_dt
-        if spd_tail > 0.45 * spd_in:
+        spd_tail = dist((ex, ey), settled_tail[-1][1]) / tail_dt
+        if spd_tail > (0.45 if is_terminal else 0.40) * spd_in:
             continue
 
         # Require at least two distinct dead-ball vertical rebounds below the net tape.
-        ys_tail = [p[1][1] for p in tail]
+        ys_tail = [p[1][1] for p in settled_tail]
         rebounds = 0
         state = "dropping"
         ext_y = ys_tail[0]
@@ -577,22 +609,39 @@ def observed_net_mesh_bounce_out(track, bounces, frames, projection, fps):
         if rebounds < 2:
             continue
 
-        pre_tape = [p for p in pixels[:i] if p[1][1] < top]
+        # Identify the hitter from the pre-tape trajectory or preceding paddle contact.
+        pre_tape = [p for p in pixels[max(0, i - 25):i] if p[1][1] < top and elapsed(p[0], f_entry) <= 1.2]
         hitter = mesh_approach_hitter(pre_tape, frames, fps, height)
-        if hits is None:
-            hits = paddle_contacts({f: frames[f] for f, _ in track}, bounces, fps)
         if hitter is None:
             pre_hits = [h for h in hits if 0.0 < elapsed(h["frame_idx"], f_entry) <= 0.65]
             if pre_hits:
                 hitter = pre_hits[-1]["team"]
         if hitter is None:
             continue
-        if any(h["frame_idx"] >= f_entry and h["team"] != hitter for h in hits):
+        if any(f_entry <= h["frame_idx"] <= settled_tail[-1][0] and h["team"] != hitter for h in hits):
             continue
         if hitter == "B" and max_tail_y > base + 0.06 * height:
             continue
         if hitter == "A" and max_tail_y < base - 0.10 * height:
             continue
+
+        # When additional frames exist after the ball leaves the net band, confirm it was
+        # a dead-ball pickup/retrieval by the hitter's team (never a live opposing return).
+        if not is_terminal:
+            other = "A" if hitter == "B" else "B"
+            exit_slice = pixels[max(i, tail_end_idx - 3):min(len(pixels), tail_end_idx + 8)]
+            hitter_pickup = sum(_player_sides(frames[f], p) == {hitter} for f, p in exit_slice) >= 2
+            other_overlap = any(other in _player_sides(frames[f], p) for f, p in exit_slice)
+            immediate_opp_hit = any(
+                settled_tail[-1][0] < h["frame_idx"] <= tail[-1][0] + round(0.45 * fps)
+                and h["team"] == other
+                for h in hits
+            )
+            relax_end = min(pixels[-1][0], tail[-1][0] + round(1.2 * fps))
+            relax_score, _ = post_event_relaxation(frames, f_entry, relax_end, fps)
+            if other_overlap or immediate_opp_hit or not (hitter_pickup and relax_score >= 0.35):
+                continue
+
         return f_entry, hitter
     return None
 

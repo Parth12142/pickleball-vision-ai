@@ -812,6 +812,20 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                                                       "rally_window": event["rally_window"], "hypotheses": []}
             # Recomputing from the raw track cannot reproduce a crop replay.
             # Keep the single reviewed span and its gaps when reopening it.
+            if event["frame_idx"] in pending and (event.get("double_bounce_review") or event.get("review_notes")):
+                detail = review_details.setdefault(event["frame_idx"], {})
+                if event.get("double_bounce_review"):
+                    detail["double_bounce_review"] = event["double_bounce_review"]
+                if event.get("contact_replay"):
+                    detail["contact_replay"] = event["contact_replay"]
+                    if event.get("rule_review_required"):
+                        detail.update(rule_review_required=True, hypotheses=[])
+                if event.get("review_notes"):
+                    existing_notes = list(detail.get("review_notes") or [])
+                    for note_item in event["review_notes"]:
+                        if note_item not in existing_notes:
+                            existing_notes.append(note_item)
+                    detail["review_notes"] = existing_notes
             if event["frame_idx"] in pending and event.get("ball_gap") and event.get("rally_window"):
                 review_details.setdefault(event["frame_idx"], {}).update(
                     {key: event[key] for key in ("rally_window", "ball_gap", "ball_gaps") if key in event}
@@ -826,7 +840,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                 )
         for frame, suggestion in unverified_net_suggestions(telem, events).items():
             detail = review_details.setdefault(frame, {})
-            if "hypotheses" not in detail:
+            if "hypotheses" not in detail and not detail.get("rule_review_required"):
                 detail["hypotheses"] = [{**suggestion, "frame_idx": frame}]
     # Include kitchen review notes even on rallies with a later provisional winner.
     for event in saved.get("suggested_outcomes") or []:

@@ -706,7 +706,7 @@ def report_score_decisions(decisions):
                                         "confidence", "supporting_evidence", "hypothesis_scores",
                                         "straight_on", "far_side_net_fault",
                                         "physics_incoming_flight", "physics_3d", "net_crossing_3d", "review_notes", "temporal_replay",
-                                        "post_rally_collection",
+                                        "double_bounce_review", "contact_replay", "post_rally_collection",
                                         "deflected_return", "review_feedback", "last_touch", "close_landing")
              if key in event}
             for event in decisions]

@@ -106,6 +106,8 @@ class MultiPassRallyAnalyzer:
         review_feedback=None,
         apply_website_predictions: bool = True,
         enable_nvz_faults: bool = False,
+        enable_double_bounce_recovery: bool = False,
+        full_bounce_review: bool = False,
     ) -> Dict[str, Any]:
         """Execute Passes 2–6 on Pass-1 telemetry and return full timeline + diagnostics."""
         from pbbase.rules.basic_scoring import score_clip_rallies
@@ -125,9 +127,13 @@ class MultiPassRallyAnalyzer:
             review_feedback=review_feedback,
             frame_cache=frame_cache,
             enable_nvz_faults=enable_nvz_faults,
+            full_bounce_review=full_bounce_review,
         )
         if apply_website_predictions and (not automatic_doubles or serving):
             decisions = predict_rally_calls(telemetry, decisions)
+        if enable_double_bounce_recovery:
+            from pbbase.rules.bounce_review import recover_double_bounces
+            decisions = recover_double_bounces(decisions, enabled=True)
         t_score_s = time.perf_counter() - t_score_0
 
         # Pass 4b + 5b: Attach 3D gravity-constrained physics verification & calibrated

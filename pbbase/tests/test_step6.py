@@ -139,3 +139,31 @@ def test_production_gates_use_counts_before_rounding():
     assert not all(production_gates(192, 200, 200, 174, 179, 179, 4).values())
     assert not all(production_gates(192, 200, 200, 174, 180, 180, 4).values())
     assert not all(production_gates(200, 200, 200, 0, 0, 0, 0).values())
+
+
+def test_step6_labeling_tools_work_without_ffprobe(tmp_path, monkeypatch):
+    """Verify prepare/render/label helpers fall back cleanly to OpenCV + imageio_ffmpeg."""
+    import shutil
+    import cv2
+    from scripts import label_ground_truth, prepare_independent, render_labeling_clips
+
+    src = tmp_path / "sample.mp4"
+    writer = cv2.VideoWriter(str(src), cv2.VideoWriter_fourcc(*"mp4v"), 24.0, (320, 180))
+    for i in range(12):
+        frame = np.full((180, 320, 3), 40 + i * 10, dtype=np.uint8)
+        writer.write(frame)
+    writer.release()
+
+    monkeypatch.setattr(shutil, "which", lambda _cmd: None)
+    meta = prepare_independent.metadata(src)
+    assert meta["width"] == 320 and meta["height"] == 180 and abs(meta["fps"] - 24.0) < 0.5
+    assert render_labeling_clips.frame_count(src) == 12
+
+    out_dir = tmp_path / "labeling"
+    out_dir.mkdir()
+    rendered, count = render_labeling_clips.render_clip(src, out_dir)
+    assert rendered.is_file() and count == 12
+
+    label_ground_truth.frame_times.cache_clear()
+    times = label_ground_truth.frame_times(rendered, rendered.stat().st_mtime_ns)
+    assert len(times) == 12 and all(a < b for a, b in zip(times, times[1:]))

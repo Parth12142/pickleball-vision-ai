@@ -104,6 +104,17 @@ def extract_pose_cues(
     if wrists:
         cues["wrists_px"] = wrists
 
+    arms = [
+        [
+            [round(float(keypoints[ei][0]), 1), round(float(keypoints[ei][1]), 1)],
+            [round(float(keypoints[wi][0]), 1), round(float(keypoints[wi][1]), 1)],
+        ]
+        for ei, wi in ((7, 9), (8, 10))
+        if float(keypoints[ei][2]) >= 0.35 and float(keypoints[wi][2]) >= 0.35
+    ]
+    if arms:
+        cues["arms_px"] = arms
+
     knees = [
         [round(float(keypoints[i][0]), 1), round(float(keypoints[i][1]), 1)]
         for i in (13, 14)
@@ -220,3 +231,76 @@ class PlayerPoseEnricher:
                 player["pose_frame_idx"] = cached[0]
                 for key, value in cached[1].items():
                     player[key] = value
+
+    def enrich_player_crop(
+        self,
+        frame: Optional[np.ndarray],
+        player: Dict[str, Any],
+        frame_idx: int,
+        *,
+        pad_frac: float = 0.45,
+        min_crop_px: int = 192,
+    ) -> Dict[str, Any]:
+        """Run zoomed pose inference on a single small/distant player crop without mutating `player`.
+
+        Returns freshly extracted pose cues mapped back into full-frame pixel coordinates,
+        or `{}` if the pose model is unavailable or detects no matching person.
+        """
+        if frame is None or frame.size == 0 or not player.get("box") or not self._ensure_loaded():
+            return {}
+        box = player["box"]
+        if len(box) < 4:
+            return {}
+        h_img, w_img = frame.shape[:2]
+        x1, y1, x2, y2 = (float(v) for v in box[:4])
+        bw, bh = max(10.0, x2 - x1), max(10.0, y2 - y1)
+        px = max(16.0, pad_frac * max(bw, bh))
+        py = max(16.0, pad_frac * bh)
+        cx0 = max(0, int(round(x1 - px)))
+        cy0 = max(0, int(round(y1 - py)))
+        cx1 = min(w_img, int(round(x2 + px)))
+        cy1 = min(h_img, int(round(y2 + py)))
+        crop = frame[cy0:cy1, cx0:cx1]
+        if crop.size == 0:
+            return {}
+        ch, cw = crop.shape[:2]
+        scale = max(1.0, min(3.0, min_crop_px / max(1.0, float(min(cw, ch)))))
+        if scale > 1.05:
+            import cv2
+            inp = cv2.resize(crop, (int(round(cw * scale)), int(round(ch * scale))), interpolation=cv2.INTER_CUBIC)
+        else:
+            scale = 1.0
+            inp = crop
+        try:
+            kwargs: Dict[str, Any] = {"imgsz": max(256, min(self.imgsz, 384)), "conf": self.conf, "verbose": False}
+            if self.device:
+                kwargs["device"] = self.device
+            res = self._model.predict(inp, **kwargs)[0]
+            if res.boxes is None or res.keypoints is None or res.keypoints.conf is None:
+                return {}
+            target_local = [(x1 - cx0) * scale, (y1 - cy0) * scale, (x2 - cx0) * scale, (y2 - cy0) * scale]
+            best_iou = runner_up = 0.0
+            best_kps = None
+            for pbox, xy, cf in zip(
+                res.boxes.xyxy.cpu().tolist(),
+                res.keypoints.xy.cpu().tolist(),
+                res.keypoints.conf.cpu().tolist(),
+            ):
+                iou = _box_iou(target_local, pbox)
+                if iou <= best_iou:
+                    runner_up = max(runner_up, iou)
+                else:
+                    runner_up, best_iou = best_iou, iou
+                    best_kps = [
+                        [cx0 + float(x) / scale, cy0 + float(y) / scale, float(c)]
+                        for (x, y), c in zip(xy, cf)
+                    ]
+            # Overlapping people must not clear each other's paddle risk.
+            if best_kps is None or best_iou <= .20 or best_iou - runner_up < .10:
+                return {}
+            cues = extract_pose_cues(best_kps, player.get("side", ""), box)
+            if cues:
+                cues["pose_frame_idx"] = int(frame_idx)
+            return cues
+        except Exception:
+            return {}

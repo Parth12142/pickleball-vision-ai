@@ -1,0 +1,549 @@
+{
+  "scope": "Four selected development recordings with saved tracking, original source pixels and empty feedback. No independent results.",
+  "focused_tests": 244,
+  "new_tests": 18,
+  "pre_edit_review_tests": 23,
+  "windows": 10,
+  "changed_calls_or_windows": 0,
+  "timing_ms": {
+    "final-old": {
+      "total": 7717.74,
+      "by_video": {
+        "upload_3bedd33803e7c9d15bcb59eb.mp4": 2442.18,
+        "upload_789c9388a7882ab4a07feca1.mp4": 1487.4,
+        "upload_b52a47db1a6b67ced3425651.mp4": 2491.03,
+        "upload_a2b9a665e117b5021fe80d07.mp4": 1297.13
+      }
+    },
+    "final-new": {
+      "total": 10667.2,
+      "by_video": {
+        "upload_3bedd33803e7c9d15bcb59eb.mp4": 2884.04,
+        "upload_789c9388a7882ab4a07feca1.mp4": 1040.21,
+        "upload_b52a47db1a6b67ced3425651.mp4": 2166.81,
+        "upload_a2b9a665e117b5021fe80d07.mp4": 4576.14
+      }
+    },
+    "warm-old": {
+      "total": 8098.0,
+      "by_video": {
+        "upload_3bedd33803e7c9d15bcb59eb.mp4": 2794.52,
+        "upload_789c9388a7882ab4a07feca1.mp4": 1529.33,
+        "upload_b52a47db1a6b67ced3425651.mp4": 2519.02,
+        "upload_a2b9a665e117b5021fe80d07.mp4": 1255.13
+      }
+    },
+    "warm-new": {
+      "total": 12366.74,
+      "by_video": {
+        "upload_3bedd33803e7c9d15bcb59eb.mp4": 4071.38,
+        "upload_789c9388a7882ab4a07feca1.mp4": 1615.92,
+        "upload_b52a47db1a6b67ced3425651.mp4": 1977.18,
+        "upload_a2b9a665e117b5021fe80d07.mp4": 4702.26
+      }
+    },
+    "normal-old": {
+      "total": 7753.4,
+      "by_video": {
+        "upload_3bedd33803e7c9d15bcb59eb.mp4": 2425.16,
+        "upload_789c9388a7882ab4a07feca1.mp4": 1546.92,
+        "upload_b52a47db1a6b67ced3425651.mp4": 2327.14,
+        "upload_a2b9a665e117b5021fe80d07.mp4": 1454.18
+      }
+    },
+    "normal-new": {
+      "total": 7414.93,
+      "by_video": {
+        "upload_3bedd33803e7c9d15bcb59eb.mp4": 2280.72,
+        "upload_789c9388a7882ab4a07feca1.mp4": 1174.15,
+        "upload_b52a47db1a6b67ced3425651.mp4": 2729.67,
+        "upload_a2b9a665e117b5021fe80d07.mp4": 1230.39
+      }
+    }
+  },
+  "candidate_pairs": [
+    {
+      "video": "upload_3bedd33803e7c9d15bcb59eb.mp4",
+      "window": [
+        1097,
+        1354
+      ],
+      "tracking": "upload_3bedd33803e7c9d15bcb59eb_base_telemetry.json",
+      "original_call": "REVIEW",
+      "observations_before": 32,
+      "observations_after": 40,
+      "source_turns": [
+        {
+          "frame_idx": 1335,
+          "pixel": [
+            866,
+            140
+          ],
+          "peak": 31.36,
+          "before": 3,
+          "after": 3,
+          "strong": true
+        },
+        {
+          "frame_idx": 1349,
+          "pixel": [
+            877,
+            129
+          ],
+          "peak": 29.14,
+          "before": 3,
+          "after": 3,
+          "strong": true
+        }
+      ],
+      "short_baseline_frames": [],
+      "paddle": {
+        "status": "possible paddle contact",
+        "min_reach_norm": null,
+        "max_swing_score": 0.0,
+        "failed_reach_frames": [],
+        "strike_kinematics_frames": [
+          1336,
+          1341,
+          1342
+        ],
+        "unresolved_player_ids": [
+          4
+        ],
+        "ignored_opposite_side_ids": []
+      },
+      "alignment": "aligned",
+      "drift": false,
+      "incoming": {
+        "verified": false,
+        "reason": "crossing_or_clearance_unverified",
+        "crossing": null
+      },
+      "blockers": [
+        "unexplained tracking gap",
+        "possible paddle contact",
+        "competing contact model plausible",
+        "first landing uncertain",
+        "incoming crossing unverified"
+      ],
+      "promotion_ready": false
+    },
+    {
+      "video": "upload_789c9388a7882ab4a07feca1.mp4",
+      "window": [
+        0,
+        327
+      ],
+      "tracking": "upload_789c9388a7882ab4a07feca1_base_telemetry.json",
+      "original_call": "REVIEW",
+      "observations_before": 24,
+      "observations_after": 26,
+      "source_turns": [
+        {
+          "frame_idx": 308,
+          "pixel": [
+            1010,
+            333
+          ],
+          "peak": 49.41,
+          "before": 2,
+          "after": 3,
+          "strong": false
+        },
+        {
+          "frame_idx": 320,
+          "pixel": [
+            1101,
+            328
+          ],
+          "peak": 57.48,
+          "before": 3,
+          "after": 3,
+          "strong": true
+        }
+      ],
+      "short_baseline_frames": [],
+      "paddle": {
+        "status": "no nearby player",
+        "min_reach_norm": null,
+        "max_swing_score": 0.0,
+        "failed_reach_frames": [],
+        "strike_kinematics_frames": [
+          309,
+          321
+        ],
+        "unresolved_player_ids": [],
+        "ignored_opposite_side_ids": []
+      },
+      "alignment": "aligned",
+      "drift": false,
+      "incoming": {
+        "verified": false,
+        "reason": "short_or_interrupted_flight",
+        "samples": 3
+      },
+      "blockers": [
+        "weak contact pixels",
+        "competing contact model plausible",
+        "net rebound possible",
+        "first landing uncertain",
+        "incoming crossing unverified"
+      ],
+      "promotion_ready": false
+    },
+    {
+      "video": "upload_b52a47db1a6b67ced3425651.mp4",
+      "window": [
+        0,
+        91
+      ],
+      "tracking": "upload_b52a47db1a6b67ced3425651_base_telemetry.json",
+      "original_call": "REVIEW",
+      "observations_before": 49,
+      "observations_after": 60,
+      "source_turns": [
+        {
+          "frame_idx": 45,
+          "pixel": [
+            288,
+            393
+          ],
+          "peak": 104.72,
+          "before": 4,
+          "after": 2,
+          "strong": false
+        },
+        {
+          "frame_idx": 73,
+          "pixel": [
+            499,
+            198
+          ],
+          "peak": 35.65,
+          "before": 4,
+          "after": 4,
+          "strong": true
+        }
+      ],
+      "short_baseline_frames": [],
+      "paddle": {
+        "status": "possible paddle contact",
+        "min_reach_norm": null,
+        "max_swing_score": 0.0,
+        "failed_reach_frames": [],
+        "strike_kinematics_frames": [
+          44,
+          74
+        ],
+        "unresolved_player_ids": [
+          1,
+          3
+        ],
+        "ignored_opposite_side_ids": []
+      },
+      "alignment": "aligned",
+      "drift": false,
+      "incoming": {
+        "verified": false,
+        "reason": "unknown_receiving_side_or_projection"
+      },
+      "blockers": [
+        "weak contact pixels",
+        "unexplained tracking gap",
+        "possible paddle contact",
+        "recorded paddle contact",
+        "passive hop unverified",
+        "possible return impulse",
+        "same court half unverified",
+        "incoming crossing unverified",
+        "inactive rally context"
+      ],
+      "promotion_ready": false
+    },
+    {
+      "video": "upload_a2b9a665e117b5021fe80d07.mp4",
+      "window": [
+        0,
+        332
+      ],
+      "tracking": "upload_a2b9a665e117b5021fe80d07_base_telemetry.json",
+      "original_call": "REVIEW",
+      "observations_before": 56,
+      "observations_after": 59,
+      "source_turns": [
+        {
+          "frame_idx": 333,
+          "pixel": [
+            249,
+            683
+          ],
+          "peak": 4.89,
+          "before": 4,
+          "after": 4,
+          "strong": false
+        },
+        {
+          "frame_idx": 372,
+          "pixel": [
+            188,
+            678
+          ],
+          "peak": 7.01,
+          "before": 4,
+          "after": 2,
+          "strong": false
+        }
+      ],
+      "short_baseline_frames": [
+        320
+      ],
+      "paddle": {
+        "status": "unresolved player reach",
+        "min_reach_norm": 0.297,
+        "max_swing_score": 0.61,
+        "failed_reach_frames": [
+          353
+        ],
+        "strike_kinematics_frames": [
+          331
+        ],
+        "unresolved_player_ids": [
+          3
+        ],
+        "ignored_opposite_side_ids": [
+          2
+        ],
+        "crop_checks": {
+          "attempted": [
+            [
+              339,
+              3
+            ],
+            [
+              343,
+              3
+            ],
+            [
+              347,
+              3
+            ],
+            [
+              357,
+              3
+            ],
+            [
+              361,
+              3
+            ],
+            [
+              372,
+              3
+            ]
+          ],
+          "usable": [
+            [
+              339,
+              3
+            ],
+            [
+              343,
+              3
+            ],
+            [
+              347,
+              3
+            ],
+            [
+              357,
+              3
+            ],
+            [
+              361,
+              3
+            ],
+            [
+              372,
+              3
+            ]
+          ]
+        }
+      },
+      "alignment": "aligned",
+      "drift": true,
+      "incoming": {
+        "verified": false,
+        "reason": "crossing_or_clearance_unverified",
+        "crossing": null
+      },
+      "blockers": [
+        "weak contact pixels",
+        "unexplained tracking gap",
+        "unresolved player reach",
+        "calibration disagreement",
+        "incoming crossing unverified",
+        "pair outside isolated rally"
+      ],
+      "promotion_ready": false
+    }
+  ],
+  "labeled_comparison": [
+    {
+      "source": "tests/ground_truth.json",
+      "subset": [
+        "upload_a2b9a665e117b5021fe80d07.mp4"
+      ],
+      "policies_identical": true,
+      "shared_metrics": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "labeled": 1,
+        "positives": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "automatic_coverage": 0.0,
+        "automatic_precision": null,
+        "timing": {
+          "first": {
+            "annotated": 0,
+            "measured": 0,
+            "mae_ms": null
+          },
+          "second": {
+            "annotated": 0,
+            "measured": 0,
+            "mae_ms": null
+          }
+        },
+        "diagnostics": {
+          "candidate_pairs": 1,
+          "alignment_failure_rate": 1.0,
+          "occluded_pairs": 0,
+          "gap_classification_rate": null,
+          "paddle_labeled": 0,
+          "false_paddle_flags": null,
+          "missed_paddle_contacts": null,
+          "paddle_unresolved": null
+        },
+        "by_expected_rule": {
+          "DOUBLE_BOUNCE": {
+            "labeled": 1,
+            "resolved": 0,
+            "correct": 0,
+            "wrong": 0
+          }
+        },
+        "fp_or_fn": [
+          {
+            "clip": "upload_a2b9a665e117b5021fe80d07.mp4",
+            "start_frame": 0,
+            "frame": 332,
+            "expected": "DOUBLE_BOUNCE",
+            "expected_team": "A",
+            "call": "REVIEW",
+            "team": null,
+            "blockers": [
+              "weak contact pixels",
+              "unexplained tracking gap",
+              "unresolved player reach",
+              "calibration disagreement",
+              "incoming crossing unverified",
+              "pair outside isolated rally"
+            ],
+            "fp": false,
+            "fn": true
+          }
+        ],
+        "recovered": []
+      },
+      "rally_detection": {
+        "labeled": 1,
+        "detected": 1,
+        "matched_within_0_5s": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "false_positive_windows": 0,
+        "false_negative_windows": 0,
+        "missed": 0,
+        "duplicated": 0,
+        "merged": 0,
+        "structural_error_rate": 0.0
+      }
+    },
+    {
+      "source": "tests/latest15_benchmark.json",
+      "subset": [
+        "upload_3bedd33803e7c9d15bcb59eb.mp4",
+        "upload_789c9388a7882ab4a07feca1.mp4"
+      ],
+      "policies_identical": true,
+      "shared_metrics": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "labeled": 5,
+        "positives": 0,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "automatic_coverage": 1.0,
+        "automatic_precision": 1.0,
+        "timing": {
+          "first": {
+            "annotated": 0,
+            "measured": 0,
+            "mae_ms": null
+          },
+          "second": {
+            "annotated": 0,
+            "measured": 0,
+            "mae_ms": null
+          }
+        },
+        "diagnostics": {
+          "candidate_pairs": 2,
+          "alignment_failure_rate": 0.0,
+          "occluded_pairs": 0,
+          "gap_classification_rate": null,
+          "paddle_labeled": 0,
+          "false_paddle_flags": null,
+          "missed_paddle_contacts": null,
+          "paddle_unresolved": null
+        },
+        "by_expected_rule": {
+          "NET_FAULT": {
+            "labeled": 1,
+            "resolved": 1,
+            "correct": 1,
+            "wrong": 0
+          },
+          "OUT_OF_BOUNDS": {
+            "labeled": 4,
+            "resolved": 4,
+            "correct": 4,
+            "wrong": 0
+          }
+        },
+        "fp_or_fn": [],
+        "recovered": []
+      },
+      "rally_detection": {
+        "labeled": 5,
+        "detected": 5,
+        "matched_within_0_5s": 5,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "false_positive_windows": 0,
+        "false_negative_windows": 0,
+        "missed": 0,
+        "duplicated": 0,
+        "merged": 0,
+        "structural_error_rate": 0.0
+      }
+    }
+  ],
+  "timing_method": "One sequential run per condition using empty review feedback and saved tracks. final = full audit, warm = full audit after importing ultralytics, normal = default scoring only. Before and after used the same timing boundaries. Milliseconds, excludes loading saved tracking."
+}

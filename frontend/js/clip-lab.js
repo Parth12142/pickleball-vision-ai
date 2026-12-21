@@ -495,6 +495,26 @@ function addReviewRow(event) {
     advisory.textContent = note;
     notes.append(advisory);
   }
+  const replay = details.contact_replay;
+  if (replay?.kind === 'paddle_or_bounce' && Number.isInteger(replay.contact_frame)) {
+    notes.append(reviewAction('Jump to possible paddle contact', () => jumpToCall(replay.contact_frame)));
+  }
+  const dbReview = details.double_bounce_review;
+  if (dbReview && Array.isArray(dbReview.turns) && dbReview.turns.length >= 2) {
+    const [t1, t2] = dbReview.turns;
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.flexWrap = 'wrap';
+    actions.style.gap = '6px';
+    actions.style.marginTop = '4px';
+    if (Number.isInteger(t1.frame_idx)) {
+      actions.append(reviewAction(`Jump to bounce 1 (f${t1.frame_idx})`, () => jumpToCall(t1.frame_idx)));
+    }
+    if (Number.isInteger(t2.frame_idx)) {
+      actions.append(reviewAction(`Jump to bounce 2 (f${t2.frame_idx})`, () => jumpToCall(t2.frame_idx)));
+    }
+    notes.append(actions);
+  }
   for (const suggestion of details.hypotheses || []) {
     const advisory = document.createElement('p');
     advisory.className = 'clip-footnote';

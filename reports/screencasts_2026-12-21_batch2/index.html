@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PickViz · Batch 2 scoring replay · 21 Dec 2026</title>
+<style>
+*{box-sizing:border-box}body{background:#0b141b;color:#f4f7fa;font:16px/1.5 system-ui,sans-serif;margin:0}main{max-width:1240px;margin:auto;padding:32px 4%}header,nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,38px);letter-spacing:-1px}h2{font-size:19px;line-height:1.25}header{border-bottom:1px solid #30414e;padding-bottom:20px}small,.small,footer{color:#b4c5d2;font-size:14px}.label{color:#b3ef90;font-weight:700;letter-spacing:2px;font-size:12px;text-transform:uppercase}strong{font-weight:600}.pill{font-size:13px;font-weight:600;border-radius:5px;background:#14443c;color:#8ef2ce;padding:3px 8px;white-space:nowrap}.review{background:#493921;color:#ffd08e}.grid{display:grid;grid-template-columns:minmax(255px,28%) minmax(0,1fr);gap:24px;margin:24px 0}button{border:1px solid #374b59;background:#17252f;color:inherit;border-radius:8px;font:inherit;cursor:pointer;padding:8px 12px;text-align:left}button:hover{background:#263f4b}button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid #ddffb9;outline-offset:2px}#list button{width:100%;margin-bottom:8px;padding:12px 14px}#list button[aria-pressed=true]{background:#182f33;border-color:#a7e893}#list small{display:block;margin-top:4px}video{display:block;background:black;width:100%;aspect-ratio:1340/756;border-radius:10px}nav{margin:12px 0;font-size:14px;justify-content:flex-start}.play{background:#b3ef90;border-color:#b3ef90;color:#0c2614;font-weight:700}.play:hover{background:#ceffb1}.card{padding:18px;background:#14232d;border-radius:10px}.score{font-size:24px;font-variant-numeric:tabular-nums;color:#b3ef90}.card p{margin-top:10px}.ev-row{padding:8px 0;border-bottom:1px solid #223542}.ev-row:last-child{border-bottom:none}.jump{padding:4px 9px;font-size:12px;margin-left:8px}#meta{margin-top:12px;overflow-wrap:anywhere}footer{border-top:1px solid #30414e;padding-top:14px}footer p{margin-bottom:9px}a{color:#a7e893;margin-right:15px}#list .flex{gap:4px}.inline{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:820px){.grid{display:flex;flex-direction:column;gap:12px}#list{display:flex;overflow-x:auto;gap:8px}#list button{min-width:196px;padding:10px}#list small{font-size:12px}.pill{font-size:12px}main{padding:18px 4%}}
+</style></head>
+<body><main>
+<header><div><p class="label">PickViz &nbsp; / &nbsp; 21 Dec 2026 &nbsp; / &nbsp; Batch 2 (10 clips · 11 rallies · 4 matches)</p><h1>General rule-recovery replay</h1></div>
+<div class="inline"><span class="pill">10/11 automatic (90.9%)</span><span class="pill review">1 for review</span></div></header>
+<div class="grid"><aside id="list" aria-label="Select a recording"></aside><section>
+<video id="v" controls playsinline preload="metadata"></video>
+<nav><button id="replay" class="play">Replay decision at ½×</button><button id="full">Play from start</button><button id="source">Show original</button><button id="old">Show previous overlay</button><span class="small" id="mode"></span></nav>
+<div class="card" aria-live="polite"><div id="details"></div><p id="note"></p></div>
+<p class="small" id="meta"></p></section></div>
+<footer>
+<p>Each clip starts at 0–0–2 with the serving team inferred. Read the app score as serving points, receiving points and server number. The broadcast scoreboard belongs to the original match. Team A is near the camera and Team B is far.</p>
+<p>Every clip was tracked fresh from the original WebM with no saved tracking, pins or feedback, then scored both with and without saved feedback. All 10 clips matched identically across both runs. These 10 recordings span 4 distinct matches from the same stadium broadcast camera angle; accuracy on unseen camera angles and phone recordings remains unverified pending independent Step 6 evaluation.</p>
+<p><a href="new_clips.csv">Before and after</a><a href="../screencasts_contact_replay/index.html">Earlier Dec 21 replay</a><a href="evidence.json">Event data</a><a href="timing.json">Timing data</a><a href="README.md">Test notes</a></p>
+</footer></main>
+<script>
+const clips=[{"title": "12:34:35", "match": "Match 1", "status": "Automatic", "has_review": false, "changed": false, "before": "../../outputs/batch2_20261221_01.mp4", "src": "../../outputs/batch2_20261221_01.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-34-35.webm", "name": "Screencast From 2026-12-21 12-34-35.webm", "note": "Unchanged. Team A served and hit into the net at 8.42 s; Team B takes the serve.", "meta": "212 frames \u00b7 78.8% ball detection \u00b7 22.88 \u2192 24 fps \u00b7 Match 1", "events": [{"summary": "Net fault \u00b7 Team B", "effect": "Side-out", "score": "0-0-1", "time": 8.4167, "frame": "202"}]}, {"title": "12:35:40", "match": "Match 2", "status": "Automatic", "has_review": false, "changed": true, "before": "../../outputs/batch2_before_20261221_02.mp4", "src": "../../outputs/batch2_20261221_02.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-35-40.webm", "name": "Screencast From 2026-12-21 12-35-40.webm", "note": "Previously Review. Optical net-tape replay confirms tape pulse and recoil on the far groundstroke, with the ball rebounding laterally trapped inside the net band. Team A takes the serve.", "meta": "161 frames \u00b7 85.7% ball detection \u00b7 22.75 \u2192 24 fps \u00b7 Match 2", "events": [{"summary": "Net fault \u00b7 Team A", "effect": "Side-out", "score": "0-0-1", "time": 5.6667, "frame": "136"}]}, {"title": "12:43:39", "match": "Match 3", "status": "Automatic", "has_review": false, "changed": true, "before": "../../outputs/batch2_before_20261221_03.mp4", "src": "../../outputs/batch2_20261221_03.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-43-39.webm", "name": "Screencast From 2026-12-21 12-43-39.webm", "note": "Same outcome and point, anchored 1.00 s earlier directly at the far-side optical net-tape impact (frame 172 vs. 196).", "meta": "197 frames \u00b7 75.6% ball detection \u00b7 23.87 \u2192 24 fps \u00b7 Match 3", "events": [{"summary": "Net fault \u00b7 Team A", "effect": "Point", "score": "1-0-2", "time": 7.1667, "frame": "172"}]}, {"title": "12:44:23", "match": "Match 3", "status": "Automatic", "has_review": false, "changed": true, "before": "../../outputs/batch2_before_20261221_04.mp4", "src": "../../outputs/batch2_20261221_04.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-44-23.webm", "name": "Screencast From 2026-12-21 12-44-23.webm", "note": "Previously stuck in Review on the fast opening serve (frame 60). Speed-aware sub-frame serve agreement lets the full 30-second rally run to the far-side wide deflection at 30.62 s. Team A scores.", "meta": "760 frames \u00b7 91.7% ball detection \u00b7 22.87 \u2192 24 fps \u00b7 Match 3", "events": [{"summary": "Out of bounds \u00b7 Team A", "effect": "Point", "score": "1-0-2", "time": 30.625, "frame": "735"}]}, {"title": "12:46:13", "match": "Match 3", "status": "Automatic", "has_review": false, "changed": true, "before": "../../outputs/batch2_before_20261221_05.mp4", "src": "../../outputs/batch2_20261221_05.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-46-13.webm", "name": "Screencast From 2026-12-21 12-46-13.webm", "note": "Previously Review. Measuring only the descending post-contact shot leg preserves incoming speed after the strike reversal, confirming dead bounces trapped below the far net tape. Team A scores.", "meta": "155 frames \u00b7 75.5% ball detection \u00b7 22.89 \u2192 24 fps \u00b7 Match 3", "events": [{"summary": "Net fault \u00b7 Team A", "effect": "Point", "score": "1-0-2", "time": 4.8333, "frame": "116"}]}, {"title": "12:46:35", "match": "Match 3", "status": "1 auto \u00b7 1 review", "has_review": true, "changed": true, "before": "../../outputs/batch2_before_20261221_06.mp4", "src": "../../outputs/batch2_20261221_06.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-46-35.webm", "name": "Screencast From 2026-12-21 12-46-35.webm", "note": "Rally 1 previously miscalled Out of Bounds at frame 223 on the post-fault toss-back; full-window net-mesh bounce-out with hitter pickup verification now calls Net Fault at frame 119. Rally 2 stays in Review because a diving near player overlaps the ball across a 5-frame gap before an off-screen right-wall rebound.", "meta": "548 frames \u00b7 79.6% ball detection \u00b7 23.53 \u2192 24 fps \u00b7 Match 3", "events": [{"summary": "Net fault \u00b7 Team A", "effect": "Point", "score": "1-0-2", "time": 4.9583, "frame": "119"}, {"summary": "No winner awarded", "effect": "Score held for review", "score": "1-0-2", "time": 22.2917, "frame": "535"}]}, {"title": "12:47:39", "match": "Match 3", "status": "Automatic", "has_review": false, "changed": false, "before": "../../outputs/batch2_20261221_07.mp4", "src": "../../outputs/batch2_20261221_07.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-47-39.webm", "name": "Screencast From 2026-12-21 12-47-39.webm", "note": "Unchanged. Team B served and scored on the near-side net fault at 14.62 s.", "meta": "373 frames \u00b7 91.2% ball detection \u00b7 23.12 \u2192 24 fps \u00b7 Match 3", "events": [{"summary": "Net fault \u00b7 Team B", "effect": "Point", "score": "1-0-2", "time": 14.625, "frame": "351"}]}, {"title": "12:48:50", "match": "Match 4", "status": "Automatic", "has_review": false, "changed": false, "before": "../../outputs/batch2_20261221_08.mp4", "src": "../../outputs/batch2_20261221_08.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-48-50.webm", "name": "Screencast From 2026-12-21 12-48-50.webm", "note": "Unchanged. Team A served and hit into the net at 18.92 s; Team B takes the serve.", "meta": "485 frames \u00b7 67.4% ball detection \u00b7 23.27 \u2192 24 fps \u00b7 Match 4", "events": [{"summary": "Net fault \u00b7 Team B", "effect": "Side-out", "score": "0-0-1", "time": 18.9167, "frame": "454"}]}, {"title": "12:51:07", "match": "Match 4", "status": "Automatic", "has_review": false, "changed": false, "before": "../../outputs/batch2_20261221_09.mp4", "src": "../../outputs/batch2_20261221_09.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-51-07.webm", "name": "Screencast From 2026-12-21 12-51-07.webm", "note": "Unchanged. Team B served and scored on the near-side net fault at 8.71 s.", "meta": "240 frames \u00b7 90.4% ball detection \u00b7 22.7 \u2192 24 fps \u00b7 Match 4", "events": [{"summary": "Net fault \u00b7 Team B", "effect": "Point", "score": "1-0-2", "time": 8.7083, "frame": "209"}]}, {"title": "12:54:06", "match": "Match 4", "status": "Automatic", "has_review": false, "changed": false, "before": "../../outputs/batch2_20261221_10.mp4", "src": "../../outputs/batch2_20261221_10.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2012-54-06.webm", "name": "Screencast From 2026-12-21 12-54-06.webm", "note": "Unchanged. Existing unreturned-winner logic preserved on the 36-second rally; Team B scores at 35.54 s.", "meta": "866 frames \u00b7 89.8% ball detection \u00b7 23.57 \u2192 24 fps \u00b7 Match 4", "events": [{"summary": "Unreturned winner \u00b7 Team B", "effect": "Point", "score": "1-0-2", "time": 35.5417, "frame": "853"}]}];
+const el=id=>document.getElementById(id);
+const v=el('v');
+let active=0,original=false,older=false;
+function playFrom(t,speed) {
+  v.currentTime=Math.max(0,t);
+  v.playbackRate=speed;
+  v.play().catch(()=>{});
+}
+function loadVideo(t,playing,speed) {
+  const c=clips[active];
+  el('source').textContent=original?'Show score overlay':'Show original';
+  el('old').disabled=!c.changed;
+  el('old').textContent=!c.changed?'Unchanged overlay':(older?'Show updated overlay':'Show previous overlay');
+  el('mode').textContent=original?'Original footage':older?'Previous overlay':'Updated overlay';
+  v.onloadedmetadata=()=>{
+    v.currentTime=Math.min(t,Math.max(0,v.duration-0.05));
+    v.playbackRate=speed;
+    if(playing)v.play().catch(()=>{});
+  };
+  v.src=original?c.original:older?c.before:c.src;
+}
+function select(i){
+  active=i;
+  original=false; older=false;
+  const c=clips[i];
+  document.querySelectorAll('#list button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+  el('details').replaceChildren();
+  c.events.forEach((e,idx)=>{
+    const line=document.createElement('div');
+    line.className='flex ev-row';
+    const left=document.createElement('div');
+    const h2=document.createElement('h2');
+    h2.textContent=(c.events.length>1?'Rally '+(idx+1)+': ':'')+e.summary;
+    const sm=document.createElement('small');
+    sm.textContent=e.effect+' · '+e.time.toFixed(2)+' s · Frame '+e.frame;
+    if(c.events.length>1){
+      const jb=document.createElement('button');
+      jb.className='jump';
+      jb.textContent='½× here';
+      jb.onclick=()=>playFrom(e.time-2.2,0.5);
+      sm.append(jb);
+    }
+    left.append(h2,sm);
+    const sc=document.createElement('strong');
+    sc.className='score';
+    sc.textContent=e.score;
+    line.append(left,sc);
+    el('details').append(line);
+  });
+  el('note').textContent=c.note;
+  el('note').hidden=!c.note;
+  el('meta').textContent=c.name+' · '+c.meta;
+  loadVideo(0,false,1);
+}
+clips.forEach((c,i)=>{
+  const b=document.createElement('button');
+  const sub=c.events.length>1?c.events.map((e,k)=>'R'+(k+1)+': '+e.summary).join(' · '):c.events[0].summary;
+  b.innerHTML='<span class="flex"><strong>'+c.title+'</strong><span class="pill '+(c.has_review?'review':'')+'">'+c.status+'</span></span><small>'+sub+'</small>';
+  b.onclick=()=>select(i);
+  el('list').append(b);
+});
+el('replay').onclick=()=>playFrom(clips[active].events[0].time-2.2,0.5);
+el('full').onclick=()=>playFrom(0,1);
+el('source').onclick=()=>{older=false;original=!original;loadVideo(v.currentTime,!v.paused,v.playbackRate)};
+el('old').onclick=()=>{if(!clips[active].changed)return;original=false;older=!older;loadVideo(v.currentTime,!v.paused,v.playbackRate)};
+select(0);
+</script></body></html>

@@ -1,0 +1,919 @@
+{
+  "videos": [
+    {
+      "order": 1,
+      "name": "Screencast From 2026-12-21 12-34-35.webm",
+      "match_group": "Match 1",
+      "source_sha256": "d65a2b27e055f75eeba003b878a4d5f1bc1a68da4f85e1f6186d183d6de74d3e",
+      "converted_sha256": "679641452aaa7b76dbd4e3d7aa7b61cfadcb448239a3b5ee77565b6926bd1f3b",
+      "mtime": "2026-12-21T12:34:44.522712+05:30",
+      "decoded": 212,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 202,
+        "duration_s": 8.784,
+        "effective_fps": 22.88,
+        "median_gap_ms": 45.0,
+        "max_gap_ms": 67.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 78.8,
+      "serving_team": "A",
+      "prior_events": [
+        {
+          "frame_idx": 202,
+          "winner_team": "B",
+          "source": "inferred",
+          "reason": "NET_FAULT",
+          "prediction_basis": "no sustained near-net stall at the decision (candidate f202, window f35\u2013202, confidence 0.40)",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "after": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "B",
+            "server_number": 1
+          },
+          "state": "RALLY_ENDED_SIDE_OUT",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_20261221_01.mp4",
+      "prior_preview_sha256": "f120b29d2d66d505244a5fd26b32d57605cc9fd7864c9a48217594877cd5978b",
+      "preview": "batch2_20261221_01.mp4",
+      "preview_sha256": "f120b29d2d66d505244a5fd26b32d57605cc9fd7864c9a48217594877cd5978b",
+      "changed": false,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "0-0-1",
+        "events": [
+          {
+            "frame_idx": 202,
+            "winner_team": "B",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "prediction_basis": "no sustained near-net stall at the decision (candidate f202, window f35\u2013202, confidence 0.40)",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "B",
+              "server_number": 1
+            },
+            "state": "RALLY_ENDED_SIDE_OUT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 2,
+      "name": "Screencast From 2026-12-21 12-35-40.webm",
+      "match_group": "Match 2",
+      "source_sha256": "79ffab64c870cc8b0598b8042581589984c3f5d842c7f82d74f4712b4f2675f4",
+      "converted_sha256": "8c3266779f27c2a2183f214aa1a6302fcc9842e0e46fb69dc5536b0e206a8f20",
+      "mtime": "2026-12-21T12:35:46.809068+05:30",
+      "decoded": 161,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 153,
+        "duration_s": 6.682,
+        "effective_fps": 22.75,
+        "median_gap_ms": 47.0,
+        "max_gap_ms": 58.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 85.7,
+      "serving_team": "B",
+      "prior_events": [
+        {
+          "frame_idx": 160,
+          "winner_team": null,
+          "source": "inferred",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "B",
+            "server_number": 2
+          },
+          "after": null,
+          "state": "RALLY_REVIEW",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_before_20261221_02.mp4",
+      "prior_preview_sha256": "61b166a6db63cae67c68204cf7bf667f78fcdbbd6f5565d3ef691625acd89544",
+      "preview": "batch2_20261221_02.mp4",
+      "preview_sha256": "0b19b725df344c18b6e6c6bfddcdd5db4bf2a5f9c0529f562823b522e4ef2c36",
+      "changed": true,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "0-0-1",
+        "events": [
+          {
+            "frame_idx": 136,
+            "winner_team": "A",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "B",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 1
+            },
+            "state": "RALLY_ENDED_SIDE_OUT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 3,
+      "name": "Screencast From 2026-12-21 12-43-39.webm",
+      "match_group": "Match 3",
+      "source_sha256": "9e91e143986c0ba6d506d9bd533d571e7b17f8d7cdcf41e1d05b389bc9715fe6",
+      "converted_sha256": "8becd34a5fd46ac14a2cd6c522c2635f18e42392203654aaf36a9d21472123c5",
+      "mtime": "2026-12-21T12:43:47.698812+05:30",
+      "decoded": 197,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 196,
+        "duration_s": 8.168,
+        "effective_fps": 23.87,
+        "median_gap_ms": 43.0,
+        "max_gap_ms": 53.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 75.6,
+      "serving_team": "A",
+      "prior_events": [
+        {
+          "frame_idx": 196,
+          "winner_team": "A",
+          "source": "inferred",
+          "reason": "NET_FAULT",
+          "prediction_basis": "Ball stopped near the net on Team B's side at frame 196 with no observed return.",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "after": {
+            "score": [
+              1,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "state": "RALLY_ENDED_POINT",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_before_20261221_03.mp4",
+      "prior_preview_sha256": "6e936a448e3514e0e1dcf7154d693d7cef413ccccc1c0e5aef6c9272de2cabac",
+      "preview": "batch2_20261221_03.mp4",
+      "preview_sha256": "1f791b1bba4dd2d5e8083ef880a83b652c8f3a786a82ec7186b4fcb6d3a45798",
+      "changed": true,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "1-0-2",
+        "events": [
+          {
+            "frame_idx": 172,
+            "winner_team": "A",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                1,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "state": "RALLY_ENDED_POINT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 4,
+      "name": "Screencast From 2026-12-21 12-44-23.webm",
+      "match_group": "Match 3",
+      "source_sha256": "947993d80991d44334576d028f38c861880f7d1cbf61e6a9ba73e0e9aee99bf8",
+      "converted_sha256": "532c9d3cd3e0afb413180f2deb864f3bd74af838711a3fc48666fa90d39ce52c",
+      "mtime": "2026-12-21T12:44:55.431198+05:30",
+      "decoded": 760,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 725,
+        "duration_s": 31.651,
+        "effective_fps": 22.87,
+        "median_gap_ms": 46.0,
+        "max_gap_ms": 72.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 91.7,
+      "serving_team": "A",
+      "prior_events": [
+        {
+          "frame_idx": 60,
+          "winner_team": null,
+          "source": "inferred",
+          "reason": "REVIEW: The 3D flight does not confirm ground contact at the proposed bounce.",
+          "serve_frame": 40,
+          "serve_team": "A",
+          "rule_checks": [
+            {
+              "rule": "serve_box",
+              "frame_idx": 60,
+              "status": "review",
+              "basis": "The 3D flight does not confirm ground contact at the proposed bounce."
+            }
+          ],
+          "rule_review_required": true,
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "after": null,
+          "state": "RALLY_REVIEW",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_before_20261221_04.mp4",
+      "prior_preview_sha256": "72fb3ea14574bef5ba37d49fbb964cd409cabaff030b7b6e1adc28a6514c9f46",
+      "preview": "batch2_20261221_04.mp4",
+      "preview_sha256": "cdc798955f769b21f2c42cc498b6db1fc22eb9eeedaebca5b11f34b56399f5d1",
+      "changed": true,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "1-0-2",
+        "events": [
+          {
+            "frame_idx": 735,
+            "winner_team": "A",
+            "source": "inferred",
+            "reason": "OUT_OF_BOUNDS",
+            "serve_frame": 40,
+            "serve_team": "A",
+            "rule_checks": [
+              {
+                "rule": "serve_box",
+                "status": "legal",
+                "receiving_team": "B",
+                "service_box": "LEFT",
+                "court_xy_ft": [
+                  14.103313446044922,
+                  9.454666137695312
+                ],
+                "uncertainty_ft": 0.9288331927311136,
+                "line_margin_ft": 1.8576663854622273,
+                "boundary": "wrong diagonal",
+                "signed_distance_ft": 4.103,
+                "inside_box": true,
+                "frame_idx": 60,
+                "return_frame": 86,
+                "verification": "observed_rebound_and_return",
+                "basis": "A low rebound inside the service box was followed by a tracked return."
+              }
+            ],
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                1,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "state": "RALLY_ENDED_POINT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 5,
+      "name": "Screencast From 2026-12-21 12-46-13.webm",
+      "match_group": "Match 3",
+      "source_sha256": "8715aae0ac310a46c082d8df0d11fa61a7207b2ff6c6c95310ecfbc50a01e4fa",
+      "converted_sha256": "2404011c09fc1cd6f23373c0ff45e33917bb4b3d490df4847247b707a7a2faff",
+      "mtime": "2026-12-21T12:46:19.774679+05:30",
+      "decoded": 155,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 148,
+        "duration_s": 6.421,
+        "effective_fps": 22.89,
+        "median_gap_ms": 48.0,
+        "max_gap_ms": 66.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 75.5,
+      "serving_team": "A",
+      "prior_events": [
+        {
+          "frame_idx": 154,
+          "winner_team": null,
+          "source": "inferred",
+          "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "after": null,
+          "state": "RALLY_REVIEW",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_before_20261221_05.mp4",
+      "prior_preview_sha256": "4af6b21df88face8f3b63e9aff4be8bbc09c10d3f624d342c92e4b6040bbea0b",
+      "preview": "batch2_20261221_05.mp4",
+      "preview_sha256": "0947689e27dd621da737687e547fec5d5c5e0238d9a1a24dd9d5c22140877935",
+      "changed": true,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "1-0-2",
+        "events": [
+          {
+            "frame_idx": 116,
+            "winner_team": "A",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                1,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "state": "RALLY_ENDED_POINT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 6,
+      "name": "Screencast From 2026-12-21 12-46-35.webm",
+      "match_group": "Match 3",
+      "source_sha256": "fc316b71a7ffdd0acbda32d058afdb6c24e1eee69f3ea122b95beb321d42d896",
+      "converted_sha256": "ef0aee37577bfce82bfaa273856ce725e2a9dac0d142ccb626c143804ef7286c",
+      "mtime": "2026-12-21T12:46:58.454900+05:30",
+      "decoded": 548,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 538,
+        "duration_s": 22.819,
+        "effective_fps": 23.53,
+        "median_gap_ms": 43.0,
+        "max_gap_ms": 60.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 79.6,
+      "serving_team": "A",
+      "prior_events": [
+        {
+          "frame_idx": 223,
+          "winner_team": "A",
+          "source": "inferred",
+          "reason": "OUT_OF_BOUNDS",
+          "prediction_basis": "Ball sustained an outward exit beyond the court boundary on Team A's side at frame 223.",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "after": {
+            "score": [
+              1,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "state": "RALLY_ENDED_POINT",
+          "provisional": false
+        },
+        {
+          "frame_idx": 535,
+          "winner_team": null,
+          "source": "inferred",
+          "reason": "REVIEW: landing within 0.33 ft of the court line",
+          "before": {
+            "score": [
+              1,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "after": null,
+          "state": "RALLY_REVIEW",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_before_20261221_06.mp4",
+      "prior_preview_sha256": "91eb310fdf2766409421c464e9639ab8703ba83d398aa6507a5ba17dcc684319",
+      "preview": "batch2_20261221_06.mp4",
+      "preview_sha256": "70f1fcee9bacfd213026f66df2b4088dbab85bf6f7cd7f8e3dd1c6396d03c64f",
+      "changed": true,
+      "identical": true,
+      "clip_lab": {
+        "pending": true,
+        "score_call": "1-0-2",
+        "events": [
+          {
+            "frame_idx": 119,
+            "winner_team": "A",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                1,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "state": "RALLY_ENDED_POINT",
+            "provisional": false
+          },
+          {
+            "frame_idx": 535,
+            "winner_team": null,
+            "source": "inferred",
+            "reason": "REVIEW: landing within 0.33 ft of the court line",
+            "before": {
+              "score": [
+                1,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "after": null,
+            "state": "RALLY_REVIEW",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 7,
+      "name": "Screencast From 2026-12-21 12-47-39.webm",
+      "match_group": "Match 3",
+      "source_sha256": "744576fd068a9b8aa678c4e39d8598478ddc3a8d1345493a455c0744489b20b4",
+      "converted_sha256": "b4027460789af5a554ea1bcb250cb22596c74a4526d4669ed1a1cd92fc246c4c",
+      "mtime": "2026-12-21T12:47:54.868222+05:30",
+      "decoded": 373,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 360,
+        "duration_s": 15.527,
+        "effective_fps": 23.12,
+        "median_gap_ms": 46.0,
+        "max_gap_ms": 70.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 91.2,
+      "serving_team": "B",
+      "prior_events": [
+        {
+          "frame_idx": 351,
+          "winner_team": "B",
+          "source": "inferred",
+          "reason": "NET_FAULT",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "B",
+            "server_number": 2
+          },
+          "after": {
+            "score": [
+              0,
+              1
+            ],
+            "serving_team": "B",
+            "server_number": 2
+          },
+          "state": "RALLY_ENDED_POINT",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_20261221_07.mp4",
+      "prior_preview_sha256": "bc93637528445c24be0c4ceed49c8503b0e0a3c5f610d37f840eae95e2dceec2",
+      "preview": "batch2_20261221_07.mp4",
+      "preview_sha256": "bc93637528445c24be0c4ceed49c8503b0e0a3c5f610d37f840eae95e2dceec2",
+      "changed": false,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "1-0-2",
+        "events": [
+          {
+            "frame_idx": 351,
+            "winner_team": "B",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "B",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                0,
+                1
+              ],
+              "serving_team": "B",
+              "server_number": 2
+            },
+            "state": "RALLY_ENDED_POINT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 8,
+      "name": "Screencast From 2026-12-21 12-48-50.webm",
+      "match_group": "Match 4",
+      "source_sha256": "7479d87fc66239c4aa1caf612d4a7b602b012e6a398fdaf320e13847d751023b",
+      "converted_sha256": "aec2c5a5c51d9cf6db9fe0944d9d95853c00e8eb188bb04c02dbbe634001c537",
+      "mtime": "2026-12-21T12:49:10.403653+05:30",
+      "decoded": 485,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 470,
+        "duration_s": 20.158,
+        "effective_fps": 23.27,
+        "median_gap_ms": 45.0,
+        "max_gap_ms": 64.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 67.4,
+      "serving_team": "A",
+      "prior_events": [
+        {
+          "frame_idx": 454,
+          "winner_team": "B",
+          "source": "inferred",
+          "reason": "NET_FAULT",
+          "serve_frame": 146,
+          "serve_team": "A",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "A",
+            "server_number": 2
+          },
+          "after": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "B",
+            "server_number": 1
+          },
+          "state": "RALLY_ENDED_SIDE_OUT",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_20261221_08.mp4",
+      "prior_preview_sha256": "883d98fca1f21c58dad8d2de9f0326190d65c2d775f37792c2bfedb7127da341",
+      "preview": "batch2_20261221_08.mp4",
+      "preview_sha256": "883d98fca1f21c58dad8d2de9f0326190d65c2d775f37792c2bfedb7127da341",
+      "changed": false,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "0-0-1",
+        "events": [
+          {
+            "frame_idx": 454,
+            "winner_team": "B",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "serve_frame": 146,
+            "serve_team": "A",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "A",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "B",
+              "server_number": 1
+            },
+            "state": "RALLY_ENDED_SIDE_OUT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 9,
+      "name": "Screencast From 2026-12-21 12-51-07.webm",
+      "match_group": "Match 4",
+      "source_sha256": "39fa1c328582414c71cbd4dfe149d01758594f8d3d23fd7220f370891bc1de25",
+      "converted_sha256": "d41e38e6131d3ec1c5a64373699afc4ff6329e9bd329168aff2fa0867da499b4",
+      "mtime": "2026-12-21T12:51:17.113376+05:30",
+      "decoded": 240,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 227,
+        "duration_s": 9.954,
+        "effective_fps": 22.7,
+        "median_gap_ms": 45.0,
+        "max_gap_ms": 67.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 90.4,
+      "serving_team": "B",
+      "prior_events": [
+        {
+          "frame_idx": 209,
+          "winner_team": "B",
+          "source": "inferred",
+          "reason": "NET_FAULT",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "B",
+            "server_number": 2
+          },
+          "after": {
+            "score": [
+              0,
+              1
+            ],
+            "serving_team": "B",
+            "server_number": 2
+          },
+          "state": "RALLY_ENDED_POINT",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_20261221_09.mp4",
+      "prior_preview_sha256": "f63bba8c47cf35fa429f7d34520f30770930e4146e210c91cfc878ede8e8f43a",
+      "preview": "batch2_20261221_09.mp4",
+      "preview_sha256": "f63bba8c47cf35fa429f7d34520f30770930e4146e210c91cfc878ede8e8f43a",
+      "changed": false,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "1-0-2",
+        "events": [
+          {
+            "frame_idx": 209,
+            "winner_team": "B",
+            "source": "inferred",
+            "reason": "NET_FAULT",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "B",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                0,
+                1
+              ],
+              "serving_team": "B",
+              "server_number": 2
+            },
+            "state": "RALLY_ENDED_POINT",
+            "provisional": false
+          }
+        ]
+      }
+    },
+    {
+      "order": 10,
+      "name": "Screencast From 2026-12-21 12-54-06.webm",
+      "match_group": "Match 4",
+      "source_sha256": "a32b8a25fc7e99557e324fa285fd4f1806fbf6115be17eb76aafc4104fea37d9",
+      "converted_sha256": "7f054e253437f76630d85ec3708082f30b279e40137c4b78ae2039e4e2290a8d",
+      "mtime": "2026-12-21T12:54:42.996551+05:30",
+      "decoded": 866,
+      "resolution": "1340x756",
+      "timing": {
+        "frames": 851,
+        "duration_s": 36.064,
+        "effective_fps": 23.57,
+        "median_gap_ms": 46.0,
+        "max_gap_ms": 62.0,
+        "freeze_count": 0,
+        "is_vfr": true,
+        "has_recorder_freezes": false,
+        "recommended_cfr_fps": 24,
+        "warning": null
+      },
+      "coverage": 89.8,
+      "serving_team": "B",
+      "prior_events": [
+        {
+          "frame_idx": 853,
+          "winner_team": "B",
+          "source": "inferred",
+          "reason": "UNRETURNED_WINNER",
+          "before": {
+            "score": [
+              0,
+              0
+            ],
+            "serving_team": "B",
+            "server_number": 2
+          },
+          "after": {
+            "score": [
+              0,
+              1
+            ],
+            "serving_team": "B",
+            "server_number": 2
+          },
+          "state": "RALLY_ENDED_POINT",
+          "provisional": false
+        }
+      ],
+      "prior_preview": "batch2_20261221_10.mp4",
+      "prior_preview_sha256": "6492a8c0436935703022950afd193c97c061eb884ab3062eee4109ecbbed904f",
+      "preview": "batch2_20261221_10.mp4",
+      "preview_sha256": "6492a8c0436935703022950afd193c97c061eb884ab3062eee4109ecbbed904f",
+      "changed": false,
+      "identical": true,
+      "clip_lab": {
+        "pending": false,
+        "score_call": "1-0-2",
+        "events": [
+          {
+            "frame_idx": 853,
+            "winner_team": "B",
+            "source": "inferred",
+            "reason": "UNRETURNED_WINNER",
+            "before": {
+              "score": [
+                0,
+                0
+              ],
+              "serving_team": "B",
+              "server_number": 2
+            },
+            "after": {
+              "score": [
+                0,
+                1
+              ],
+              "serving_team": "B",
+              "server_number": 2
+            },
+            "state": "RALLY_ENDED_POINT",
+            "provisional": false
+          }
+        ]
+      }
+    }
+  ]
+}

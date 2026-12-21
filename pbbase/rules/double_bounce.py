@@ -428,15 +428,52 @@ def detect_double_bounce(
         if any(f1 <= int(h["frame_idx"]) <= f2 for h in paddle_hits):
             continue
 
-        # Must NOT have a live return crossing back across the net or a later bounce on opponent half
+        # Must NOT have a live return crossing back across the net or a later bounce on opponent half.
+        # Distinguish a real live low return (ball shoots immediately back toward the net right out of f2
+        # while players remain active) from a post-fault dead-ball pickup & toss-back (passive dead travel
+        # after f2 followed by receiver pickup, player disengagement, and a single casual toss back).
         after = [(f, p) for f, p in track if f > f2]
-        if any(_side(p) != receiver and abs(p[1] - net) >= 2.0 for _, p in after):
-            continue
-        if any(int(ob["frame_idx"]) > f2 and _side(ob["court_ft"]) != receiver for ob in ground):
-            continue
-        # Reject if the ball travels strongly back toward the net after b2 (live return!)
-        if any(direction_away * (p2[1] - p[1]) >= 3.5 for _, p in after):
-            continue
+        relax_score, _ = post_event_relaxation(frames, f2, end, fps)
+        crossed_back = any(_side(p) != receiver and abs(p[1] - net) >= 2.0 for _, p in after)
+        opp_bounce_after = any(int(ob["frame_idx"]) > f2 and _side(ob["court_ft"]) != receiver for ob in ground)
+        ret_toward_net = any(direction_away * (p2[1] - p[1]) >= 3.5 for _, p in after)
+        dead_ball_toss = False
+        if crossed_back or opp_bounce_after or ret_toward_net:
+            immediate_after = [(f, p) for f, p in after if elapsed(frames, f2, f, fps) <= 0.22]
+            immediate_return = any(direction_away * (p2[1] - p[1]) >= 2.0 for _, p in immediate_after)
+            # Check when the ball first starts reversing strongly back toward the net
+            rev_idx = next(
+                (idx for idx, (_, p) in enumerate(after) if direction_away * (p2[1] - p[1]) >= 2.0),
+                None,
+            )
+            # Confirm ball does NOT cross back to receiver's half again after tossing to opponent side
+            first_cross_idx = next(
+                (idx for idx, (_, p) in enumerate(after) if _side(p) != receiver and abs(p[1] - net) >= 2.0),
+                None,
+            )
+            returned_again = (
+                first_cross_idx is not None
+                and any(_side(p) == receiver and abs(p[1] - net) >= 2.0 for _, p in after[first_cross_idx + 1:])
+            )
+            # Confirm a receiver player actually approached/collected the dead ball before the toss
+            pickup_near_receiver = False
+            if rev_idx is not None and not immediate_return:
+                pick_f = after[rev_idx][0]
+                pick_slice = [(f, p) for f, p in after if f2 < f <= pick_f and elapsed(frames, f2, f, fps) >= 0.14]
+                for f_p, pt_p in pick_slice:
+                    for pl in frames[f_p].get("players", ()):
+                        if pl.get("is_coasting") or not pl.get("court_ft") or _side(pl["court_ft"]) != receiver:
+                            continue
+                        if dist(pl["court_ft"], pt_p) <= 4.5:
+                            pickup_near_receiver = True
+                            break
+                    if pickup_near_receiver:
+                        break
+            if (not immediate_return and not returned_again and pickup_near_receiver
+                    and relax_score >= 0.35 and len(immediate_after) >= 2):
+                dead_ball_toss = True
+            else:
+                continue
 
         # Verify physical displacement between b1 and b2 is reasonable for a single passive hop
         hop_dist = dist(p1, p2)
@@ -445,6 +482,8 @@ def detect_double_bounce(
 
         hop = passive_hop(frames, f1, f2, receiver, fps, paddle_reach=paddle_reach_points)
         if hop is None:
+            continue
+        if dead_ball_toss and not hop.get("gravity_supported"):
             continue
 
         if b1.get("recovered_height_turn") or b2.get("recovered_height_turn"):
@@ -456,7 +495,6 @@ def detect_double_bounce(
                 hop["floor_estimates_ft"] = b2["floor_estimates_ft"]
 
         # Verify b2 is near the end of play (or followed only by dead bounces / relaxation)
-        relax_score, _ = post_event_relaxation(frames, f2, end, fps)
         if elapsed(frames, f2, end, fps) > 2.2 and relax_score < 0.30:
             continue
 
@@ -469,5 +507,6 @@ def detect_double_bounce(
             "bounce_interval_s": round(dt, 3),
             "hop_distance_ft": round(hop_dist, 2),
             "player_relaxation": relax_score,
+            "dead_ball_pickup_after": dead_ball_toss,
         }
     return None

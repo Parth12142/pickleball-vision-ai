@@ -5,8 +5,11 @@ from datetime import datetime, timezone
 import json
 import hashlib
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+
+import cv2
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -16,14 +19,27 @@ from scripts.render_labeling_clips import render_clip
 
 
 def metadata(video):
-    result = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                             "-show_entries", "stream=width,height,avg_frame_rate", "-of", "json", str(video)],
-                            check=True, capture_output=True, text=True)
-    stream = json.loads(result.stdout)["streams"][0]
-    n, d = map(int, stream["avg_frame_rate"].split("/"))
-    if min(n, d) <= 0:
-        raise ValueError(f"Missing video frame rate for {video.name}")
-    return {"fps": round(n / d, 4), "width": stream["width"], "height": stream["height"]}
+    if shutil.which("ffprobe"):
+        result = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                                 "-show_entries", "stream=width,height,avg_frame_rate", "-of", "json", str(video)],
+                                check=True, capture_output=True, text=True)
+        stream = json.loads(result.stdout)["streams"][0]
+        n, d = map(int, stream["avg_frame_rate"].split("/"))
+        if min(n, d) <= 0:
+            raise ValueError(f"Missing video frame rate for {video.name}")
+        return {"fps": round(n / d, 4), "width": stream["width"], "height": stream["height"]}
+    cap = cv2.VideoCapture(str(video))
+    if not cap.isOpened():
+        raise ValueError(f"Could not open video {video.name}")
+    try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    finally:
+        cap.release()
+    if fps <= 0 or min(width, height) <= 0:
+        raise ValueError(f"Missing video frame rate or dimensions for {video.name}")
+    return {"fps": round(fps, 4), "width": width, "height": height}
 
 
 def prepare(manifest, clips, videos):

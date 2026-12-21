@@ -795,3 +795,198 @@ def verify_net_clearance_3d(
         "n_samples": arc.n_obs,
         **crossing,
     }
+
+
+def check_projected_hop(calibrator, samples, diameter):
+    """Try to disprove a passive hop with pixels withheld from the fit.
+
+    Only the two contact hypotheses determine the flight. Shoot a ball of
+    finite radius between their camera rays with fixed gravity and drag.
+    Compare the intervening observations against both that prediction and
+    straight image motion. Neither endpoint nor any fitted height is a vote.
+    """
+    if not calibrator or not calibrator.result.pose_calibrated or len(samples) < 7:
+        return None
+    t = np.array([ts for ts, _ in samples], float)
+    t -= t[0]
+    duration = t[-1]
+    if (not .24 <= duration <= 1.25 or not np.all(np.diff(t) > 0)
+            or not all(np.any((t > a*duration) & (t < b*duration))
+                       for a, b in ((.05, .35), (.35, .65), (.65, .95)))):
+        return None
+    pixels = np.array([xy for _, xy in samples], float)
+    x0, x1 = [np.array([*calibrator.pixel_to_court_at_height_ft(*p, BALL_RADIUS_FT), BALL_RADIUS_FT])
+              for p in pixels[[0, -1]]]
+    if not np.isfinite([x0, x1]).all() or not .2 <= np.linalg.norm(x1-x0) <= min(14, 55*duration):
+        return None
+    velocity = (x1-x0)/duration
+    velocity[2] = .5*GRAVITY_FT_S2*duration
+    for _ in range(4):
+        end, _ = integrate_3d_trajectory((*x0, *velocity), [duration])
+        velocity += (x1-end[0])/duration
+    positions, _ = integrate_3d_trajectory((*x0, *velocity), t)
+    if np.linalg.norm(positions[-1]-x1) > .03:
+        return None
+    projected = np.array([calibrator.court_3d_to_pixel(*p) for p in positions[1:-1]])
+    chord = pixels[0] + (t[1:-1, None]/duration)*(pixels[-1]-pixels[0])
+    observed = pixels[1:-1]
+    residual = np.linalg.norm(observed-projected, axis=1)
+    rmse = np.sqrt(np.mean(residual**2))
+    straight = np.sqrt(np.mean(np.sum((observed-chord)**2, axis=1)))
+    # An unresolved arc (e.g. a very small or distant hop) is inconclusive.
+    supported = (rmse <= max(2., .7*diameter) and residual.max() <= 1.5*diameter
+                 and straight > max(1.5*rmse, .8*diameter))
+    return dict(consistent=bool(supported), duration_s=round(float(duration), 4),
+                launch_velocity_ft_s=np.round(velocity, 3).tolist(),
+                held_out_samples=len(observed), rmse_px=round(float(rmse), 2),
+                straight_rmse_px=round(float(straight), 2),
+                predicted_peak_ft=round(float(max(positions[:, 2])-BALL_RADIUS_FT), 2),
+                contact_hypotheses_ft=np.round([x0[:2], x1[:2]], 2).tolist())
+
+
+def _shoot_ray_arc_rmse(calibrator, t, pixels, z0_ft, z1_ft, *, start_xy_override=None):
+    """Shoot a gravity+drag 3D flight between endpoint heights `(z0_ft, z1_ft)` and score held-out pixels."""
+    duration = float(t[-1])
+    p0 = start_xy_override if start_xy_override is not None else calibrator.pixel_to_court_at_height_ft(*pixels[0], z0_ft)
+    p1 = calibrator.pixel_to_court_at_height_ft(*pixels[-1], z1_ft)
+    if p0 is None or p1 is None:
+        return None
+    x0 = np.array([p0[0], p0[1], z0_ft], dtype=float)
+    x1 = np.array([p1[0], p1[1], z1_ft], dtype=float)
+    if not np.isfinite([x0, x1]).all():
+        return None
+    horiz = float(np.linalg.norm(x1[:2] - x0[:2]))
+    if horiz > min(46.0, 68.0 * duration):
+        return None
+    velocity = (x1 - x0) / duration
+    velocity[2] = (x1[2] - x0[2]) / duration + 0.5 * GRAVITY_FT_S2 * duration
+    for _ in range(4):
+        end, _ = integrate_3d_trajectory((*x0, *velocity), [duration])
+        velocity += (x1 - end[0]) / duration
+    positions, _ = integrate_3d_trajectory((*x0, *velocity), t)
+    if np.linalg.norm(positions[-1] - x1) > 0.05 or float(np.min(positions[:, 2])) < -0.25:
+        return None
+    projected = np.array([calibrator.court_3d_to_pixel(*p) for p in positions[1:-1]], dtype=float)
+    if not np.isfinite(projected).all():
+        return None
+    residual = np.linalg.norm(pixels[1:-1] - projected, axis=1)
+    return float(np.sqrt(np.mean(residual ** 2)))
+
+
+def compare_hop_alternatives(calibrator, samples, diameter, *, ground_hop=None):
+    """Compare a passive ground-to-ground hop against elevated-contact and net-rebound arcs.
+
+    All competing models fit ONLY the endpoint rays `(t[0], t[-1])` and are scored
+    strictly on the held-out interior pixels `samples[1:-1]`.
+    """
+    hop = ground_hop if ground_hop is not None else check_projected_hop(calibrator, samples, diameter)
+    if not hop or not calibrator or not getattr(calibrator, "result", None) or not calibrator.result.pose_calibrated:
+        return None
+    t = np.array([ts for ts, _ in samples], dtype=float)
+    t -= t[0]
+    pixels = np.array([xy for _, xy in samples], dtype=float)
+    ground_rmse = float(hop["rmse_px"])
+    straight_rmse = float(hop["straight_rmse_px"])
+
+    elev_start_rmses = []
+    for z0 in (1.5, 2.5):
+        err = _shoot_ray_arc_rmse(calibrator, t, pixels, z0, BALL_RADIUS_FT)
+        if err is not None:
+            elev_start_rmses.append((err, z0))
+
+    elev_end_rmses = []
+    for z1 in (1.5, 2.5):
+        err = _shoot_ray_arc_rmse(calibrator, t, pixels, BALL_RADIUS_FT, z1)
+        if err is not None:
+            elev_end_rmses.append((err, z1))
+
+    best_elev_start = min(elev_start_rmses, key=lambda x: x[0])[0] if elev_start_rmses else None
+    best_elev_end = min(elev_end_rmses, key=lambda x: x[0])[0] if elev_end_rmses else None
+
+    net_rebound_rmse = None
+    first_ft, _ = hop["contact_hypotheses_ft"]
+    if abs(first_ft[1] - CourtGeometry.NET_Y_FT) <= 4.0:
+        net_errs = []
+        for zn in (0.6, 1.5, 2.4):
+            err = _shoot_ray_arc_rmse(
+                calibrator, t, pixels, zn, BALL_RADIUS_FT,
+                start_xy_override=(first_ft[0], CourtGeometry.NET_Y_FT),
+            )
+            if err is not None:
+                net_errs.append(err)
+        if net_errs:
+            net_rebound_rmse = min(net_errs)
+
+    # Decide which physical model best explains the held-out interior trajectory.
+    # Perspective rays at small elevation changes can be close, so an elevated
+    # hypothesis only overrides a consistent ground hop if it beats ground by a
+    # clear margin (>= max(1.0 px, 0.20 * ground_rmse)).
+    clear_margin = max(1.0, 0.20 * ground_rmse)
+    elev_candidates = [e for e in (best_elev_start, best_elev_end) if e is not None]
+    best_elev = min(elev_candidates) if elev_candidates else None
+
+    if not hop["consistent"]:
+        if straight_rmse <= ground_rmse:
+            favored = "straight_motion"
+        elif net_rebound_rmse is not None and net_rebound_rmse + clear_margin < ground_rmse:
+            favored = "net_rebound"
+        elif best_elev is not None and best_elev + clear_margin < ground_rmse:
+            favored = "elevated_contact"
+        else:
+            favored = "inconclusive"
+    elif net_rebound_rmse is not None and net_rebound_rmse + clear_margin < ground_rmse:
+        favored = "net_rebound"
+    elif best_elev is not None and best_elev + clear_margin < ground_rmse:
+        favored = "elevated_contact"
+    else:
+        favored = "passive_ground_hop"
+
+    best_alt = min(
+        v for v in (straight_rmse, best_elev, net_rebound_rmse) if v is not None
+    )
+    return {
+        "ground_hop_rmse_px": round(ground_rmse, 2),
+        "straight_rmse_px": round(straight_rmse, 2),
+        "elevated_start_rmse_px": round(best_elev_start, 2) if best_elev_start is not None else None,
+        "elevated_end_rmse_px": round(best_elev_end, 2) if best_elev_end is not None else None,
+        "net_rebound_rmse_px": round(net_rebound_rmse, 2) if net_rebound_rmse is not None else None,
+        "favored_model": favored,
+        "margin_vs_best_alt_px": round(best_alt - ground_rmse, 2),
+    }
+
+
+def compare_paddle_launch(calibrator, samples, player_ft, diameter):
+    """Test floor vs player-height departure on independent interior pixels.
+
+    A wrist need not be on the court half obtained by projecting the ball
+    onto the floor. Only consider elevations within reach of the actual
+    player. Never use the tracker's bounce-anchored Z as a measurement.
+    """
+    if not calibrator or not calibrator.result.pose_calibrated or len(samples) < 6:
+        return None
+    t = np.asarray([ts for ts, _ in samples], dtype=float)
+    t -= t[0]
+    pixels = np.asarray([p for _, p in samples], dtype=float)
+    if (not .24 <= t[-1] <= 1.25 or not np.all(np.diff(t) > 0)
+            or np.max(np.diff(t)) > .15 or not np.isfinite(pixels).all()
+            or not all(np.any((t >= a*t[-1]) & (t <= b*t[-1]))
+                       for a, b in ((.05, .35), (.35, .65), (.65, .95)))):
+        return None
+    floor = _shoot_ray_arc_rmse(calibrator, t, pixels, BALL_RADIUS_FT, BALL_RADIUS_FT)
+    if floor is None or floor <= max(3., .75 * diameter):
+        return None
+    candidates = []
+    for z in (1.5, 2.5, 3.5, 4.5, 5.5, 6.5):
+        xy = calibrator.pixel_to_court_at_height_ft(*pixels[0], z)
+        if xy is None or not np.linalg.norm(np.subtract(xy, player_ft)) <= 4.:
+            continue
+        error = _shoot_ray_arc_rmse(calibrator, t, pixels, z, BALL_RADIUS_FT)
+        if error is not None:
+            candidates.append((error, z))
+    if not candidates:
+        return None
+    error, height = min(candidates)
+    if error > diameter or floor - error < max(.2 * diameter, .25 * floor):
+        return None
+    return dict(floor_rmse_px=round(floor, 2), elevated_rmse_px=round(error, 2),
+                launch_hypothesis_ft=height, held_out_samples=len(samples)-2)

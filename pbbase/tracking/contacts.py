@@ -201,3 +201,111 @@ def observed_contacts(telemetry):
         return contact_timeline(telemetry["telemetry_stream"], telemetry.get("bounces", []),
                                 telemetry.get("effective_fps") or telemetry.get("fps") or 30)
     return contacts
+
+
+def local_ball_kinematics(measured, times, frame_idx, diameter, *, is_turn=False):
+    """Measure local pre/post velocity and impulse from actual measured ball pixels.
+
+    Used to distinguish passive ballistic flight or passive hardcourt bounces
+    (preserved horizontal direction, vertical restitution <= ~0.92) from paddle
+    strikes (horizontal reversal, speed boost, excess upward launch, or sharp
+    non-gravity impulse).
+    """
+    if frame_idx not in measured or frame_idx not in times or not diameter or diameter <= 0:
+        return None
+    t0 = times[frame_idx]
+    p0 = measured[frame_idx][0]
+
+    before = sorted(i for i in measured if i in times and 0 < t0 - times[i] <= 0.18)
+    after = sorted(i for i in measured if i in times and 0 < times[i] - t0 <= 0.18)
+    if len(before) < 2 or len(after) < 2:
+        return None
+    if t0 - times[before[-1]] > 0.10 or times[after[0]] - t0 > 0.10:
+        return None
+
+    # Prefer a time baseline >= 0.06s on each side (up to 0.14s) so integer pixel
+    # quantization at 60 FPS cannot masquerade as a sharp velocity impulse.
+    left_cand = [i for i in before if 0.06 <= t0 - times[i] <= 0.15]
+    right_cand = [i for i in after if 0.06 <= times[i] - t0 <= 0.15]
+    left_idx = left_cand[-1] if left_cand else before[0]
+    right_idx = right_cand[0] if right_cand else after[-1]
+    dt_in = t0 - times[left_idx]
+    dt_out = times[right_idx] - t0
+    if dt_in < 0.025 or dt_out < 0.025:
+        return None
+
+    pa = measured[left_idx][0]
+    pb = measured[right_idx][0]
+    vx_in = (p0[0] - pa[0]) / dt_in
+    vy_in = (p0[1] - pa[1]) / dt_in
+    vx_out = (pb[0] - p0[0]) / dt_out
+    vy_out = (pb[1] - p0[1]) / dt_out
+
+    speed_in = hypot(vx_in, vy_in)
+    speed_out = hypot(vx_out, vy_out)
+    scale_v = max(speed_in, speed_out, 4.0 * diameter)
+    cosine = (
+        (vx_in * vx_out + vy_in * vy_out) / (speed_in * speed_out)
+        if (speed_in > 1e-4 and speed_out > 1e-4)
+        else 1.0
+    )
+
+    # Local weak-perspective gravity (px/s^2) scaled by apparent ball diameter (~0.24 ft)
+    g_px = 32.174 * float(diameter) / 0.24
+    dt_mid = 0.5 * (dt_in + dt_out)
+    non_gravity_dv = hypot(vx_out - vx_in, (vy_out - vy_in) - g_px * dt_mid) / scale_v
+    speed_ratio = speed_out / max(speed_in, 1e-3)
+
+    # Quantization floor: ~2.5 px endpoint uncertainty divided by local interval
+    quant_v = 2.5 / min(dt_in, dt_out)
+    vx_reversed = bool(
+        abs(vx_in) > max(1.5 * diameter, quant_v)
+        and abs(vx_out) > max(1.5 * diameter, quant_v)
+        and vx_in * vx_out < 0
+    )
+    restitution = (
+        (-vy_out / vy_in)
+        if (vy_in > max(1.5 * diameter, quant_v) and vy_out < -max(0.8 * diameter, 0.5 * quant_v))
+        else None
+    )
+
+    is_passive_flight = bool(
+        not is_turn
+        and not vx_reversed
+        and cosine >= 0.85
+        and non_gravity_dv <= 0.35
+        and 0.65 <= speed_ratio <= 1.30
+    )
+    is_passive_bounce = bool(
+        is_turn
+        and not vx_reversed
+        and restitution is not None
+        and 0.15 <= restitution <= 0.92
+        and abs(vx_out) <= 1.25 * max(abs(vx_in), 2.0 * diameter, quant_v)
+    )
+    lateral_boost = (
+        abs(vx_out - vx_in) > max(4.0 * diameter, 1.5 * quant_v, 0.45 * speed_in)
+        and speed_out > max(1.65 * speed_in, 10.0 * diameter)
+        and non_gravity_dv >= 0.48
+    )
+    strike_signature = bool(
+        vx_reversed
+        or (is_turn and restitution is not None and restitution > 1.05)
+        or (not is_turn and non_gravity_dv >= 0.65 and cosine < 0.70 and max(speed_in, speed_out) > max(4.0 * diameter, quant_v))
+        or lateral_boost
+    )
+
+    return {
+        "frame_idx": frame_idx,
+        "is_turn": bool(is_turn),
+        "speed_in_px_s": round(speed_in, 2),
+        "speed_out_px_s": round(speed_out, 2),
+        "speed_ratio": round(speed_ratio, 3),
+        "cosine": round(cosine, 3),
+        "non_gravity_dv": round(non_gravity_dv, 3),
+        "vx_reversed": vx_reversed,
+        "restitution": round(restitution, 3) if restitution is not None else None,
+        "is_passive_flight": is_passive_flight,
+        "is_passive_bounce": is_passive_bounce,
+        "strike_signature": strike_signature,
+    }

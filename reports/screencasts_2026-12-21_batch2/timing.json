@@ -1,0 +1,68 @@
+{
+  "runs_per_clip": 3,
+  "clip_order": [
+    "Screencast From 2026-12-21 12-34-35.webm",
+    "Screencast From 2026-12-21 12-35-40.webm",
+    "Screencast From 2026-12-21 12-43-39.webm",
+    "Screencast From 2026-12-21 12-44-23.webm",
+    "Screencast From 2026-12-21 12-46-13.webm",
+    "Screencast From 2026-12-21 12-46-35.webm",
+    "Screencast From 2026-12-21 12-47-39.webm",
+    "Screencast From 2026-12-21 12-48-50.webm",
+    "Screencast From 2026-12-21 12-51-07.webm",
+    "Screencast From 2026-12-21 12-54-06.webm"
+  ],
+  "runs_seconds": [
+    [
+      0.0786,
+      0.4712,
+      0.1005,
+      1.0766,
+      0.1144,
+      4.2889,
+      0.1527,
+      0.1977,
+      0.127,
+      0.3377
+    ],
+    [
+      0.0749,
+      0.434,
+      0.0947,
+      0.6412,
+      0.1018,
+      4.5037,
+      0.1973,
+      0.1354,
+      0.125,
+      0.3437
+    ],
+    [
+      0.082,
+      0.4473,
+      0.0962,
+      0.605,
+      0.0978,
+      2.9406,
+      0.1915,
+      0.1309,
+      0.1193,
+      0.6006
+    ]
+  ],
+  "median_seconds_per_clip": [
+    0.0786,
+    0.4473,
+    0.0962,
+    0.6412,
+    0.1018,
+    4.2889,
+    0.1915,
+    0.1354,
+    0.125,
+    0.3437
+  ],
+  "total_median_seconds": 6.4496,
+  "mean_median_seconds": 0.645,
+  "median_clip_seconds": 0.1634
+}

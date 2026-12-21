@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PickViz · Scoring replay · 21 Dec 2026</title>
+<style>
+*{box-sizing:border-box}body{background:#0b141b;color:#f4f7fa;font:16px/1.5 system-ui,sans-serif;margin:0}main{max-width:1240px;margin:auto;padding:32px 4%}header,nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,38px);letter-spacing:-1px}h2{font-size:19px;line-height:1.25}header{border-bottom:1px solid #30414e;padding-bottom:20px}small,.small,footer{color:#b4c5d2;font-size:14px}.label{color:#b3ef90;font-weight:700;letter-spacing:2px;font-size:12px;text-transform:uppercase}strong{font-weight:600}.pill{font-size:13px;font-weight:600;border-radius:5px;background:#14443c;color:#8ef2ce;padding:3px 8px;white-space:nowrap}.review{background:#493921;color:#ffd08e}.grid{display:grid;grid-template-columns:minmax(245px,28%) minmax(0,1fr);gap:24px;margin:24px 0}button{border:1px solid #374b59;background:#17252f;color:inherit;border-radius:8px;font:inherit;cursor:pointer;padding:8px 12px;text-align:left}button:hover{background:#263f4b}button:focus-visible,a:focus-visible{outline:3px solid #ddffb9;outline-offset:2px}#list button{width:100%;margin-bottom:8px;padding:14px}#list button[aria-pressed=true]{background:#182f33;border-color:#a7e893}#list small{display:block;margin-top:6px}video{display:block;background:black;width:100%;aspect-ratio:1340/756;border-radius:10px}nav{margin:12px 0;font-size:14px;justify-content:flex-start}.play{background:#b3ef90;border-color:#b3ef90;color:#0c2614;font-weight:700}.play:hover{background:#ceffb1}.card{padding:18px;background:#14232d;border-radius:10px}.score{font-size:24px;font-variant-numeric:tabular-nums;color:#b3ef90}.card p{margin-top:10px}#meta{margin-top:12px;overflow-wrap:anywhere}footer{border-top:1px solid #30414e;padding-top:14px}footer p{margin-bottom:9px}a{color:#a7e893;margin-right:15px}#list .flex{gap:4px}.inline{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:820px){.grid{display:flex;flex-direction:column;gap:12px}#list{display:flex;overflow-x:auto;gap:8px}#list button{min-width:186px;padding:10px}#list small{font-size:12px}.pill{font-size:12px}main{padding:18px 4%}}
+</style></head>
+<body><main>
+<header><div><p class="label">PickViz &nbsp; / &nbsp; 21 Dec 2026 &nbsp; / &nbsp; IST</p><h1>Scoring replay</h1></div>
+<div class="inline"><span class="pill">4 automatic</span><span class="pill review">2 for review</span></div></header>
+<div class="grid"><aside id="list" aria-label="Select a recording"></aside><section>
+<video id="v" controls playsinline preload="metadata"></video>
+<nav><button id="replay" class="play">Replay decision at ½×</button><button id="full">Play from start</button><button id="source">Show original</button></nav>
+<div class="card" aria-live="polite"><div id="details"></div><p id="note"></p></div>
+<p class="small" id="meta"></p></section></div>
+<footer>
+<p>Each clip starts at 0–0–2 with the serving team inferred. Read the app score as serving points, receiving points and server number. The broadcast scoreboard belongs to the original match. Team A is near the camera and Team B is far.</p>
+<p>All six clips were tracked from scratch and scored with and without saved feedback. All decisions matched across both runs. These calls measure automation. The six rallies have no independent labels.</p>
+<p><a href="new_clips.csv">Six clip results</a><a href="previous_clips.csv">Earlier results</a><a href="contacts.csv">Contact frames</a><a href="evidence.json">Event data</a><a href="README.md">Test notes</a></p>
+</footer></main>
+<script>
+const clips=[{"title": "tt.webm", "status": "Automatic", "src": "../../outputs/screencast_20261221_01.mp4", "original": "../../../../Videos/Screencasts/tt.webm", "name": "tt.webm", "note": "Check the fault type. Around 8.88 s the near player swings at the first alleged bounce. The next two ball positions are interpolated. A paddle return followed by a single bounce is plausible.", "meta": "245 frames · 89.0% ball detection · 22.79 → 24 fps", "events": [{"summary": "Double bounce · Team A", "effect": "Side-out", "score": "0-0-1", "time": 9.25, "frame": "222"}]}, {"title": "10:53:35", "status": "Review", "src": "../../outputs/screencast_20261221_02.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2010-53-35.webm", "name": "Screencast From 2026-12-21 10-53-35.webm", "note": "The ending resembles a shot beyond the baseline, but the opening shot was unconfirmed. The system withheld the winner. Ball detections cover 65.9% of the frames.", "meta": "135 frames · 65.9% ball detection · 23.92 → 24 fps", "events": [{"summary": "No winner awarded", "effect": "Score held for review", "score": "0-0-2", "time": 5.333, "frame": "128"}]}, {"title": "10:55:00", "status": "Automatic", "src": "../../outputs/screencast_20261221_03.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2010-55-00.webm", "name": "Screencast From 2026-12-21 10-55-00.webm", "note": "The scorer put Team B on serve at the start. Team B won the rally and earned one point.", "meta": "173 frames · 88.4% ball detection · 22.39 → 24 fps", "events": [{"summary": "Out of bounds · Team B", "effect": "Point", "score": "1-0-2", "time": 6.583, "frame": "158"}]}, {"title": "10:55:55", "status": "Automatic", "src": "../../outputs/screencast_20261221_04.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2010-55-55.webm", "name": "Screencast From 2026-12-21 10-55-55.webm", "note": "Team B won while receiving. The serve changed to Team B and the points stayed level.", "meta": "239 frames · 100.0% ball detection · 22.72 → 24 fps", "events": [{"summary": "Out of bounds · Team B", "effect": "Side-out", "score": "0-0-1", "time": 9.042, "frame": "217"}]}, {"title": "10:58:12", "status": "Automatic", "src": "../../outputs/screencast_20261221_05.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2010-58-12.webm", "name": "Screencast From 2026-12-21 10-58-12.webm", "note": "Check the winner. Around 11.5 s the ball appears to deflect off the near player’s paddle before landing wide. The scorer assigned the last shot to Team B. A missed Team A touch would change the winner.", "meta": "348 frames · 87.6% ball detection · 22.97 → 24 fps", "events": [{"summary": "Out of bounds · Team A", "effect": "Side-out", "score": "0-0-1", "time": 13.0, "frame": "312"}]}, {"title": "10:59:25", "status": "Review", "src": "../../outputs/screencast_20261221_06.mp4", "original": "../../../../Videos/Screencasts/Screencast%20From%202026-12-21%2010-59-25.webm", "name": "Screencast From 2026-12-21 10-59-25.webm", "note": "Watch the near-side shot around 20 s. It appears to catch the net and the ball disappears behind a player. Tracking resumes on the near side. The scorer left the ending unresolved.", "meta": "520 frames · 86.0% ball detection · 23.4 → 24 fps", "events": [{"summary": "No winner awarded", "effect": "Score held for review", "score": "0-0-2", "time": 21.625, "frame": "519"}]}];
+const el=id=>document.getElementById(id);
+const v=el('v');
+let active=0,original=false;
+function playFrom(t,speed) {
+  v.currentTime=Math.max(0,t);
+  v.playbackRate=speed;
+  v.play().catch(()=>{});
+}
+function loadVideo(t,playing,speed) {
+  const c=clips[active];
+  el('source').textContent=original?'Show score overlay':'Show original';
+  v.onloadedmetadata=()=>{
+    v.currentTime=Math.min(t,Math.max(0,v.duration-0.05));
+    v.playbackRate=speed;
+    if(playing)v.play().catch(()=>{});
+  };
+  v.src=original?c.original:c.src;
+}
+function select(i){
+  active=i;
+  original=false;
+  const c=clips[i];
+  document.querySelectorAll('#list button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+  el('details').replaceChildren();
+  for(const e of c.events){
+    const line=document.createElement('div');
+    line.className='flex';
+    line.innerHTML='<div><h2>'+e.summary+'</h2><small>'+e.effect+' · '+e.time.toFixed(2)+' s · Frame '+e.frame+'</small></div><strong class="score">'+e.score+'</strong>';
+    el('details').append(line);
+  }
+  el('note').textContent=c.note;
+  el('note').hidden=!c.note;
+  el('meta').textContent=c.name+' · '+c.meta;
+  loadVideo(0,false,1);
+}
+clips.forEach((c,i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<span class="flex"><strong>'+c.title+'</strong><span class="pill '+(c.status==='Review'?'review':'')+'">'+c.status+'</span></span><small>'+c.events[0].summary+'</small>';
+  b.onclick=()=>select(i);
+  el('list').append(b);
+});
+el('replay').onclick=()=>playFrom(clips[active].events[0].time-2.2,0.5);
+el('full').onclick=()=>playFrom(0,1);
+el('source').onclick=()=>{original=!original;loadVideo(v.currentTime,!v.paused,v.playbackRate)};
+select(0);
+</script></body></html>

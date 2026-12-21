@@ -15,6 +15,8 @@ import tempfile
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
+import cv2
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from pbbase.independent_eval import CONDITIONS, ROLE, lock_path
@@ -79,12 +81,35 @@ def validate(entry, frame_count):
 
 @lru_cache(maxsize=32)
 def frame_times(path, modified):
-    result = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-         "frame=best_effort_timestamp_time", "-of", "json", str(path)],
-        check=True, capture_output=True, text=True, timeout=90,
-    )
-    times = [float(frame["best_effort_timestamp_time"]) for frame in json.loads(result.stdout)["frames"]]
+    if shutil.which("ffprobe"):
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "frame=best_effort_timestamp_time", "-of", "json", str(path)],
+            check=True, capture_output=True, text=True, timeout=90,
+        )
+        times = [float(frame["best_effort_timestamp_time"]) for frame in json.loads(result.stdout)["frames"]]
+    else:
+        cap = cv2.VideoCapture(str(path))
+        if not cap.isOpened():
+            raise ValueError(f"Could not open labeling video: {path}")
+        try:
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+            if fps <= 0:
+                fps = 30.0
+            raw_times = []
+            count = 0
+            while True:
+                ok, _ = cap.read()
+                if not ok:
+                    break
+                raw_times.append(float(cap.get(cv2.CAP_PROP_POS_MSEC)) / 1000.0)
+                count += 1
+        finally:
+            cap.release()
+        if raw_times and all(a < b for a, b in zip(raw_times, raw_times[1:])):
+            times = raw_times
+        else:
+            times = [i / fps for i in range(count)]
     if not times or any(a >= b for a, b in zip(times, times[1:])):
         raise ValueError("The video needs increasing frame timestamps. Regenerate it with render_labeling_clips.py.")
     return times
@@ -260,8 +285,6 @@ def main():
         if lock_path(LABELS).exists():
             parser.error("This evaluation is locked")
         VIDEOS = LABELS.parent / "labeling"
-    if not shutil.which("ffprobe"):
-        parser.error("ffprobe must be installed and on PATH")
     with ThreadingHTTPServer(("127.0.0.1", args.port), LabelingHandler) as server:
         print(f"Ground-truth editor: http://127.0.0.1:{server.server_port}", flush=True)
         try:

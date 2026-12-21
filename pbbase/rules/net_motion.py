@@ -325,7 +325,7 @@ def _net_windows(track, bounces, frames, projection, fps, *, candidate_frame=Non
 
 
 def replay_far_mesh_rebound(track, bounces, frames, projection, fps, path, *, candidate_frame=None):
-    """A glancing far volley can drift sideways after the net stops it."""
+    """A far volley or groundstroke hits the net, jolts the tape and stays trapped behind it."""
     if not path:
         return None
     windows = _net_windows(track, bounces, frames, projection, fps, candidate_frame=candidate_frame)
@@ -345,18 +345,53 @@ def replay_far_mesh_rebound(track, bounces, frames, projection, fps, path, *, ca
         low = max(range(len(tail)), key=lambda j: tail[j][1][1])
         g, (_, depth) = tail[low]
         if (not 3 <= low <= len(tail) - 4 or not 0.10 <= times[g] - times[f] <= 0.55
-                or depth < top + 0.60 * height or depth - y < 0.25 * height
-                or depth - tail[-1][1][1] < 0.10 * height):
+                or depth < top + 0.60 * height or depth - y < 0.25 * height):
+            continue
+        rebound_peak = min(p[1] for _, p in tail[low + 1:])
+        if depth - rebound_peak < 0.10 * height:
             continue
         vx = _far_volley_speed(lead, frames, times, top, height)
-        if vx is None or abs(tail[-1][1][0] - x) / duration > 0.70 * abs(vx):
-            continue
-        direction = 1 if vx > 0 else -1
-        if any(not 0 < times[b] - times[a] <= 0.20
-               or (q[0] - p[0]) * direction < -0.03 * height
-               or (q[1] - p[1]) * (1 if a < g else -1) < -0.03 * height
-               for (a, p), (b, q) in zip(tail, tail[1:])):
-            continue
+        if vx is not None:
+            ref_speed = abs(vx)
+            tail_dir = 1 if vx > 0 else -1
+            # For a fast glancing volley, preserve strict drop-then-rise confinement
+            if (abs(tail[-1][1][0] - x) / duration > 0.70 * ref_speed
+                    or depth - tail[-1][1][1] < 0.10 * height
+                    or any(not 0 < times[b] - times[a] <= 0.20
+                           or (q[0] - p[0]) * tail_dir < -0.03 * height
+                           or (q[1] - p[1]) * (1 if a < g else -1) < -0.03 * height
+                           for (a, p), (b, q) in zip(tail, tail[1:]))):
+                continue
+        else:
+            # Groundstroke or soft far return: require verified far-side return with
+            # monotonic descent from above the tape into the mesh, sharp energy loss,
+            # and monotonic post-impact lateral drift (either glancing or rebounding).
+            if not _far_return(lead, frames, bounces, top, height, rate):
+                continue
+            desc = [lead[-1]]
+            for k_f, k_p in reversed(lead[:-1]):
+                if times[f] - times[k_f] > 0.65 or times[desc[-1][0]] - times[k_f] > 0.15:
+                    break
+                if frames[k_f]["ball"].get("track_id") != tid:
+                    break
+                if k_p[1] > desc[-1][1][1] + 0.03 * height:
+                    break
+                desc.append((k_f, k_p))
+            desc.reverse()
+            dt_in = times[f] - times[desc[0][0]]
+            if (len(desc) < 4 or dt_in < 0.12 or desc[0][1][1] > top - 0.30 * height):
+                continue
+            spd_in = dist(desc[0][1], (x, y)) / dt_in
+            if spd_in < 2.2 * height:
+                continue
+            tail_dir = 1 if tail[-1][1][0] >= x else -1
+            if (abs(tail[-1][1][0] - x) / duration > 0.55 * spd_in
+                    or any(not 0 < times[b] - times[a] <= 0.22
+                           or (q[0] - p[0]) * tail_dir < -0.04 * height
+                           for (a, p), (b, q) in zip(tail, tail[1:]))
+                    or any((q[1] - p[1]) < -0.03 * height
+                           for (_, p), (_, q) in zip(tail[:low], tail[1:low + 1]))):
+                continue
         if _impact_replay(path, frames, projection, f, x, top, height, rate, observed_rebound=True):
             return f, "B"
     return None
@@ -851,3 +886,98 @@ def tape_recoil_frame(images, projection, first, contact, last, x):
         elif min(tape) > .075:
             recoil += 1
     return impulse if recoil >= 2 else None
+
+
+def occluded_mesh_runout(path, frames, measured, times, hit, drop, end, projection, fps):
+    """Require a visible stall and independent tape pulse *before* the lost ball.
+
+    The hidden interval may contain a rebound. Test lateral continuation and
+    player coverage only. Never interpolate its vertical motion or count a
+    hidden bounce. Require a separately visible drop and a low second descent.
+    """
+    from pbbase.tracking.bounce_crops import direct
+
+    ids = [k for k in sorted(measured) if hit <= k <= drop and direct(frames[k])]
+    if len(ids) < 12 or ids[0] != hit or ids[-1] != drop:
+        return None
+    gaps = [(i, j) for i, j in zip(ids, ids[1:]) if times[j]-times[i] > .16]
+    if len(gaps) != 1:
+        return None
+    l, r = gaps[0]
+    gap = times[r] - times[l]
+    lead, tail = ids[:ids.index(l)+1], ids[ids.index(r):]
+    if (not .16 < gap <= .40 or len(lead) < 7 or len(tail) < 6
+            or any((frames[j].get("ball") or {}).get("pixel") for j in range(l+1, r))
+            or any(len({frames[j]["ball"].get("track_id") for j in side}) != 1
+                   for side in (lead, tail))):
+        return None
+    sections = {j: _net_section(projection, measured[j][0]) for j in ids}
+    if any(s is None for s in sections.values()):
+        return None
+    height = sections[l][1] - sections[l][0]
+    depths = {j: (measured[j][1]-sections[j][0]) / (sections[j][1]-sections[j][0]) for j in ids}
+    if (height < 30 or min(depths.values()) < .10 or max(depths.values()) > 1.20
+            or not .35 < depths[l] < .72 or not .66 < depths[r] < 1.06
+            or not .92 <= depths[drop] <= 1.18 or _player_sides(frames[hit], measured[hit]) != {"A"}):
+        return None
+
+    def vx(a, b):
+        return (measured[b][0]-measured[a][0]) / (times[b]-times[a])
+
+    # Independent horizontal velocities must both explain the gap within a
+    # ball diameter or two. One tracked body must actually block the view.
+    u, v = vx(lead[-3], l), vx(r, tail[2])
+    cross = vx(l, r)
+    if (min(u*cross, v*cross) <= 0 or max(abs(u-cross), abs(v-cross))*gap > .22*height
+            or any((measured[j][0]-measured[i][0])*cross < 0 for i, j in zip(ids, ids[1:]))):
+        return None
+    shared = None
+    for k in range(l+1, r):
+        xs = (measured[l][0]+u*(times[k]-times[l]), measured[r][0]-v*(times[r]-times[k]))
+        covered = set()
+        for p in frames[k].get("players", ()):
+            if (p.get("is_coasting") or p.get("id") is None or not p.get("box")
+                    or not p.get("court_ft") or p["court_ft"][1] <= CourtGeometry.NET_Y_FT):
+                continue
+            x0, y0, x1, y1 = p["box"]
+            if (x0 <= min(xs) <= max(xs) <= x1 and y0 < measured[l][1]
+                    and max(measured[r][1], sections[l][1]) < y1):
+                covered.add(p["id"])
+        shared = covered if shared is None else shared & covered
+    if not shared:
+        return None
+
+    apex = min(lead, key=depths.get)
+    if (not .10 < times[apex]-times[hit] < .60 or depths[hit]-depths[apex] < .20
+            or depths[l]-depths[apex] < .17 or abs(vx(hit, apex)) < 2*abs(cross)
+            or any(depths[j] < depths[i]-.03 for i, j in zip(lead, lead[1:]) if i >= apex)):
+        return None
+    # A loose ball travels along the net base after the observed low turn.
+    # No second shot, camera cut or later play is permitted.
+    later = []
+    for j in range(drop+1, end+1):
+        point = direct(frames[j])
+        if frames[j].get("camera_cut") or frames[j].get("court_visible") is False:
+            return None
+        if not point:
+            continue
+        sec = _net_section(projection, point[0])
+        if not sec or not -.22*height <= point[1]-sec[1] <= .18*height:
+            return None
+        later.append((j, point[1]-sec[1]))
+    if len(later) < 7 or later[-1][0] != end:
+        return None
+    high = min(range(len(later)), key=lambda i: later[i][1])
+    if (not 1 <= high <= len(later)-4 or later[high][1] > -.06*height
+            or max(y for _, y in later[high+2:])-later[high][1] < .10*height):
+        return None
+    for k in lead:
+        if not (apex < k < l and .025 < depths[k]-depths[apex] < .15):
+            continue
+        x = measured[k][0]
+        top, base = sections[k]
+        if _impact_replay(path, frames, projection, k, x, top, base-top, fps,
+                          from_near=True, observed_rebound=True):
+            return dict(impact_frame=k, tape_pulse=True, gap=[l+1, r-1],
+                        obstruction_ids=sorted(shared, key=str), observed_drop_frame=drop)
+    return None

@@ -1,0 +1,12 @@
+rally_id,file,match_group,before_call,before_frame,after_status,after_winner,after_outcome,after_frame,seconds,effect,final_call,same_without_feedback,preview
+01,Screencast From 2026-12-21 12-34-35.webm,Match 1,B · NET_FAULT,202,Automatic,B,NET_FAULT,202,8.4167,RALLY_ENDED_SIDE_OUT,0-0-1,True,batch2_20261221_01.mp4
+02,Screencast From 2026-12-21 12-35-40.webm,Match 2,"REVIEW: ball tracked near the net, but contact and the rally ending were unclear",160,Automatic,A,NET_FAULT,136,5.6667,RALLY_ENDED_SIDE_OUT,0-0-1,True,batch2_20261221_02.mp4
+03,Screencast From 2026-12-21 12-43-39.webm,Match 3,A · NET_FAULT,196,Automatic,A,NET_FAULT,172,7.1667,RALLY_ENDED_POINT,1-0-2,True,batch2_20261221_03.mp4
+04,Screencast From 2026-12-21 12-44-23.webm,Match 3,REVIEW: The 3D flight does not confirm ground contact at the proposed bounce.,60,Automatic,A,OUT_OF_BOUNDS,735,30.625,RALLY_ENDED_POINT,1-0-2,True,batch2_20261221_04.mp4
+05,Screencast From 2026-12-21 12-46-13.webm,Match 3,"REVIEW: ball tracked near the net, but contact and the rally ending were unclear",154,Automatic,A,NET_FAULT,116,4.8333,RALLY_ENDED_POINT,1-0-2,True,batch2_20261221_05.mp4
+06a,Screencast From 2026-12-21 12-46-35.webm,Match 3,A · OUT_OF_BOUNDS,223,Automatic,A,NET_FAULT,119,4.9583,RALLY_ENDED_POINT,1-0-2,True,batch2_20261221_06.mp4
+06b,Screencast From 2026-12-21 12-46-35.webm,Match 3,REVIEW: landing within 0.33 ft of the court line,535,Review,,REVIEW,535,22.2917,RALLY_REVIEW,1-0-2,True,batch2_20261221_06.mp4
+07,Screencast From 2026-12-21 12-47-39.webm,Match 3,B · NET_FAULT,351,Automatic,B,NET_FAULT,351,14.625,RALLY_ENDED_POINT,1-0-2,True,batch2_20261221_07.mp4
+08,Screencast From 2026-12-21 12-48-50.webm,Match 4,B · NET_FAULT,454,Automatic,B,NET_FAULT,454,18.9167,RALLY_ENDED_SIDE_OUT,0-0-1,True,batch2_20261221_08.mp4
+09,Screencast From 2026-12-21 12-51-07.webm,Match 4,B · NET_FAULT,209,Automatic,B,NET_FAULT,209,8.7083,RALLY_ENDED_POINT,1-0-2,True,batch2_20261221_09.mp4
+10,Screencast From 2026-12-21 12-54-06.webm,Match 4,B · UNRETURNED_WINNER,853,Automatic,B,UNRETURNED_WINNER,853,35.5417,RALLY_ENDED_POINT,1-0-2,True,batch2_20261221_10.mp4

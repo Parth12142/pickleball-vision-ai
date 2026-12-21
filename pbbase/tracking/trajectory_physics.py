@@ -221,7 +221,9 @@ def _trace_ballistic_arc_backward(
     dedup = []
     for idx in range(landing_idx + 1):
         f, p = pixels[idx]
-        if idx == landing_idx or not dedup or dist(p, dedup[-1][1]) >= 0.45:
+        cur_tid = (frames[f].get("ball") or {}).get("track_id")
+        prev_tid = (frames[dedup[-1][0]].get("ball") or {}).get("track_id") if dedup else None
+        if idx == landing_idx or not dedup or cur_tid != prev_tid or dist(p, dedup[-1][1]) >= 0.45:
             dedup.append((f, p))
     if not dedup:
         return []
@@ -395,8 +397,8 @@ def recover_incoming_flight_from_pixels(
                 "shot_type": classify_shot_type(fit, net_h),
             }
 
-    # Case 3: Same-side wide sideline out (e.g., Team B slices wide right at x=22, y=20
-    # before crossing the net line y=22, or Team A slices wide before net).
+    # Case 3: Same-side wide sideline out (e.g., Team B slices/deflects wide on Team B's
+    # half without crossing the net, or Team A deflects wide on Team A's half).
     wide_sideline = land_ft[0] < -max(0.5, margin_ft) or land_ft[0] > CourtGeometry.WIDTH_FT + max(0.5, margin_ft)
     if wide_sideline and arc_hits:
         last_h = arc_hits[-1]
@@ -424,5 +426,105 @@ def recover_incoming_flight_from_pixels(
                         "rmse_px": fit["rmse_px"],
                         "shot_type": classify_shot_type(fit, net_h),
                     }
+
+    # Case 3b: Same-side wide deflection after a brief tracker break at the paddle.
+    # Symmetric across Team A / Team B and left / right sidelines. Requires:
+    #  - Strong ballistic upward launch into a clear parabolic arc landing well past sideline
+    #  - Unambiguous single-team player overlap above the ankle band at launch
+    #  - Momentum impulse from a pre-gap incoming track (ruling out untouched lobs & passive bounces)
+    if wide_sideline and not arc_hits and land_out > max(1.0, 2.0 * margin_ft):
+        dx_sign = 1 if land_ft[0] > CourtGeometry.WIDTH_FT else -1
+        other_team = "A" if landing_team == "B" else "B"
+        launch_slice = arc[:min(4, len(arc))]
+        same_side_launch = sum(_player_sides(frames.get(f, {}), p) == {landing_team} for f, p in launch_slice)
+        any_other_launch = any(other_team in _player_sides(frames.get(f, {}), p) for f, p in launch_slice)
+        # Ensure launch is above the defender's ankle zone (rules out a ground bounce at feet)
+        above_ankles = False
+        for pl in frames.get(origin_f, {}).get("players", ()):
+            box = pl.get("box")
+            p_ft = pl.get("court_ft")
+            if not box or not p_ft or pl.get("is_coasting"):
+                continue
+            p_team = "A" if p_ft[1] >= CourtGeometry.NET_Y_FT else "B"
+            ph = box[3] - box[1]
+            if (p_team == landing_team and ph > 0
+                    and box[0] - 0.25 * ph <= origin_px[0] <= box[2] + 0.25 * ph
+                    and box[1] - 0.15 * ph <= origin_px[1] <= box[3] - 0.12 * ph):
+                above_ankles = True
+                break
+        monotonic_out = all(
+            (q[0] - p[0]) * dx_sign >= -0.04 * net_h
+            for (_, p), (_, q) in zip(arc, arc[1:])
+        )
+        # No opponent overlap later in the outgoing arc
+        mid_opponent = any(
+            other_team in _player_sides(frames.get(f, {}), p)
+            for f, p in arc[min(4, len(arc)):]
+        )
+        if (len(arc) >= 8 and fit["rmse_px"] <= 0.16 * net_h and fit["gravity_px_s2"] >= 100.0
+                and fit["vy_start_px_s"] < -1.0 * net_h
+                and origin_px[1] - apex_px[1] >= 0.30 * net_h
+                and b_px[1] - apex_px[1] >= 0.45 * net_h
+                and same_side_launch >= 2 and not any_other_launch and above_ankles
+                and monotonic_out and abs(arc[-1][1][0] - origin_px[0]) >= 1.5 * net_h
+                and not mid_opponent):
+            # Verify pre-origin approaching track exhibits a sharp paddle impulse (velocity reversal
+            # or strong lateral acceleration) within <= 0.35s into the same player region.
+            pre_pts = [
+                (f, p) for f, p in pixels
+                if previous_bounce_frame < f < origin_f
+                and 0.0 < elapsed(frames, f, origin_f, fps) <= 0.65
+            ]
+            # Find the latest contiguous same-track segment (len >= 3) ending within <= 0.35s
+            # of origin_f (skipping any 1-2 frame launch stub trimmed off the start of `arc`).
+            pre_tail = []
+            idx_p = len(pre_pts) - 1
+            while idx_p >= 0:
+                if elapsed(frames, pre_pts[idx_p][0], origin_f, fps) > 0.35:
+                    break
+                seg = [pre_pts[idx_p]]
+                seg_tid = (frames[pre_pts[idx_p][0]].get("ball") or {}).get("track_id")
+                idx_p -= 1
+                while idx_p >= 0:
+                    f, p = pre_pts[idx_p]
+                    if elapsed(frames, f, seg[-1][0], fps) > 0.16:
+                        break
+                    if seg_tid is not None and (frames[f].get("ball") or {}).get("track_id") != seg_tid:
+                        break
+                    seg.append((f, p))
+                    idx_p -= 1
+                if len(seg) >= 3:
+                    pre_tail = list(reversed(seg[:6]))
+                    break
+            if len(pre_tail) >= 3:
+                dt_pre = elapsed(frames, pre_tail[0][0], pre_tail[-1][0], fps)
+                if dt_pre >= 0.06:
+                    vx_pre = (pre_tail[-1][1][0] - pre_tail[0][1][0]) / dt_pre
+                    vy_pre = (pre_tail[-1][1][1] - pre_tail[0][1][1]) / dt_pre
+                    vx_post = fit["vx_mean_px_s"]
+                    close_contact = (
+                        dist(pre_tail[-1][1], origin_px) <= 1.5 * net_h
+                        and landing_team in _player_sides(frames.get(pre_tail[-1][0], {}), pre_tail[-1][1])
+                    )
+                    vertical_impulse = vy_pre > 0.35 * net_h
+                    lateral_impulse = (
+                        abs(vx_post - vx_pre) >= 2.0 * net_h
+                        and (vx_pre * dx_sign <= 0.0
+                             or vx_post * dx_sign >= max(2.5 * net_h, 1.8 * vx_pre * dx_sign))
+                    )
+                    if close_contact and vertical_impulse and lateral_impulse:
+                        return {
+                            "crossed": False,
+                            "same_side_wide_out": True,
+                            "hitter_team": landing_team,
+                            "winner_team": other_team,
+                            "origin_frame": origin_f,
+                            "apex_frame": apex_f,
+                            "landing_ft": land_ft,
+                            "outside_ft": round(land_out, 2),
+                            "rmse_px": fit["rmse_px"],
+                            "shot_type": classify_shot_type(fit, net_h),
+                            "deflected_launch": True,
+                        }
 
     return None
