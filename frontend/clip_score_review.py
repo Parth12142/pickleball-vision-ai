@@ -118,7 +118,8 @@ def editable_events(saved):
         {**{key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")},
          **{key: entry[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team", "next_serve",
                                        "serve_formation", "inferred_from_next_serve", "review_reason",
-                                       "prediction_basis", "reviewed_window", "prediction_frame_idx") if key in entry},
+                                       "prediction_basis", "rule_review_required", "reviewed_window",
+                                       "prediction_frame_idx") if key in entry},
          **({"state": entry["state"]} if entry.get("state") == "RALLY_SUPERSEDED_BY_REVIEW" else {})}
         for entry in saved.get("events", []) if "winner_team" in entry
         and not str(entry.get("reason", "")).startswith(UNKNOWN_START_REASON)
@@ -499,7 +500,8 @@ def predict_rally_calls(telem, decisions):
             and next_serve_info.get("team") != row.get("serve_team")
         )
         if (row["winner_team"] is not None or row.get("rule_review_required") or row.get("rolling_dead_ball")
-                or row.get("close_landing") or frame in linked or sideout_next_serve
+                or row.get("close_landing") or row.get("net_replay") or frame in linked or sideout_next_serve
+                or (isinstance(next_serve_info, dict) and next_serve_info.get("tracked_doubles"))
                 or row.get("same_rally_review_frame") is not None
                 or (
                     effective_low_signal
@@ -630,7 +632,7 @@ def normalize_events(entries, saved, first, last):
                 reason = previous["review_reason"]
             events[frame] = {"frame_idx": frame, "winner_team": winner, "reason": reason,
                              "source": previous["source"] or "inferred"}
-            for key in ("next_serve", "serve_formation", "prediction_basis"):
+            for key in ("next_serve", "serve_formation", "prediction_basis", "rule_review_required"):
                 if key in previous:
                     events[frame][key] = previous[key]
             continue
@@ -701,6 +703,23 @@ def apply_play_states(frame_rules, transitions):
             index += 1
         if state:
             row["play_state"] = state
+
+
+def with_replayed_bounces(telem, saved):
+    """Apply source-verified landing markers to the display only, preserving raw tracks."""
+    calls = {(e["frame_idx"], e.get("winner_team"), e.get("reason")) for e in saved.get("events", ())
+             if e.get("winner_team")}
+    markers = None
+    for row in saved.get("suggested_outcomes") or ():
+        proof = row.get("contact_replay") or {}
+        if (proof.get("kind") != "passing_drive" or not proof.get("landings")
+                or (row["frame_idx"], row.get("winner_team"), row.get("reason")) not in calls):
+            continue
+        if markers is None:
+            markers = {b["frame_idx"]: b for b in telem.get("bounces", ()) if b.get("is_ground_bounce", True)}
+        markers.pop(proof.get("serve_launch_frame"), None)
+        markers.update({b["frame_idx"]: b for b in proof["landings"]})
+    return telem if markers is None else {**telem, "bounces": [markers[k] for k in sorted(markers)]}
 
 
 def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=None, on_source_frame=None):
@@ -844,6 +863,10 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                 detail["hypotheses"] = [{**suggestion, "frame_idx": frame}]
     # Include kitchen review notes even on rallies with a later provisional winner.
     for event in saved.get("suggested_outcomes") or []:
+        if (event.get("contact_replay") or {}).get("kind") == "passing_drive":
+            review_details.setdefault(event["frame_idx"], {})["contact_replay"] = event["contact_replay"]
+        if event.get("net_replay"):
+            review_details.setdefault(event["frame_idx"], {})["net_replay"] = event["net_replay"]
         if event.get("rule_checks"):
             detail = review_details.setdefault(event["frame_idx"], {})
             detail.update({key: event[key] for key in ("rule_checks", "review_notes", "rally_window")
@@ -876,7 +899,8 @@ def result_for(root, clip, telem, saved, revision, frames=None):
         "clip": clip, "frames_processed": len(stream),
         "max_frames": telem.get("max_frames"), "truncated": telem.get("truncated", False),
         "ball_detect_pct": telem.get("ball_detection_rate_pct"),
-        "bounces_detected": sum(b.get("is_ground_bounce", True) for b in telem.get("bounces", [])),
+        "bounces_detected": sum(b.get("is_ground_bounce", True)
+                                for b in with_replayed_bounces(telem, saved).get("bounces", [])),
         "score_call": score_call,
         "score_pending_review": bool(final.get("score_pending_review")),
         "rally_contacts": saved.get("rally_contacts", []),
@@ -907,7 +931,7 @@ def rerender_review(root, clip, telem, saved, state, frames, audit, *, on_progre
           CorrectionExport(root, source, telem, changes) as batch):
         rendered = Path(tmp_video) / video.name
         updated = Path(tmp_report) / report.name
-        render_telemetry_video(source, rendered, telem, frames, on_progress=on_progress,
+        render_telemetry_video(source, rendered, with_replayed_bounces(telem, revised), frames, on_progress=on_progress,
                                on_source_frame=batch.capture if changes else None)
         raw = (json.dumps(revised, indent=2) + "\n").encode()
         updated.write_bytes(raw)

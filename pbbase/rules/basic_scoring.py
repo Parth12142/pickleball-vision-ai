@@ -18,12 +18,13 @@ from pbbase.rules.baseline_recovery import (
 )
 from pbbase.rules.double_bounce import detect_double_bounce, detect_unreturned_winner, observed_floor_turns
 from pbbase.rules.bounce_review import evaluate_double_bounce_review, format_double_bounce_review_note
-from pbbase.rules.contact_replay import replay_ending_contacts
+from pbbase.rules.contact_replay import replay_ending_contacts, replay_far_endings
+from pbbase.rules.drive_replay import replay_passing_drive
 from pbbase.rules.exchange_replay import far_baseline_reception
 from pbbase.rules.general_scoring import OUT_MARGIN_FT, court_team, general_rally_windows, observed_positions, outside_distance
 from pbbase.rules.general_scoring import PENDING_SERVE_REASON, continue_past_serve_review, score_decisions
 from pbbase.rules.lob_recovery import replay_lob_out
-from pbbase.rules.match_consistency import describe_serve_formation
+from pbbase.rules.match_consistency import describe_serve_formation, link_service_changes
 from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.near_pass import replay_near_pass
 from pbbase.rules.net_dead_ball import far_mesh_runout, far_side_net_fault, low_block_fault, straight_on_net_fault
@@ -759,6 +760,7 @@ def _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps
             by_window.setdefault(tuple(window), []).append(event)
     for (start, end), (next_start, _) in zip(windows, windows[1:]):
         if (start not in observed_serves or next_start not in observed_serves
+                or (frames and any(frames.get(k, {}).get("camera_cut") for k in range(start, next_start + 1)))
                 or not round(0.25 * fps) <= next_start - end <= round(12 * fps)):
             continue
         events = by_window.get((start, end), [])
@@ -1283,6 +1285,18 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
         if automatic_doubles and video_path:
             changes = replay_ending_contacts(joined, telemetry, frames, contacts, fps, video_path)
             joined = [changes.get(i, row) for i, row in enumerate(joined)]
+        if video_path and any(not row.get("winner_team") for row in joined):
+            replay_far_endings(joined, telemetry, frames, contacts, fps, video_path)
+            for i, row in enumerate(joined):
+                window = row.get("rally_window")
+                if (not window or row.get("winner_team") or row.get("reason") == PENDING_SERVE_REASON
+                        or any(r is not row and (window[0] <= r["frame_idx"] <= window[1]
+                               or r.get("same_rally_review_frame") == row["frame_idx"]) for r in joined)):
+                    continue
+                drive = replay_passing_drive(row, frames, telemetry, contacts, fps, video_path)
+                if drive:
+                    keep = ("rally_window", "serve_frame", "serve_team", "next_serve_frame", "rule_checks")
+                    joined[i] = {**{k: row[k] for k in keep if k in row}, **drive}
         # End playback even when replay cannot attribute a fault. Leave
         # disputed opening calls, linked reviews and manual outcomes intact.
         rolls = {tuple(r["rally_window"]): r["rolling_dead_ball"] for r in supported
@@ -1300,8 +1314,10 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
                            rally_window=(window[0], stop),
                            reason="REVIEW: play stopped near the net. Check the last touch and net contact.")
         trimmed = trim_dead_bounces(_end_rally_windows(joined, supported), telemetry, frames, fps)
-        return _review_temporal_tails(trimmed, frames, telemetry, fps, video_path, contacts,
-                                      full_bounce_review=full_bounce_review)
+        final = _review_temporal_tails(trimmed, frames, telemetry, fps, video_path, contacts,
+                                       full_bounce_review=full_bounce_review)
+        link_service_changes(final, windows, starts, observed_serves, serving, frames, contacts, fps)
+        return final
 
     windows, starts, observed_serves = serve_bounded_windows(
         general_rally_windows(telemetry), observed_positions(telemetry), frames, fps, connected=_connected,

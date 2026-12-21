@@ -25,6 +25,9 @@ from statistics import median
 from typing import Any, Dict, Optional, Tuple
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.rules.player_state import is_doubles_serve_formation
+from pbbase.tracking.bounce_crops import direct
+from pbbase.tracking.timing import sample_time
 
 
 def service_box_for_position(team: str, court_x_ft: float, margin_ft: float = 0.75) -> Optional[str]:
@@ -154,6 +157,140 @@ def _partners_swapped(
     return None
 
 
+def _ready_server(frames, f, side, fps):
+    """Require a stable doubles setup and the ball at the identified baseline player."""
+    if not is_doubles_serve_formation(frames, f, side):
+        return None
+    form = describe_serve_formation(frames, f, side, fps)
+    if not form or not form["box"] or form["server_id"] is None:
+        return None
+    seen = 0
+    for k in range(f - max(2, round(.20 * fps)), f + 1):
+        row = frames.get(k, {})
+        ball = row.get("ball") or {}
+        if (not is_doubles_serve_formation(frames, k, side) or not ball.get("court_ft") or not direct(row)):
+            continue
+        if any(p.get("id") == form["server_id"] and p.get("court_ft") and not p.get("is_coasting")
+               and service_box_for_position(side, p["court_ft"][0]) == form["box"]
+               and dist(p["court_ft"], ball["court_ft"]) <= 4 for p in row["players"]):
+            seen += 1
+    return form if seen >= max(2, round(.10 * fps)) else None
+
+
+def _opening_hit(frames, contacts, start, end, side, fps):
+    """Find a serve after baseline dribbles when fitted depth missed its crossing.
+
+    Only used for score corroboration. Never split a rally on this evidence.
+    """
+    y = CourtGeometry.LENGTH_FT if side == "A" else 0
+    for hit in contacts:
+        f = hit.get("frame_idx")
+        if (hit.get("kind") not in ("paddle_contact", "paddle_hit") or hit.get("team") != side
+                or hit.get("verified") is False or hit.get("player_id") is None or f not in frames
+                or not start <= f <= min(end, start + 5*fps)):
+            continue
+        form = _ready_server(frames, f, side, fps)
+        if not form or form["server_id"] != hit["player_id"] or not direct(frames[f]):
+            continue
+        # Earlier play or a mid-rally baseline drive cannot establish an opening.
+        if any(abs(b["court_ft"][1]-y) > 7 for k in range(start, f)
+               if (b := frames.get(k, {}).get("ball")) and b.get("court_ft")
+               and not b.get("interpolated")):
+            continue
+        last = None
+        across = 0
+        in_flight = 0
+        other = "B" if side == "A" else "A"
+        for k in range(f, min(end, f + round(1.6*fps))+1):
+            b = frames[k].get("ball") or {}
+            if not b.get("court_ft") or not direct(frames[k]):
+                continue
+            x, depth = b["court_ft"]
+            progress = (depth-y) * (1 if side == "B" else -1)
+            t = sample_time(frames[k], k, fps)
+            if not last and (k != f or abs(progress) > 7):
+                break
+            if last and (not 0 < t-last[0] <= .22 or progress < last[1]-1
+                         or dist(b["court_ft"], last[2]) > 300*(t-last[0])):
+                break
+            last = t, progress, b["court_ft"]
+            if 7 < progress < CourtGeometry.NET_Y_FT:
+                in_flight += 1
+            if progress > CourtGeometry.NET_Y_FT + 2 and service_box_for_position(other, x) == form["box"]:
+                across += 1
+                if across >= 3 and in_flight >= 3:
+                    return f
+    return None
+
+
+def link_service_changes(decisions, windows, starts, observed, serving, frames, contacts, fps):
+    """Attach score-only evidence after fault verification, before website guesses."""
+    if not serving or fps <= 0 or len(windows) < 2:
+        return
+    for i, ((start, end), (following, _)) in enumerate(zip(windows, windows[1:])):
+        if following not in observed or following not in starts or not start <= end < following:
+            continue
+        rows = [r for r in decisions if start <= r["frame_idx"] < following]
+        if len(rows) != 1 or not any((r.get("rally_window") or (None,))[0] == following for r in decisions):
+            continue
+        row = rows[0]
+        # The configured-score pass can put the marker on the first
+        # missing frame instead of the last observation. Only reconcile
+        # that case for an explicitly unverified, isolated tracking gap.
+        options = row.get("hypotheses") or []
+        gap_marker = (row["frame_idx"] == end + 1 and len(options) == 1
+                      and options[0].get("verified") is False and options[0].get("reason") == "NET_FAULT"
+                      and options[0].get("frame_idx") == end + 1
+                      and (options[0].get("evidence_span") or [None])[0] == end + 1)
+        existing = row.get("next_serve")
+        if (row.get("winner_team") or row.get("fault_type") != "REVIEW"
+                or row.get("source") in ("manual", "reviewed") or row.get("rule_review_required")
+                or row.get("same_rally_review_frame") is not None or row.get("close_landing")
+                or row.get("competing_out_landing") or row.get("low_signal")
+                or tuple(row.get("rally_window") or ()) != (start, end)
+                or (row["frame_idx"] != end and not gap_marker)
+                or (existing and (existing.get("frame_idx") != following or existing.get("team") != starts[following]))
+                or any(h.get("verified") for h in options)
+                or (row.get("serve_landing") or {}).get("status") not in (None, "legal")):
+            continue
+        if any(k not in frames or frames[k].get("camera_cut") or frames[k].get("court_visible") is False
+               for k in range(start, following+1)):
+            continue
+        gap = sample_time(frames[following], following, fps) - sample_time(frames[end], end, fps)
+        if not .25 <= gap <= 12:
+            continue
+        team = starts.get(start, serving if i == 0 else None)
+        if not team:
+            continue
+        if row.get("serve_team") and row["serve_team"] != team:
+            continue
+        launch = start if start in observed else None
+        if launch is None and i == 0 and start not in starts:
+            launch = _opening_hit(frames, contacts, start, end, team, fps)
+        if launch is None:
+            continue
+        current = _ready_server(frames, launch, team, fps)
+        upcoming = _ready_server(frames, following, starts[following], fps)
+        if not current or not upcoming:
+            continue
+        if team == upcoming["team"]:
+            if current["box"] == upcoming["box"]:
+                continue
+            # A slot reappearing after a long occlusion may belong to the partner.
+            last = launch
+            for k in range(launch, following+1):
+                if k-last > max(2, round(.30*fps)):
+                    break
+                if any(p.get("id") == current["server_id"] and not p.get("is_coasting")
+                       for p in frames[k].get("players", ())):
+                    last = k
+            if following-last > max(2, round(.30*fps)):
+                continue
+        row.update(frame_idx=end, serve_frame=launch, serve_team=team,
+                   next_serve={"team": upcoming["team"], "frame_idx": following, "tracked_doubles": True},
+                   serve_formation={"current": current, "next": upcoming})
+
+
 def infer_outcome_from_next_serve(
     scoring: str,
     serving_team: str,
@@ -201,6 +338,14 @@ def infer_outcome_from_next_serve(
             )
         if prev_box and next_box and prev_box == next_box:
             return None
+        if isinstance(curr_f, dict) and isinstance(next_f, dict):
+            previous_id, next_id = curr_f.get("server_id"), next_f.get("server_id")
+            if ((previous_id is not None and next_id is not None and str(previous_id) != str(next_id))
+                    or _partners_swapped(curr_f.get("partner_layout"), next_f.get("partner_layout")) is False):
+                return None
+            if next_serve.get("tracked_doubles"):
+                return (serving_team, f"Point inferred from Server 2 (P{previous_id}) switching "
+                        f"{prev_box}->{next_box} at frame {next_frame}")
         return (
             serving_team,
             f"Point inferred from Team {serving_team} (2nd server) continuing to serve at frame {next_frame}",

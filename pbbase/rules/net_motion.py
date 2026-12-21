@@ -10,6 +10,8 @@ from pbbase.rules.net_recovery import _far_player_at, _net_section, _player_side
 from pbbase.rules.shot_replay import direct_pixels, player_occlusion, subsequent_pixels
 from pbbase.tracking.bounce_replay import _ball_color, _moving_ball_colors
 from pbbase.tracking.replay import moving_spots, seek_replay_frame
+from pbbase.tracking.bounce_crops import direct, read_contact_pixels
+from pbbase.tracking.timing import sample_time
 
 
 def _far_return(lead, frames, bounces, top, height, fps):
@@ -394,6 +396,123 @@ def replay_far_mesh_rebound(track, bounces, frames, projection, fps, path, *, ca
                 continue
         if _impact_replay(path, frames, projection, f, x, top, height, rate, observed_rebound=True):
             return f, "B"
+    return None
+
+
+def _wide_tape_pulse(path, frames, projection, f, x, top, height, fps):
+    """Measure tape movement relative to the skirt when players cover the floor strip."""
+    (left, _), (right, _) = projection[0]
+    x0, x1 = round(left), round(right)
+    y0, y1 = round(top - .35*height), round(top + 1.25*height)
+    if min(x0, y0) < 0 or x1-x0 < 4*height or abs(projection[1][0][1]-projection[1][1][1]) > .15*height:
+        return None
+    before, after = max(5, round(.33*fps)), max(5, round(.36*fps))
+    if f-before < 0 or f+after > max(frames):
+        return None
+    cap = cv2.VideoCapture(str(path))
+    try:
+        if not seek_replay_frame(cap, f-before, frames):
+            return None
+        images = []
+        for _ in range(before+after+1):
+            ok, image = cap.read()
+            if not ok or image.shape[0] < y1 or image.shape[1] < x1:
+                return None
+            images.append(cv2.cvtColor(image[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY))
+    finally:
+        cap.release()
+    reference = np.median(images[:before//2], axis=0).astype(np.uint8)
+    shifts = []
+    for im in images:
+        tape = _band_shift(reference, im, x-x0, round(top)-y0, round(.095*height), height)
+        skirt = _band_shift(reference, im, x-x0, round(top+.9*height)-y0, round(.11*height), height)
+        if tape is None or skirt is None or abs(skirt) > .10:
+            return None
+        shifts.append(tape-skirt)
+    offsets = np.array(shifts) - np.median(shifts[:before-1])
+    if np.max(np.abs(offsets[:before-1])) > .045:
+        return None
+    peak = before + int(np.argmax(offsets[before:before+max(3, round(.12*fps))]))
+    trough = peak+1 + int(np.argmin(offsets[peak+1:peak+1+max(2, round(.12*fps))]))
+    # Require a pulse toward the camera, recoil and a second oscillation.
+    if (offsets[peak] >= .075 and offsets[trough] < -.025 and offsets[peak]-offsets[trough] > .12
+            and np.count_nonzero(offsets[trough+1:] > .025) >= 2):
+        return f+peak-before
+    return None
+
+
+def trapped_far_volley(path, frames, window, projection, fps, contacts, bounces):
+    """Find a far-side strike that drops almost vertically into the mesh.
+
+    A court-plane fit can stay on the wrong side of the net through a volley.
+    Require a far hitter, a measured drop and rebound trapped in the image
+    band, and a separate tape impulse for an automatic call.
+    """
+    if not path or not projection or not 10 <= fps <= 120:
+        return None
+    start, end = window
+    first = max(start, end - round(3*fps))
+    if any(k not in frames or frames[k].get("camera_cut") or frames[k].get("court_visible") is False
+           for k in range(first, end+1)):
+        return None
+    # Continuity recoveries can guide the crop and veto an escape. They
+    # cannot establish the strike, impact or rebound on their own.
+    points = direct_pixels(((k, None) for k in range(first, end+1)), frames)
+    if len(points) < 15 or end-points[-1][0] > .1*fps or subsequent_pixels(frames, end, round(.5*fps)):
+        return None
+    times = {k: sample_time(frames[k], k, fps) for k, _ in points}
+    for i in range(5, len(points)-9):
+        f, (x, y) = points[i]
+        section = _net_section(projection, x)
+        if not section or not .5 <= times[points[-1][0]]-times[f] <= 2.4:
+            continue
+        top, base = section
+        h = base-top
+        if (h < 30 or not top <= y <= top+.32*h or points[i-1][1][1] >= top
+                or any(b["frame_idx"] >= f for b in bounces)
+                or any(c["frame_idx"] >= f and c["kind"] in ("paddle_contact", "paddle_hit") for c in contacts)):
+            continue
+        lead = [(k, p) for k, p in points[:i+1] if times[f]-times[k] <= .65 and direct(frames[k])]
+        tail = points[i:]
+        span = lead + tail[1:]
+        if (len(lead) < 5 or lead[-1][0] != f or not _far_return(lead, frames, bounces, top, h, fps)
+                or any(not 0 < times[b]-times[a] <= .22 for (a, _), (b, _) in zip(span, span[1:]))
+                or any(abs(u-x) > .85*h or not top+.03*h < v < base
+                       or not _net_section(projection, u) for _, (u, v) in tail)):
+            continue
+        # The impact follows a fast downward leg from a player above the tape.
+        strike = next((k for k, p in reversed(lead[:-1]) if p[1] < top-.35*h
+                       and _far_player_at(frames[k], p) is not None and _player_sides(frames[k], p) == {"B"}), None)
+        if (strike is None or not .08 <= times[f]-times[strike] <= .40
+                or any(strike <= c["frame_idx"] < f and c.get("team") != "B"
+                       and c.get("kind") in ("paddle_contact", "paddle_hit") for c in contacts)):
+            continue
+        leg = [(k, p) for k, p in lead if k >= strike]
+        if (len(leg) < 3 or y-leg[0][1][1] < 2*h*(times[f]-times[strike])
+                or any(q[1] < p[1]-.02*h for (_, p), (_, q) in zip(leg, leg[1:]))):
+            continue
+        low = max(range(len(tail)), key=lambda j: tail[j][1][1])
+        g, (u, depth) = tail[low]
+        if (not 2 <= low < len(tail)-4 or not .075 <= times[g]-times[f] <= .45
+                or depth < top+.55*h or depth-y < .35*h or abs(u-x) > .3*h
+                or any(q[1] < p[1]-.04*h for (_, p), (_, q) in zip(tail, tail[1:low+1]))
+                or depth-min(p[1] for k, p in tail[low:] if times[k]-times[g] <= .55) < .12*h):
+            continue
+        guides = {k: p for k, p in span if times[k]-times[f] <= .75}
+        measured, _ = read_contact_pixels(path, frames, guides, set(), fps, max(4, round(h/8)))
+        lows = [k for k, (u, v) in measured.items() if .075 <= times[k]-times[f] <= .45
+                and abs(u-x) < .35*h and top+.55*h < v < base]
+        if not lows or f not in measured or sum(k < f for k in measured) < 2:
+            continue
+        measured_low = max(lows, key=lambda k: measured[k][1])
+        if (not top <= measured[f][1] < top+.35*h
+                or measured[measured_low][1]-measured[f][1] < .3*h
+                or not any(j > measured_low and q[1] < measured[measured_low][1]-.10*h
+                           for j, q in measured.items())):
+            continue
+        pulse = _wide_tape_pulse(path, frames, projection, f, x, top, h, fps)
+        return dict(impact_frame=f, tape_pulse_frame=pulse, hitter_team="B",
+                    low_frame=measured_low, measured_frames=sorted(measured))
     return None
 
 

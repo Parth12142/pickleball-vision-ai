@@ -208,6 +208,23 @@ export function showRallyCalls(review, teamName, onSave) {
     const rallyWindow = review.rally_windows?.[linkedEnding?.frame_idx ?? event.frame_idx]
       ?? review.rally_windows?.[event.frame_idx];
     function addRallyReplay(actions) {
+      const replay = review.details?.[event.frame_idx]?.contact_replay;
+      if (replay?.kind === 'passing_drive') {
+        for (const [i, landing] of replay.landings.entries()) {
+          const f = landing.frame_idx;
+          actions.append(button('Bounce ' + (i + 1) + ' · Frame ' + f + ' · ' + timeAt(f).toFixed(2) + ' s',
+            () => jumpToCall(f)));
+        }
+      }
+      const netFrame = review.details?.[event.frame_idx]?.net_replay?.impact_frame;
+      if (Number.isInteger(netFrame)) {
+        actions.append(button('Net contact · Frame ' + netFrame + ' · ' + timeAt(netFrame).toFixed(2) + ' s',
+          () => jumpToCall(netFrame)));
+      }
+      const nextServe = event.next_serve?.frame_idx;
+      if (Number.isInteger(nextServe)) {
+        actions.append(button('Next serve · Frame ' + nextServe, () => jumpToCall(nextServe)));
+      }
       if (!rallyWindow || rallyWindow[1] <= rallyWindow[0]) return;
       const [start, end] = rallyWindow;
       const range = timeAt(start).toFixed(2) + '–' + timeAt(end).toFixed(2) + ' s';

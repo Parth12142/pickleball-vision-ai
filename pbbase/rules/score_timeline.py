@@ -70,9 +70,12 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
             observed_server = ev.get('serve_team')
             next_serve = ev.get('next_serve')
             if (winner is None and scoring in ('doubles', 'singles') and known_start and not uncertain
-                    and ev.get('source') == 'inferred' and observed_server == serving and isinstance(next_serve, dict)):
+                    and not ev.get('rule_review_required') and ev.get('same_rally_review_frame') is None
+                    and ev.get('source') == 'inferred' and observed_server == serving
+                    and isinstance(next_serve, dict) and (scoring == 'doubles' or not next_serve.get('tracked_doubles'))):
                 next_frame = next_serve.get('frame_idx')
-                if type(next_frame) is int and ev['frame_idx'] < next_frame <= last:
+                if (type(next_frame) is int and ev['frame_idx'] < next_frame <= last
+                        and (event_index+1 == len(events) or events[event_index+1]['frame_idx'] >= next_frame)):
                     inferred = infer_outcome_from_next_serve(
                         scoring,
                         serving,

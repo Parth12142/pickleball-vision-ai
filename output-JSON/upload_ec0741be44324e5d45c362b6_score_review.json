@@ -1,0 +1,706 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_ec0741be44324e5d45c362b6.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "A",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 135,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 136,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 135,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+    "rally_window": [
+      0,
+      135
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "unknown",
+      "calibration_confidence": "limited",
+      "line_margin_ft": 0.42,
+      "nearest_line": null,
+      "line_distance_ft": null,
+      "opening_supported": false,
+      "basis": "The opening flight and server\u2019s court half could not be established.",
+      "frame_idx": 43
+    },
+    "confidence": 0.0,
+    "supporting_evidence": {
+      "trajectory": 0.0,
+      "bounce": 0.0,
+      "contact": 0.0,
+      "geometry": 0.0,
+      "continuation": 0.0,
+      "dead_ball_confirmed": false,
+      "summary": "REVIEW: ball tracked beyond a court line, but the landing was unclear"
+    },
+    "hypothesis_scores": {
+      "NET_FAULT": 0.0,
+      "OUT_OF_BOUNDS": 0.82,
+      "UNRETURNED_WINNER": 0.0,
+      "DOUBLE_BOUNCE": 0.0,
+      "STILL_LIVE": 0.2
+    },
+    "physics_3d": {
+      "available": true,
+      "frame_idx": 135,
+      "n_samples": 11,
+      "start_height_prior_ft": 5.12,
+      "estimated_height_ft": 0.0,
+      "estimated_court_xy_ft": [
+        7.92,
+        -7.59
+      ],
+      "vz_ft_s": -13.38,
+      "reproj_rmse_free_px": 13.3,
+      "reproj_rmse_ground_px": 13.3,
+      "ground_vs_free_error_ratio": 1.0,
+      "is_clearly_airborne": false,
+      "is_ground_contact_supported": true,
+      "landing_3d": {
+        "t_land": 5.6244,
+        "extrap_s": 0.0,
+        "court_xy_ft": [
+          7.92,
+          -7.57
+        ],
+        "in_bounds": false,
+        "out_margin_ft": 7.57,
+        "vz_land_ft_s": -13.36,
+        "speed_mph": 23.5,
+        "uncertainty_ft": 6.27,
+        "reproj_rmse_px": 13.3
+      },
+      "net_crossing_3d": null
+    },
+    "review_notes": [
+      "Double-bounce diagnostic: turns at frames 93 and 103 on near half (candidate Team B). Kept in review: weak contact pixels, possible paddle contact, recorded paddle contact, inconsistent lines, calibration disagreement, passive hop unverified, possible return impulse, incoming crossing unverified, inactive rally context."
+    ],
+    "double_bounce_review": {
+      "turns": [
+        {
+          "frame_idx": 93,
+          "pixel": [
+            779,
+            522
+          ],
+          "peak": 36.03,
+          "before": 3,
+          "after": 3,
+          "strong": true
+        },
+        {
+          "frame_idx": 103,
+          "pixel": [
+            785,
+            554
+          ],
+          "peak": 27.21,
+          "before": 3,
+          "after": 2,
+          "strong": false
+        }
+      ],
+      "alignment": {
+        "status": "inconsistent lines",
+        "views": [
+          {
+            "basis": "partial_no_near_baseline",
+            "net_offset_px": null,
+            "net_tape_offset_px": -1.0,
+            "kitchen_errors_px": [
+              21.17
+            ],
+            "centerline_error_px": 0.64,
+            "verified_checks": [
+              "x=10",
+              "net_tape"
+            ]
+          },
+          {
+            "basis": "full",
+            "net_offset_px": null,
+            "net_tape_offset_px": 2.0,
+            "kitchen_errors_px": [
+              3.71,
+              1.29
+            ],
+            "centerline_error_px": 0.47,
+            "verified_checks": [
+              "y=15",
+              "y=29",
+              "x=10",
+              "net_tape"
+            ]
+          },
+          {
+            "basis": "full",
+            "net_offset_px": null,
+            "net_tape_offset_px": 2.0,
+            "kitchen_errors_px": [
+              3.69,
+              1.12
+            ],
+            "centerline_error_px": 0.58,
+            "verified_checks": [
+              "y=15",
+              "y=29",
+              "x=10",
+              "net_tape"
+            ]
+          }
+        ],
+        "aligned_views": 3,
+        "total_views": 3,
+        "local_floor_ft": [
+          [
+            13.04,
+            43.29
+          ],
+          [
+            13.08,
+            38.64
+          ]
+        ],
+        "line_spread_px": 100.5,
+        "compensated_spread_px": 100.5,
+        "shift_px": 0.15,
+        "zoom_change": 0.0002,
+        "rotation_deg": 0.0,
+        "camera_compensated": false,
+        "prior_net_error_px": 81.87,
+        "drift": true,
+        "local_override_verified": false
+      },
+      "projected_hop": null,
+      "competing_models": null,
+      "paddle": "possible paddle contact",
+      "incoming_crossing": {
+        "verified": false,
+        "reason": "skipped_already_blocked"
+      },
+      "impact": null,
+      "paddle_details": {
+        "status": "possible paddle contact",
+        "min_reach_norm": 0.23,
+        "max_swing_score": 1.0,
+        "failed_reach_frames": [],
+        "strike_kinematics_frames": [
+          102,
+          103
+        ],
+        "unresolved_player_ids": [],
+        "ignored_opposite_side_ids": []
+      },
+      "active_rally": {
+        "verified": false,
+        "reason": "unknown_receiving_side"
+      },
+      "observations": 35,
+      "crop_audit": {
+        "short_baseline_frames": []
+      },
+      "occlusion_intervals": [],
+      "occlusion_details": [],
+      "recovered_frames": [
+        97,
+        98
+      ],
+      "blockers": [
+        "weak contact pixels",
+        "possible paddle contact",
+        "recorded paddle contact",
+        "inconsistent lines",
+        "calibration disagreement",
+        "passive hop unverified",
+        "possible return impulse"
+      ],
+      "status": "review",
+      "receiving_side": "A",
+      "candidate_winner": "B",
+      "candidate_frame": 103,
+      "confidence": 0.0,
+      "confidence_kind": "fraction_of_evidence_groups",
+      "evidence_groups": {
+        "observed_pair": false,
+        "local_geometry": false,
+        "passive_hop": false,
+        "paddle_excluded": false,
+        "live_incoming_flight": false
+      },
+      "promotion_blockers": [
+        "weak contact pixels",
+        "possible paddle contact",
+        "recorded paddle contact",
+        "inconsistent lines",
+        "calibration disagreement",
+        "passive hop unverified",
+        "possible return impulse",
+        "incoming crossing unverified",
+        "inactive rally context"
+      ],
+      "promotion_ready": false,
+      "automatic_award_enabled": false
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 135,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+      "rally_window": [
+        0,
+        135
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "unknown",
+        "calibration_confidence": "limited",
+        "line_margin_ft": 0.42,
+        "nearest_line": null,
+        "line_distance_ft": null,
+        "opening_supported": false,
+        "basis": "The opening flight and server\u2019s court half could not be established.",
+        "frame_idx": 43
+      },
+      "confidence": 0.0,
+      "supporting_evidence": {
+        "trajectory": 0.0,
+        "bounce": 0.0,
+        "contact": 0.0,
+        "geometry": 0.0,
+        "continuation": 0.0,
+        "dead_ball_confirmed": false,
+        "summary": "REVIEW: ball tracked beyond a court line, but the landing was unclear"
+      },
+      "hypothesis_scores": {
+        "NET_FAULT": 0.0,
+        "OUT_OF_BOUNDS": 0.82,
+        "UNRETURNED_WINNER": 0.0,
+        "DOUBLE_BOUNCE": 0.0,
+        "STILL_LIVE": 0.2
+      },
+      "physics_3d": {
+        "available": true,
+        "frame_idx": 135,
+        "n_samples": 11,
+        "start_height_prior_ft": 5.12,
+        "estimated_height_ft": 0.0,
+        "estimated_court_xy_ft": [
+          7.92,
+          -7.59
+        ],
+        "vz_ft_s": -13.38,
+        "reproj_rmse_free_px": 13.3,
+        "reproj_rmse_ground_px": 13.3,
+        "ground_vs_free_error_ratio": 1.0,
+        "is_clearly_airborne": false,
+        "is_ground_contact_supported": true,
+        "landing_3d": {
+          "t_land": 5.6244,
+          "extrap_s": 0.0,
+          "court_xy_ft": [
+            7.92,
+            -7.57
+          ],
+          "in_bounds": false,
+          "out_margin_ft": 7.57,
+          "vz_land_ft_s": -13.36,
+          "speed_mph": 23.5,
+          "uncertainty_ft": 6.27,
+          "reproj_rmse_px": 13.3
+        },
+        "net_crossing_3d": null
+      },
+      "review_notes": [
+        "Double-bounce diagnostic: turns at frames 93 and 103 on near half (candidate Team B). Kept in review: weak contact pixels, possible paddle contact, recorded paddle contact, inconsistent lines, calibration disagreement, passive hop unverified, possible return impulse, incoming crossing unverified, inactive rally context."
+      ],
+      "double_bounce_review": {
+        "turns": [
+          {
+            "frame_idx": 93,
+            "pixel": [
+              779,
+              522
+            ],
+            "peak": 36.03,
+            "before": 3,
+            "after": 3,
+            "strong": true
+          },
+          {
+            "frame_idx": 103,
+            "pixel": [
+              785,
+              554
+            ],
+            "peak": 27.21,
+            "before": 3,
+            "after": 2,
+            "strong": false
+          }
+        ],
+        "alignment": {
+          "status": "inconsistent lines",
+          "views": [
+            {
+              "basis": "partial_no_near_baseline",
+              "net_offset_px": null,
+              "net_tape_offset_px": -1.0,
+              "kitchen_errors_px": [
+                21.17
+              ],
+              "centerline_error_px": 0.64,
+              "verified_checks": [
+                "x=10",
+                "net_tape"
+              ]
+            },
+            {
+              "basis": "full",
+              "net_offset_px": null,
+              "net_tape_offset_px": 2.0,
+              "kitchen_errors_px": [
+                3.71,
+                1.29
+              ],
+              "centerline_error_px": 0.47,
+              "verified_checks": [
+                "y=15",
+                "y=29",
+                "x=10",
+                "net_tape"
+              ]
+            },
+            {
+              "basis": "full",
+              "net_offset_px": null,
+              "net_tape_offset_px": 2.0,
+              "kitchen_errors_px": [
+                3.69,
+                1.12
+              ],
+              "centerline_error_px": 0.58,
+              "verified_checks": [
+                "y=15",
+                "y=29",
+                "x=10",
+                "net_tape"
+              ]
+            }
+          ],
+          "aligned_views": 3,
+          "total_views": 3,
+          "local_floor_ft": [
+            [
+              13.04,
+              43.29
+            ],
+            [
+              13.08,
+              38.64
+            ]
+          ],
+          "line_spread_px": 100.5,
+          "compensated_spread_px": 100.5,
+          "shift_px": 0.15,
+          "zoom_change": 0.0002,
+          "rotation_deg": 0.0,
+          "camera_compensated": false,
+          "prior_net_error_px": 81.87,
+          "drift": true,
+          "local_override_verified": false
+        },
+        "projected_hop": null,
+        "competing_models": null,
+        "paddle": "possible paddle contact",
+        "incoming_crossing": {
+          "verified": false,
+          "reason": "skipped_already_blocked"
+        },
+        "impact": null,
+        "paddle_details": {
+          "status": "possible paddle contact",
+          "min_reach_norm": 0.23,
+          "max_swing_score": 1.0,
+          "failed_reach_frames": [],
+          "strike_kinematics_frames": [
+            102,
+            103
+          ],
+          "unresolved_player_ids": [],
+          "ignored_opposite_side_ids": []
+        },
+        "active_rally": {
+          "verified": false,
+          "reason": "unknown_receiving_side"
+        },
+        "observations": 35,
+        "crop_audit": {
+          "short_baseline_frames": []
+        },
+        "occlusion_intervals": [],
+        "occlusion_details": [],
+        "recovered_frames": [
+          97,
+          98
+        ],
+        "blockers": [
+          "weak contact pixels",
+          "possible paddle contact",
+          "recorded paddle contact",
+          "inconsistent lines",
+          "calibration disagreement",
+          "passive hop unverified",
+          "possible return impulse"
+        ],
+        "status": "review",
+        "receiving_side": "A",
+        "candidate_winner": "B",
+        "candidate_frame": 103,
+        "confidence": 0.0,
+        "confidence_kind": "fraction_of_evidence_groups",
+        "evidence_groups": {
+          "observed_pair": false,
+          "local_geometry": false,
+          "passive_hop": false,
+          "paddle_excluded": false,
+          "live_incoming_flight": false
+        },
+        "promotion_blockers": [
+          "weak contact pixels",
+          "possible paddle contact",
+          "recorded paddle contact",
+          "inconsistent lines",
+          "calibration disagreement",
+          "passive hop unverified",
+          "possible return impulse",
+          "incoming crossing unverified",
+          "inactive rally context"
+        ],
+        "promotion_ready": false,
+        "automatic_award_enabled": false
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        0,
+        135
+      ],
+      "events": [
+        {
+          "frame_idx": 10,
+          "timestamp_s": 0.416667,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 1,
+          "pixel": [
+            389.4,
+            562.2
+          ],
+          "upward_reversal": false,
+          "impulse": 3.559,
+          "pose_swing_score": 0.11
+        },
+        {
+          "frame_idx": 14,
+          "timestamp_s": 0.583333,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 1,
+          "pixel": [
+            403.6,
+            685.8
+          ],
+          "upward_reversal": true,
+          "impulse": 5.161,
+          "pose_swing_score": 0.905
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 43,
+          "timestamp_s": 1.8073,
+          "court_ft": [
+            6.87,
+            38.44
+          ],
+          "pixel": [
+            547.31,
+            549.99
+          ]
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 61,
+          "timestamp_s": 2.5417,
+          "court_ft": [
+            15.9,
+            3.72
+          ],
+          "pixel": [
+            803.8,
+            212.5
+          ]
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 93,
+          "timestamp_s": 3.8628,
+          "court_ft": [
+            13.05,
+            36.72
+          ],
+          "pixel": [
+            779.29,
+            523.86
+          ]
+        },
+        {
+          "frame_idx": 103,
+          "timestamp_s": 4.291667,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 2,
+          "track_id": 1,
+          "pixel": [
+            784.7,
+            555.2
+          ],
+          "upward_reversal": true,
+          "impulse": 5.129,
+          "pose_swing_score": 1.0
+        }
+      ]
+    }
+  ],
+  "rally_state_transitions": [
+    {
+      "frame_idx": 0,
+      "timestamp_s": 0.0,
+      "state": "SERVE_CONTACT"
+    },
+    {
+      "frame_idx": 1,
+      "timestamp_s": 0.042,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 10,
+      "timestamp_s": 0.417,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 11,
+      "timestamp_s": 0.458,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 14,
+      "timestamp_s": 0.583,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 15,
+      "timestamp_s": 0.625,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 43,
+      "timestamp_s": 1.792,
+      "state": "GROUND_BOUNCE"
+    },
+    {
+      "frame_idx": 44,
+      "timestamp_s": 1.833,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 61,
+      "timestamp_s": 2.542,
+      "state": "GROUND_BOUNCE"
+    },
+    {
+      "frame_idx": 62,
+      "timestamp_s": 2.583,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 93,
+      "timestamp_s": 3.875,
+      "state": "GROUND_BOUNCE"
+    },
+    {
+      "frame_idx": 94,
+      "timestamp_s": 3.917,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 103,
+      "timestamp_s": 4.292,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 104,
+      "timestamp_s": 4.333,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 131,
+      "timestamp_s": 5.458,
+      "state": "POSSIBLE_RALLY_ENDING"
+    }
+  ],
+  "multipass_diagnostics": {
+    "passes_executed": [
+      "Pass 1: perception_telemetry_reused",
+      "Pass 2: candidate_window_and_uncertainty_scan",
+      "Pass 3: targeted_highres_roi_replay",
+      "Pass 4: forward_backward_trajectory_physics",
+      "Pass 5: rule_and_evidence_validation",
+      "Pass 6: rally_timeline_and_state_machine"
+    ],
+    "scoring_time_s": 1.3385,
+    "physics_3d_time_s": 0.2199,
+    "state_machine_time_s": 0.0012,
+    "total_analysis_time_s": 1.5718,
+    "peak_rss_mb": 1235.4,
+    "replay_cache": {
+      "hits": 0,
+      "misses": 0,
+      "cached_frames": 0
+    }
+  },
+  "inference_device": "cpu"
+}

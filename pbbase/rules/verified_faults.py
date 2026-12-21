@@ -154,9 +154,9 @@ def _serve_check(frames, start, ground, hits, fps, server, fit, *, court, end):
     # A poorly constrained extrapolation can place the landing well after
     # a measured rebound. Never use continued play alone to clear a line call.
     sigma = landing.get("uncertainty_ft")
-    if (not physics.get("is_clearly_airborne") and physics.get("is_ground_contact_supported")
-            and _number(t) and t - _time(frames, f, fps) > .12
-            and _number(vz) and vz < 0 and _number(sigma) and sigma >= 3):
+    uncertain_fit = (not physics.get("is_clearly_airborne") and physics.get("is_ground_contact_supported")
+                     and _number(t) and _number(vz) and vz < 0 and _number(sigma) and sigma >= 3)
+    if uncertain_fit and t - _time(frames, f, fps) > .12:
         result = _observed_service_return(frames, bounce, box, court, end, fps)
         if result:
             return result
@@ -164,12 +164,15 @@ def _serve_check(frames, start, ground, hits, fps, server, fit, *, court, end):
             or not _number(t) or abs(t - _time(frames, f, fps)) > 0.12
             or not _number(vz) or vz >= 0):
         return {"rule": "serve_box", "frame_idx": f, "status": "review",
+                **({"allow_source_replay": True} if uncertain_fit and t > _time(frames, f, fps) else {}),
                 "basis": "The 3D flight does not confirm ground contact at the proposed bounce."}
     result = classify_service_landing(*box, landing)
     if result is None:
         return {"rule": "serve_box", "frame_idx": f, "status": "review",
                 "basis": "The 3D landing or its uncertainty is missing."}
     result.update(frame_idx=f, t_land=t)
+    if result["status"] == "review" and uncertain_fit and result.get("inside_box"):
+        result["allow_source_replay"] = True
     if result["status"] == "fault":
         result.update(fault_type="SERVE_FAULT", winner_team=box[0])
     return result
@@ -430,6 +433,10 @@ def apply_verified_rules(telemetry, decisions, frames, starts, observed_serves, 
         checks = [serve] if serve else []
         checks.extend(volley_checks(frames, start, server if observed else None, local, bounces, fps,
                                     court=telemetry.get("court")))
+        # Only a recorded ground bounce is compatible with clearing the
+        # opening through source replay. Keep any later volley dispute.
+        if serve and any(c.get("status") != "bounced" or c.get("fault_type") for c in checks[1:]):
+            serve.pop("allow_source_replay", None)
         if (checks and not (serve and serve.get("fault_type"))
                 and _disputed_opening(frames, hits, start, checks[-1], end, fps)):
             # Preserve the full playback window. Continued play by itself

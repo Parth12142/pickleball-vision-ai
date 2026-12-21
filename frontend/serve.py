@@ -776,7 +776,8 @@ def run_pipeline_worker(
         )
 
         clip_score_review.apply_play_states(frame_rules, multipass["rally_state_timeline"]["transitions"])
-        clip_score_review.render_telemetry_video(clip_path, out_video, telem, frame_rules,
+        display = clip_score_review.with_replayed_bounces(telem, {"events": audit, "suggested_outcomes": suggestions})
+        clip_score_review.render_telemetry_video(clip_path, out_video, display, frame_rules,
                                                  on_progress=_render_progress(base, 82))
         index_upload(ROOT_DIR, base, completed=True)
 

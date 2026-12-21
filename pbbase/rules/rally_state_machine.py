@@ -74,6 +74,7 @@ def build_rally_state_timeline(
         rw = d.get("rally_window")
         if not rw or len(rw) != 2:
             continue
+        bounce_frames.update(b["frame_idx"] for b in (d.get("contact_replay") or {}).get("landings", ()))
         tw = d.get("tracking_window") or rw
         rallies.append({
             "start": int(rw[0]),

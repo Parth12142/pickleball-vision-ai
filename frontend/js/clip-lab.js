@@ -485,6 +485,14 @@ function addReviewRow(event) {
     row.append(reviewAction(`Jump to serve (${serveTime.toFixed(1)}s)`, () => jumpToCall(event.serve_frame)));
   }
   const details = scoreReview.details?.[event.frame_idx] || {};
+  const netFrame = details.net_replay?.impact_frame;
+  if (Number.isInteger(netFrame)) {
+    row.append(reviewAction(`Jump to net contact (f${netFrame})`, () => jumpToCall(netFrame)));
+  }
+  const nextServe = event.next_serve?.frame_idx;
+  if (Number.isInteger(nextServe)) {
+    row.append(reviewAction(`Jump to next serve (f${nextServe})`, () => jumpToCall(nextServe)));
+  }
   row.dataset.lowSignal = details.low_signal ? 'true' : 'false';
   const notes = document.createElement('div');
   notes.style.gridColumn = '1 / -1';
@@ -496,6 +504,12 @@ function addReviewRow(event) {
     notes.append(advisory);
   }
   const replay = details.contact_replay;
+  if (replay?.kind === 'passing_drive') {
+    for (const [i, landing] of replay.landings.entries()) {
+      const f = landing.frame_idx;
+      row.append(reviewAction(`Jump to bounce ${i + 1} (f${f})`, () => jumpToCall(f)));
+    }
+  }
   if (replay?.kind === 'paddle_or_bounce' && Number.isInteger(replay.contact_frame)) {
     notes.append(reviewAction('Jump to possible paddle contact', () => jumpToCall(replay.contact_frame)));
   }

@@ -266,6 +266,8 @@ class BroadcastAnimator:
                     b_fade = max(0.0, 1.0 - age / 14.0)
                     badge_over = frame.copy()
                     txt = "BOUNCE (OUT)" if rect_ft is None else "BOUNCE"
+                    if ev.get("replayed_bounce_number") in (1, 2):
+                        txt = "1ST BOUNCE (IN)" if ev["replayed_bounce_number"] == 1 else "2ND BOUNCE"
                     fsc = 0.44 * max(1.0, sc)
                     (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, fsc, 2)
                     bx1 = max(8, min(frame.shape[1] - tw - 24, cx - tw // 2 - 8))
@@ -985,6 +987,8 @@ class BroadcastAnimator:
                     "pixel": px,
                     "court_ft": c_ft,
                     "subzone_ft": subzone,
+                    "replayed_bounce_number": (bounce_event.get("bounce_number")
+                                               if bounce_event.get("source") == "contact_replay" else None),
                     "persp_scale": persp,
                     "duration": 16,
                 }

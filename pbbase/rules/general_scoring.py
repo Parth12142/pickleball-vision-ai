@@ -706,7 +706,7 @@ def report_score_decisions(decisions):
                                         "confidence", "supporting_evidence", "hypothesis_scores",
                                         "straight_on", "far_side_net_fault",
                                         "physics_incoming_flight", "physics_3d", "net_crossing_3d", "review_notes", "temporal_replay",
-                                        "double_bounce_review", "contact_replay", "post_rally_collection",
+                                        "double_bounce_review", "contact_replay", "net_replay", "post_rally_collection",
                                         "deflected_return", "review_feedback", "last_touch", "close_landing")
              if key in event}
             for event in decisions]
@@ -728,12 +728,14 @@ def rally_contact_timelines(telemetry, decisions):
             end = row["frame_idx"]
         events = []
         launch = row.get("serve_frame")
+        replay = row.get("contact_replay") or {}
         if launch in frames and row.get("serve_team"):
             events.append({"kind": "serve", "team": row["serve_team"], "frame_idx": launch,
                            "timestamp_s": sample_time(frames[launch], launch, fps)})
         for event in contacts:
             f = event["frame_idx"]
-            if not start <= f <= end or (f == launch and event["kind"] == "paddle_hit"):
+            if (not start <= f <= end or (f == launch and event["kind"] == "paddle_hit")
+                    or (f == replay.get("serve_launch_frame") and event["kind"] == "ground_bounce")):
                 continue
             if (event["kind"] == "paddle_hit" and events
                     and events[-1]["kind"] in ("paddle_hit", "volley", "serve")
@@ -741,10 +743,13 @@ def rally_contact_timelines(telemetry, decisions):
                     and (events[-1]["kind"] == "serve" or last_touch([events[-1]], frames, start - 1, f, fps))):
                 event = {**event, "kind": "volley"}
             events.append(event)
+        if replay.get("landings"):
+            events.extend(b for b in replay["landings"] if start <= b["frame_idx"] <= end)
+            events.sort(key=lambda e: e["frame_idx"])
         if row.get("winner_team") and end in frames:
             timestamp = sample_time(frames[end], end, fps)
             if events and events[-1]["frame_idx"] == end:
-                timestamp = events[-1]["timestamp_s"]
+                timestamp = events[-1].get("timestamp_s", timestamp)
             events.append({"kind": row["fault_type"].lower(), "frame_idx": end,
                            "timestamp_s": timestamp, "winner_team": row["winner_team"]})
         rallies.append({"rally_window": [start, end], "events": events})

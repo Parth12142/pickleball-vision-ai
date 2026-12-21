@@ -873,6 +873,37 @@ def _shoot_ray_arc_rmse(calibrator, t, pixels, z0_ft, z1_ft, *, start_xy_overrid
     return float(np.sqrt(np.mean(residual ** 2)))
 
 
+def check_drive_rebound(calibrator, samples, diameter):
+    """Check the long skip of a passing drive to an independently observed out bounce.
+
+    The endpoint beyond the receivers is fixed. Compare a floor impact at
+    the first turn with an elevated deflection and uninterrupted straight
+    motion. Only the intervening source measurements score the models.
+    """
+    if not calibrator or not calibrator.result.pose_calibrated or len(samples) < 8:
+        return None
+    t = np.asarray([ts for ts, _ in samples], dtype=float)
+    t -= t[0]
+    if (not .25 <= t[-1] <= .95 or not np.all((np.diff(t) > 0) & (np.diff(t) <= .22))
+            or not all(np.any((t > lo*t[-1]) & (t < hi*t[-1]))
+                       for lo, hi in ((0, .45), (.45, .7), (.7, 1)))):
+        return None
+    pixels = np.asarray([p for _, p in samples], dtype=float)
+    if not np.isfinite(pixels).all():
+        return None
+    floor, low, high = [_shoot_ray_arc_rmse(calibrator, t, pixels, z, BALL_RADIUS_FT)
+                        for z in (BALL_RADIUS_FT, 1.5, 2.5)]
+    if any(e is None or not isfinite(e) for e in (floor, low, high)):
+        return None
+    chord = pixels[0] + (t[1:-1, None]/t[-1])*(pixels[-1]-pixels[0])
+    straight = float(np.sqrt(np.mean(np.sum((pixels[1:-1]-chord)**2, axis=1))))
+    if (floor > .7*diameter or straight <= max(2*floor, diameter)
+            or min(low, high) <= floor + max(1., .2*floor)):
+        return None
+    return dict(held_out_samples=len(samples)-2, ground_rmse_px=round(floor, 2),
+                elevated_rmse_px=round(min(low, high), 2), straight_rmse_px=round(straight, 2))
+
+
 def compare_hop_alternatives(calibrator, samples, diameter, *, ground_hop=None):
     """Compare a passive ground-to-ground hop against elevated-contact and net-rebound arcs.
 
