@@ -106,7 +106,7 @@ def score_decision_evidence(
 
     # 3. Hitter / paddle contact attribution score
     contact_score = 0.72
-    if decision.get("last_touch") is not None:
+    if decision.get("last_touch") and not decision["last_touch"].get("inferred_from_flight"):
         contact_score = 0.94
     elif decision.get("replayed_departure_frame") is not None:
         contact_score = 0.88
@@ -318,8 +318,13 @@ def evaluate_ending_hypotheses(
         scores[fault] = round(conf, 3)
 
     # 3. Populate secondary competing physical cues (transparent diagnostics for REVIEW & audits)
-    if fault != "OUT_OF_BOUNDS":
-        land = p3d.get("landing_3d") or {}
+    land = p3d.get("landing_3d") or {}
+    # A free-flight extrapolation past a measured rebound describes a
+    # different path. Retain the fit for inspection without scoring a second landing.
+    beyond_bounce = (decision.get("observed_in_bounds") and decision.get("review_replay")
+                     and frame in decision["review_replay"].get("measured_frames", ())
+                     and (land.get("extrap_s") or 0) > .20)
+    if fault != "OUT_OF_BOUNDS" and not beyond_bounce:
         if land and land.get("in_bounds") is False and float(land.get("out_margin_ft", 0.0)) >= 0.5:
             oob_s = min(0.82, 0.35 + 0.15 * float(land["out_margin_ft"]))
             if p3d.get("is_clearly_airborne"):

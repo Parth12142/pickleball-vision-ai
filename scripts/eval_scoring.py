@@ -335,6 +335,7 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=
         audit = apply_score_timeline(
             frames, eff_start, eff_serving, eff_number, eff_fmt, inferred_timeline_events(events),
             no_rally=not events and no_rally_detected(telem),
+            allow_server_calibration=automatic_doubles,
         )
         # Compare the actual score decisions, including serving-order review.
         events = [{**event, "winner_team": row["winner_team"],

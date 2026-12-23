@@ -1,0 +1,132 @@
+{
+  "clip1.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "clip2.webm": {
+    "file_present": false,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "clip4.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "clip5.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  },
+  "cut.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "forehand1.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "match.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 15
+  },
+  "match1.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  },
+  "match11.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 1
+  },
+  "match2.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  },
+  "match_1min.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 1
+  },
+  "match_hd_1min.mp4": {
+    "file_present": true,
+    "verified_rallies": 4,
+    "unverified_rallies": 0
+  },
+  "match_mlp.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  },
+  "rally_sample.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 1
+  },
+  "screencast.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "test_pro_tour_new.webm": {
+    "file_present": false,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "test_pro_tour_rally.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "upload_1c302ee330a7a57bca15d2b9.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "upload_21041af2f4365c2e4d2a2062.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  },
+  "upload_24c7bb6c963d91d285285453.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  },
+  "upload_369287eca1cc9196df1be602.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "upload_a2b9a665e117b5021fe80d07.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  },
+  "upload_b8885638164014e0e38e456b.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 1
+  },
+  "upload_dd9a7fc1c66561a115302893.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "upload_e979be293bd841abb437d111.mp4": {
+    "file_present": true,
+    "verified_rallies": 0,
+    "unverified_rallies": 0
+  },
+  "upload_f458a9a94af226e322ef588a.mp4": {
+    "file_present": true,
+    "verified_rallies": 1,
+    "unverified_rallies": 0
+  }
+}

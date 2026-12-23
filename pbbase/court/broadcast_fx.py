@@ -841,6 +841,7 @@ class BroadcastAnimator:
             not review_score and r_state == "RALLY_ENDED_POINT"
         )
         is_second_server = not review_score and r_state == "RALLY_ENDED_SECOND_SERVER"
+        is_replay_let = not review_score and r_state == "RALLY_REPLAY_LET"
         is_game_over = not review_score and r_state == "MATCH_OVER"
         has_result = is_sideout or is_point or is_second_server or is_game_over
         border_col = (40, 235, 210) if has_result else (230, 240, 232)
@@ -864,13 +865,15 @@ class BroadcastAnimator:
             state_lbl = "2ND SERVER"
         elif is_point:
             state_lbl = "POINT!"
+        elif is_replay_let:
+            state_lbl = "RE-SERVE"
         elif rule_frame.get("score_pending_review"):
             state_lbl = "REVIEW PENDING"
         else:
             state_lbl = "SCORE REVIEW" if review_score and rally_score is None else "SCOREBOARD"
         if rule_frame.get("score_source") == "reviewed_broadcast":
             state_lbl = "SOURCE SCORE"
-        if rule_frame.get("score_estimated") and not review_score:
+        if rule_frame.get("score_estimated") and not review_score and not has_result and not is_replay_let:
             state_lbl = "ESTIMATED SCORE"
         if self.clip_lab and has_result and not review_score and rule_frame.get("score_event"):
             winner, reason = rule_frame["score_event"]
@@ -880,7 +883,15 @@ class BroadcastAnimator:
                      "SERVE_VOLLEY_FAULT": "VOLLEY FAULT"}
             label = names.get(reason)
             prefix = "EST. " if rule_frame.get("score_estimated") else ""
-            state_lbl = f"{prefix}{winner} WINS" + (f" - {label}" if label else "")
+            if label:
+                state_lbl = f"{prefix}{winner} WINS - {label}"
+            else:
+                outcome_tag = (
+                    "SIDE-OUT" if is_sideout else
+                    "2ND SRV" if is_second_server else
+                    "POINT" if is_point else ""
+                )
+                state_lbl = f"{prefix}{winner} WINS" + (f" - {outcome_tag}" if outcome_tag else "")
         if rule_frame.get("display_server_number") is not None:
             display_num = rule_frame["display_server_number"]
             state_lbl = f"POINT! | {display_num}: DEMO" if is_point else f"SERVER {display_num}: DEMO"

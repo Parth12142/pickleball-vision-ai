@@ -13,7 +13,11 @@ import pytest
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.rules.double_bounce import detect_double_bounce
 from pbbase.rules.net_motion import replay_far_mesh_rebound
-from pbbase.rules.net_recovery import net_projection, observed_net_mesh_bounce_out
+from pbbase.rules.net_recovery import (
+    net_projection,
+    observed_net_mesh_bounce_out,
+    observed_net_mesh_rollback,
+)
 from pbbase.rules.verified_faults import _observed_service_return
 from pbbase.tracking.bounce_crops import read_pair
 from pbbase.tracking.trajectory_physics import recover_incoming_flight_from_pixels
@@ -744,3 +748,152 @@ def test_read_pair_finds_bounce_pair_followed_by_dead_ball_tail(tmp_path):
     assert len(seeds) == 2
     assert abs(seeds[0] - 30) <= 2
     assert abs(seeds[1] - 48) <= 2
+
+
+# ---------------------------------------------------------------------------
+# 8. Symmetric net-mesh rebound & dead-ball roll-back (Team B far & Team A near)
+# ---------------------------------------------------------------------------
+
+def _build_net_mesh_rollback(
+    *,
+    hitter: str = "B",
+    fps: float = 24.0,
+    duplicate_frames: bool = False,
+    legal_dribble_over: bool = False,
+    live_opponent_volley: bool = False,
+    low_near_drive: bool = False,
+):
+    proj = _proj()
+    ((_, bl), (_, br)), ((_, tl), (_, tr)) = proj
+    top = 0.5 * (tl + tr)
+    base = 0.5 * (bl + br)
+    h = base - top
+
+    frames = {}
+    track = []
+    x_imp = 740.0
+    if hitter == "B":
+        b_box = [670.0, 120.0, 725.0, 225.0]
+        a_box = [540.0, 280.0, 620.0, 460.0]
+    else:
+        b_box = [540.0, 120.0, 600.0, 225.0]
+        a_box = [700.0, 320.0, 780.0, 500.0]
+
+    def add(f, x, y, tid=8):
+        ft = [11.5, 16.0 if hitter == "B" else 28.0]
+        frames[f] = {
+            "frame_idx": f,
+            "timestamp_s": f / fps,
+            "ball": {"pixel": [float(x), float(y)], "court_ft": ft, "track_id": tid, "interpolated": False},
+            "players": [
+                {"id": 1, "court_ft": [12.0, 5.0], "box": b_box, "is_coasting": False},
+                {"id": 2, "court_ft": [11.5, 31.0], "box": a_box, "is_coasting": False},
+            ],
+        }
+        track.append((f, ft))
+
+    f = 0
+    if hitter == "A" and low_near_drive:
+        # Near player drives upward from below net base directly into mid-mesh
+        for k in range(6):
+            add(f, x_imp - (5 - k) * 4.0, base + 0.55 * h - k * 0.25 * h)
+            f += 1
+        f_imp = f
+        add(f, x_imp, top + 0.28 * h)
+        f += 1
+    else:
+        # Pre-strike approach to hitter -> strike -> fast descent into net mesh
+        for k in range(5):
+            add(f, 650.0 + k * 10.0, top - 1.4 * h - k * 0.08 * h)
+            f += 1
+        # Sharp turn at hitter's box (for mesh_approach_hitter)
+        strike_x = 698.0 if hitter == "B" else 740.0
+        strike_y = 175.0 if hitter == "B" else 340.0
+        if hitter == "B":
+            add(f, strike_x, strike_y)
+            f += 1
+            for k in range(1, 7):
+                frac = k / 6.0
+                px = strike_x + (x_imp - strike_x) * frac
+                py = strike_y + ((top - 0.12 * h) - strike_y) * (frac ** 1.3)
+                add(f, px, py)
+                f += 1
+                if duplicate_frames and k == 5:
+                    add(f, px, py)
+                    f += 1
+        else:
+            add(f, strike_x, strike_y)
+            f += 1
+            # High arc from near player rising above tape then descending into mesh
+            for y_off in (-0.25, -0.55, -0.75, -0.55, -0.20):
+                add(f, x_imp, top + y_off * h)
+                f += 1
+        f_imp = f
+        add(f, x_imp, top + 0.20 * h)
+        f += 1
+        if duplicate_frames:
+            add(f, x_imp, top + 0.20 * h)
+            f += 1
+
+    # Post-impact tail
+    if legal_dribble_over:
+        # Legal net-cord dribble by Team B landing past `base` on Team A's near court
+        depths = [0.50, 0.85, 1.06, 0.82, 0.72, 0.80, 0.90, 0.86, 0.78, 0.70, 0.66, 0.62, 0.58, 0.55, 0.52, 0.50, 0.48, 0.46, 0.45, 0.44]
+        for d in depths:
+            add(f, x_imp, top + d * h)
+            f += 1
+    elif live_opponent_volley:
+        # Ball drops near net then opponent volleys it sharply back upward at high speed
+        depths = [0.42, 0.68, 0.52, 0.20, -0.25, -0.75, -1.25, -1.75, -2.10, -2.35, -2.50, -2.60, -2.65, -2.70, -2.72, -2.74, -2.75, -2.76, -2.77, -2.78]
+        for d in depths:
+            add(f, x_imp, top + d * h)
+            f += 1
+    elif hitter == "B":
+        # Drops to far floor (0.70), rebounds (0.33), 2nd drop (0.40), then rolls slowly back above tape (-0.10)
+        depths = [
+            0.40, 0.70, 0.70, 0.50, 0.42, 0.35, 0.33, 0.36, 0.40,
+            0.34, 0.28, 0.22, 0.16, 0.11, 0.06, 0.02, -0.02, -0.05, -0.08, -0.10,
+        ]
+        for d in depths:
+            add(f, x_imp + 1.0, top + d * h)
+            f += 1
+    else:
+        # Mirrored Team A near floor drop (1.08), rebound (0.72), 2nd drop (0.85), slow roll back onto near kitchen (1.42)
+        depths = [
+            0.62, 1.08, 1.08, 0.88, 0.78, 0.72, 0.77, 0.85,
+            0.92, 0.99, 1.05, 1.12, 1.18, 1.24, 1.29, 1.33, 1.36, 1.39, 1.41, 1.43,
+        ]
+        for d in depths:
+            add(f, x_imp + 1.0, top + d * h)
+            f += 1
+
+    return track, [], frames, proj, f_imp
+
+
+@pytest.mark.parametrize(
+    ("hitter", "fps", "dup", "low_drive"),
+    [
+        ("B", 24.0, True, False),
+        ("B", 30.0, False, False),
+        ("A", 24.0, False, True),
+        ("A", 30.0, False, False),
+    ],
+)
+def test_observed_net_mesh_rollback_symmetric_and_duplicate_frame_resilient(hitter, fps, dup, low_drive):
+    track, bounces, frames, proj, f_imp = _build_net_mesh_rollback(
+        hitter=hitter, fps=fps, duplicate_frames=dup, low_near_drive=low_drive,
+    )
+    res = observed_net_mesh_bounce_out(track, bounces, frames, proj, fps)
+    assert res is not None
+    assert res[1] == hitter
+    assert abs(res[0] - f_imp) <= 2
+
+
+def test_observed_net_mesh_rollback_rejects_legal_dribble_and_live_volley():
+    # Legal net-cord dribble by Team B landing past net base onto Team A's half -> REJECTED
+    track_d, bounces_d, frames_d, proj_d, _ = _build_net_mesh_rollback(hitter="B", legal_dribble_over=True)
+    assert observed_net_mesh_rollback(track_d, bounces_d, frames_d, proj_d, 24.0) is None
+
+    # Live high-speed volley return -> REJECTED
+    track_v, bounces_v, frames_v, proj_v, _ = _build_net_mesh_rollback(hitter="B", live_opponent_volley=True)
+    assert observed_net_mesh_rollback(track_v, bounces_v, frames_v, proj_v, 24.0) is None

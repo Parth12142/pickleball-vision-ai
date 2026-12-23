@@ -180,13 +180,21 @@ def general_rally_windows(telemetry):
         if elapsed(stream, start, end, fps) < 0.25 - 1e-6 or len(group) < 4:
             continue
         crossed = any(court_team(point) != court_team(first) for _, point in group)
-        # Between rallies (once play has already started), baseline-only handling or
-        # dribbling that stays strictly near one baseline (> 13 ft from the net)
-        # without ever crossing is dead-ball setup, not a playable rally.
-        if (windows and not crossed
-                and (all(point[1] > CourtGeometry.NET_Y_FT + 13.0 for _, point in group)
-                     or all(point[1] < CourtGeometry.NET_Y_FT - 13.0 for _, point in group))):
-            continue
+        # Between rallies (once play has already started), baseline-only handling,
+        # completely out-of-court dead-ball rolls, or short same-half toss-backs
+        # moving away from the net without ever crossing are dead-ball setup,
+        # not a playable rally.
+        if windows and not crossed:
+            if (all(point[1] > CourtGeometry.NET_Y_FT + 13.0 for _, point in group)
+                    or all(point[1] < CourtGeometry.NET_Y_FT - 13.0 for _, point in group)):
+                continue
+            if all(outside_distance(point) > 0.5 for _, point in group):
+                continue
+            bounced_here = any(start <= bounce <= end for bounce in bounces)
+            if not bounced_here and elapsed(stream, start, end, fps) < 1.0:
+                net_d = [abs(point[1] - CourtGeometry.NET_Y_FT) for _, point in group]
+                if min(net_d) >= 4.0 and net_d[-1] > net_d[0] + 1.0:
+                    continue
         bounced = any(start <= bounce <= end for bounce in bounces)
         if not crossed and single_baseline_activity(group, stream, fps, court):
             continue
@@ -492,7 +500,7 @@ def score_decisions(telemetry, suggestions=None, *, starting_state_known=True, w
 
 def _possible_serve_fault(suggestion):
     return suggestion["calibration_confidence"] == "limited" and (
-        suggestion["status"] == "wrong box"
+        suggestion["status"] == "outside service area"
         or (suggestion["status"] == "on line" and suggestion["nearest_line"] == "kitchen line")
     )
 
@@ -683,10 +691,11 @@ def continue_past_serve_review(telemetry, decisions, *, supported_endings=(), wi
 def inferred_timeline_events(decisions):
     """Serialize through the established nullable-winner event fields."""
     return [{"frame_idx": e["frame_idx"], "winner_team": e["winner_team"], "source": "inferred",
-             "reason": e["reason"], **{key: e[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team",
+             "reason": e["reason"], **{key: e[key] for key in ("service_reset", "same_rally_review_frame", "serve_frame", "serve_team",
                                                             "next_serve", "serve_formation", "review_feedback",
-                                                            "prediction_basis", "rule_checks", "rule_review_required",
-                                                            "double_bounce_evidence")
+                                                            "simple_rally", "prediction_basis", "rule_checks", "rule_review_required",
+                                                            "double_bounce_evidence", "transition_kind",
+                                                            "overridden_by_next_serve", "server_number_calibrated_from")
                                        if key in e}}
             for e in decisions]
 
@@ -695,18 +704,20 @@ def report_score_decisions(decisions):
     return [{key: event[key] for key in ("frame_idx", "winner_team", "fault_type", "reason",
                                         "redetected_ball_frames", "serve_frame", "serve_team", "next_serve_frame",
                                         "rally_window", "tracking_window", "net_mesh_contact", "net_rebound", "next_serve",
+                                        "service_reset", "unreachable_exit",
                                         "serve_formation", "same_rally_review_frame", "serve_landing", "confirmed_out_landing",
                                         "rule_checks", "rule_review_required", "double_bounce_evidence",
+                                        "transition_kind", "overridden_by_next_serve", "server_number_calibrated_from",
                                         "far_mesh_runout", "recovered_out_landing", "competing_out_landing",
                                         "observed_in_bounds", "sideline_crossing_frame", "wide_exit_frame",
                                         "replayed_departure_frame", "replayed_landing_frame", "rebound_frame",
-                                        "ball_gap", "ball_gaps", "prediction_basis", "net_drop_frame", "second_rebound_frame",
+                                        "ball_gap", "ball_gaps", "simple_rally", "prediction_basis", "net_drop_frame", "second_rebound_frame",
                                         "tape_approach_frame", "occluded_return", "rolling_dead_ball", "tape_recoil_frame",
                                         "first_landing_frame", "second_bounce_frame", "escape_frame",
                                         "confidence", "supporting_evidence", "hypothesis_scores",
                                         "straight_on", "far_side_net_fault",
                                         "physics_incoming_flight", "physics_3d", "net_crossing_3d", "review_notes", "temporal_replay",
-                                        "double_bounce_review", "contact_replay", "net_replay", "post_rally_collection",
+                                        "double_bounce_review", "contact_replay", "net_replay", "review_replay", "post_rally_collection",
                                         "deflected_return", "review_feedback", "last_touch", "close_landing")
              if key in event}
             for event in decisions]
@@ -732,7 +743,13 @@ def rally_contact_timelines(telemetry, decisions):
         if launch in frames and row.get("serve_team"):
             events.append({"kind": "serve", "team": row["serve_team"], "frame_idx": launch,
                            "timestamp_s": sample_time(frames[launch], launch, fps)})
-        for event in contacts:
+        updates = (row.get("review_replay") or {}).get("contacts") or []
+        sequence = contacts
+        if updates:
+            by_frame = {c["frame_idx"]: c for c in contacts}
+            by_frame.update({c["frame_idx"]: c for c in updates})
+            sequence = [by_frame[f] for f in sorted(by_frame)]
+        for event in sequence:
             f = event["frame_idx"]
             if (not start <= f <= end or (f == launch and event["kind"] == "paddle_hit")
                     or (f == replay.get("serve_launch_frame") and event["kind"] == "ground_bounce")):
@@ -745,6 +762,10 @@ def rally_contact_timelines(telemetry, decisions):
             events.append(event)
         if replay.get("landings"):
             events.extend(b for b in replay["landings"] if start <= b["frame_idx"] <= end)
+        touch = row.get("last_touch") or {}
+        if touch.get("inferred_from_flight") and start <= touch["frame_idx"] <= end:
+            events.append(touch)
+        if replay.get("landings") or touch.get("inferred_from_flight"):
             events.sort(key=lambda e: e["frame_idx"])
         if row.get("winner_team") and end in frames:
             timestamp = sample_time(frames[end], end, fps)

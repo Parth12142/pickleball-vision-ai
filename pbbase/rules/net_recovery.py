@@ -643,6 +643,245 @@ def observed_net_mesh_bounce_out(track, bounces, frames, projection, fps):
                 continue
 
         return f_entry, hitter
+    return observed_net_mesh_rollback(track, bounces, frames, projection, fps)
+
+
+def _tight_other_overlap(frame, pixel, other_team):
+    """True if an opposing player's actual bounding box overlaps the ball pixel."""
+    x, y = pixel
+    for player in frame.get("players", []):
+        if not player.get("box") or not player.get("court_ft") or player.get("is_coasting"):
+            continue
+        side = "A" if player["court_ft"][1] >= CourtGeometry.NET_Y_FT else "B"
+        if side != other_team:
+            continue
+        left, top, right, bottom = player["box"]
+        ph = bottom - top
+        if left - 0.04 * ph <= x <= right + 0.04 * ph and top <= y <= bottom:
+            return True
+    return False
+
+
+def observed_net_mesh_rollback(track, bounces, frames, projection, fps):
+    """Detect a shot that hits the net mesh, drops to the hitter's floor, bounces, and rolls back dead.
+
+    In single-camera end-on perspective, a dead ball rebounding backward off the net
+    onto the far kitchen naturally drifts upward past the 2D net-tape row (`y < top`),
+    while a near-side dead ball rolling back onto the near kitchen drifts downward past
+    the net base (`y > base`). This symmetric physics check verifies:
+      1. Fast incoming shot into the net mesh from an unambiguous hitter (`A` or `B`),
+         handling both descending approaches and low near-side drives below the tape,
+         plus duplicate/frozen frames from screen-recorded video.
+      2. Sharp drop to the floor strictly on the hitter's side of the net base (`y <= base - 0.04*h`
+         for far hitter `B`, `y >= base - 0.06*h` for near hitter `A` — rejecting legal net-cord
+         dribbles onto the opponent's side).
+      3. Major kinetic energy collapse (`spd_tail <= 0.32 * spd_in`), narrow lateral corridor,
+         floor rebound + damped second drop (`low1 -> peak1 -> low2`), and dead-ball slow
+         roll-back (`windowed speed <= 2.2 * h/s`) with zero opponent contact or live return.
+    """
+    if not track or projection is None:
+        return None
+    from pbbase.tracking.contacts import paddle_contacts
+
+    def elapsed(f, g):
+        return sample_time(frames[g], g, fps) - sample_time(frames[f], f, fps)
+
+    raw_pixels = [
+        (f, ball["pixel"])
+        for f, _ in track
+        if (ball := frames[f]["ball"]).get("pixel")
+        and not ball.get("gap_redetected")
+        and not ball.get("interpolated")
+    ]
+    if len(raw_pixels) < 12:
+        return None
+
+    # Deduplicate consecutive identical frozen frames (common in 24/30fps screen captures)
+    pixels = [raw_pixels[0]]
+    for f, p in raw_pixels[1:]:
+        if dist(p, pixels[-1][1]) >= 0.35 or elapsed(pixels[-1][0], f) >= 0.12:
+            pixels.append((f, p))
+    if len(pixels) < 10:
+        return None
+
+    hits = paddle_contacts({f: frames[f] for f, _ in track}, bounces, fps)
+    hit_frames = {int(h["frame_idx"]) for h in hits}
+    end_f = pixels[-1][0]
+
+    for i in range(4, len(pixels) - 6):
+        f_entry, (ex, ey) = pixels[i]
+        sec = _net_section(projection, ex)
+        if sec is None:
+            continue
+        top, base = sec
+        height = base - top
+        if height < 25 or not (top + 0.08 * height <= ey <= top + 0.58 * height):
+            continue
+
+        prev_y = pixels[i - 1][1][1]
+        descending_entry = prev_y <= top + 0.08 * height and ey >= top + 0.10 * height
+        near_low_apex = (
+            not descending_entry
+            and prev_y >= ey - 0.01 * height
+            and pixels[i + 1][1][1] > ey + 0.04 * height
+        )
+        if not (descending_entry or near_low_apex):
+            continue
+
+        # Trace incoming shot leg into f_entry
+        lead = [pixels[i]]
+        for j in range(i - 1, -1, -1):
+            fj, pj = pixels[j]
+            if elapsed(fj, f_entry) > 0.55 or elapsed(fj, lead[-1][0]) > 0.18:
+                break
+            if descending_entry and pj[1] > lead[-1][1][1] + 0.03 * height:
+                break
+            if near_low_apex and pj[1] < lead[-1][1][1] - 0.03 * height:
+                break
+            if len(lead) >= 2:
+                dx_a = lead[-2][1][0] - lead[-1][1][0]
+                dx_b = lead[-1][1][0] - pj[0]
+                if abs(dx_a) > 0.08 * height and abs(dx_b) > 0.08 * height and dx_a * dx_b < 0:
+                    break
+            lead.append((fj, pj))
+            if fj in hit_frames:
+                break
+        lead.reverse()
+        if len(lead) < 3:
+            continue
+        if descending_entry and min(p[1][1] for p in lead[:-1]) > top - 0.18 * height:
+            continue
+        if near_low_apex and max(p[1][1] for p in lead[:-1]) < base + 0.08 * height:
+            continue
+        dt_in = elapsed(lead[0][0], f_entry)
+        if dt_in <= 0.05:
+            continue
+        spd_in = dist(lead[0][1], (ex, ey)) / dt_in
+        if spd_in < 2.5 * height:
+            continue
+
+        # Identify hitter unambiguously from approach flight or preceding contact
+        if near_low_apex:
+            origin_sides = set()
+            for fl, pl in lead[:max(2, len(lead) // 2)]:
+                origin_sides |= _player_sides(frames[fl], pl)
+            pre_hits = [h for h in hits if 0.0 <= elapsed(h["frame_idx"], f_entry) <= 0.65]
+            if origin_sides == {"A"} or (pre_hits and pre_hits[-1]["team"] == "A"):
+                hitter = "A"
+            else:
+                hitter = None
+        else:
+            pre_window = [p for p in pixels[max(0, i - 25):i] if elapsed(p[0], f_entry) <= 1.2]
+            hitter = mesh_approach_hitter(pre_window, frames, fps, height)
+            if hitter is None:
+                pre_hits = [h for h in hits if 0.0 < elapsed(h["frame_idx"], f_entry) <= 0.65]
+                if pre_hits:
+                    hitter = pre_hits[-1]["team"]
+        if hitter is None:
+            continue
+        other = "A" if hitter == "B" else "B"
+
+        tail = pixels[i:]
+        dt_tail = elapsed(f_entry, end_f)
+        if not (0.65 <= dt_tail <= 2.8) or len(tail) < 7:
+            continue
+        if any(elapsed(a[0], b[0]) > 0.35 for a, b in zip(tail, tail[1:])):
+            continue
+
+        # Reject if opponent hit the ball or it bounced on the opponent's half
+        if any(f_entry <= h["frame_idx"] and h["team"] == other for h in hits):
+            continue
+        if any(
+            int(b["frame_idx"]) >= f_entry
+            and b.get("court_ft")
+            and ("A" if b["court_ft"][1] >= CourtGeometry.NET_Y_FT else "B") == other
+            for b in bounces
+        ):
+            continue
+
+        # Require sharp initial floor drop (`low1`) within 0.06..0.50s of net entry
+        # followed by an upward rebound (`>= 0.14*h`). Use the FIRST local floor nadir
+        # rather than global max y, because a near-side (`A`) ball rolling backward
+        # onto the near court increases y monotonically past `low1`.
+        low_idx = None
+        best_y = ey
+        best_k = 0
+        for k in range(1, len(tail) - 3):
+            dt_k = elapsed(f_entry, tail[k][0])
+            yv = tail[k][1][1]
+            if dt_k <= 0.50 and yv >= best_y:
+                best_y = yv
+                best_k = k
+            elif best_k > 0 and elapsed(f_entry, tail[best_k][0]) >= 0.06 and best_y - yv >= 0.14 * height:
+                low_idx = best_k
+                break
+            elif dt_k > 0.50:
+                break
+        if low_idx is None:
+            continue
+        low_f, (lx, ly) = tail[low_idx]
+        if ly - ey < 0.25 * height or low_idx >= len(tail) - 4:
+            continue
+        if any(_tight_other_overlap(frames[f], p, other) for f, p in tail[low_idx:]):
+            continue
+
+        # Floor contact and entire roll-back must stay strictly on the hitter's side
+        if hitter == "B":
+            if not (top + 0.55 * height <= ly <= base - 0.04 * height):
+                continue
+            if any(py > base or py < top - 0.45 * height for _, (_, py) in tail):
+                continue
+        else:
+            if not (base - 0.06 * height <= ly <= base + 0.40 * height):
+                continue
+            if any(py < top + 0.05 * height or py > base + 1.15 * height for _, (_, py) in tail):
+                continue
+
+        # Narrow lateral corridor & strong kinetic energy dissipation
+        if max(abs(px - ex) for _, (px, _) in tail) > 0.65 * height:
+            continue
+        spd_tail = dist((ex, ey), tail[-1][1]) / dt_tail
+        if spd_tail > 0.32 * spd_in:
+            continue
+
+        # Require upward floor rebound (`peak1`) followed by damped second drop (`low2`)
+        after_low = tail[low_idx:]
+        peak1_rel = None
+        min_y = ly
+        for k in range(1, len(after_low)):
+            yv = after_low[k][1][1]
+            if yv < min_y:
+                min_y = yv
+                peak1_rel = k
+            elif peak1_rel is not None and yv - min_y >= 0.045 * height:
+                break
+        if peak1_rel is None or ly - min_y < 0.14 * height:
+            continue
+        after_peak1 = after_low[peak1_rel:]
+        if len(after_peak1) < 3:
+            continue
+        low2_rel = max(range(len(after_peak1)), key=lambda k: after_peak1[k][1][1])
+        low2_y = after_peak1[low2_rel][1][1]
+        if low2_y - min_y < 0.045 * height:
+            continue
+
+        # Post-rebound motion must remain dead-ball slow over every >= 0.12s window (no live return)
+        fast_window = False
+        for a_idx in range(len(after_peak1)):
+            for b_idx in range(a_idx + 1, len(after_peak1)):
+                dt_w = elapsed(after_peak1[a_idx][0], after_peak1[b_idx][0])
+                if dt_w >= 0.12:
+                    if dist(after_peak1[a_idx][1], after_peak1[b_idx][1]) / dt_w > 2.2 * height:
+                        fast_window = True
+                    break
+            if fast_window:
+                break
+        if fast_window:
+            continue
+        dt_post = elapsed(low_f, end_f)
+        if dt_post < 0.45 or dist((lx, ly), tail[-1][1]) / dt_post > 1.8 * height:
+            continue
+        return f_entry, hitter
     return None
 
 

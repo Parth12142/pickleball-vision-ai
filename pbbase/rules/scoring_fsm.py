@@ -22,6 +22,13 @@ _NET_Y = CourtGeometry.NET_Y_FT               # 22.0 ft net
 _NVZ_FAR_Y = _NET_Y - CourtGeometry.NVZ_DEPTH_FT   # 15.0 ft
 _NVZ_NEAR_Y = _NET_Y + CourtGeometry.NVZ_DEPTH_FT  # 29.0 ft
 
+# The video scorer checks the receiving end at full width. Player slots
+# and left/right boxes below describe rotation only.
+SERVICE_AREA_BOUNDS_FT = {
+    "A": (0.0, CourtGeometry.WIDTH_FT, _NVZ_NEAR_Y, CourtGeometry.LENGTH_FT),
+    "B": (0.0, CourtGeometry.WIDTH_FT, 0.0, _NVZ_FAR_Y),
+}
+
 SERVICE_QUADRANT_BOUNDS_FT: Dict[Tuple[str, str], Tuple[float, float, float, float]] = {
     # Near team (Team A) facing North (Y -> 0): player's Right is +X, Left is -X
     ("A", "RIGHT"): (_HALF_W, CourtGeometry.WIDTH_FT, _NVZ_NEAR_Y, CourtGeometry.LENGTH_FT),

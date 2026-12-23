@@ -1,0 +1,268 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_a4798fecae0d487af3623a52.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 2,
+  "events": [
+    {
+      "frame_idx": 225,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 2
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "automatic_doubles",
+  "score_review_version": 2,
+  "timeline_frames": 227,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 225,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+    "rally_window": [
+      53,
+      225
+    ],
+    "serve_landing": {
+      "verified": false,
+      "status": "legal",
+      "calibration_confidence": "limited",
+      "line_margin_ft": 0.45,
+      "nearest_line": "sideline",
+      "line_distance_ft": 4.32,
+      "opening_supported": true,
+      "receiving_team": "A",
+      "basis": "Landing is 4.32 ft from the projected sideline.",
+      "frame_idx": 75
+    },
+    "confidence": 0.0,
+    "supporting_evidence": {
+      "trajectory": 0.0,
+      "bounce": 0.0,
+      "contact": 0.0,
+      "geometry": 0.0,
+      "continuation": 0.0,
+      "dead_ball_confirmed": false,
+      "summary": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear"
+    },
+    "hypothesis_scores": {
+      "NET_FAULT": 0.0,
+      "OUT_OF_BOUNDS": 0.0,
+      "UNRETURNED_WINNER": 0.0,
+      "DOUBLE_BOUNCE": 0.0,
+      "STILL_LIVE": 0.08
+    }
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 225,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+      "rally_window": [
+        53,
+        225
+      ],
+      "serve_landing": {
+        "verified": false,
+        "status": "legal",
+        "calibration_confidence": "limited",
+        "line_margin_ft": 0.45,
+        "nearest_line": "sideline",
+        "line_distance_ft": 4.32,
+        "opening_supported": true,
+        "receiving_team": "A",
+        "basis": "Landing is 4.32 ft from the projected sideline.",
+        "frame_idx": 75
+      },
+      "confidence": 0.0,
+      "supporting_evidence": {
+        "trajectory": 0.0,
+        "bounce": 0.0,
+        "contact": 0.0,
+        "geometry": 0.0,
+        "continuation": 0.0,
+        "dead_ball_confirmed": false,
+        "summary": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear"
+      },
+      "hypothesis_scores": {
+        "NET_FAULT": 0.0,
+        "OUT_OF_BOUNDS": 0.0,
+        "UNRETURNED_WINNER": 0.0,
+        "DOUBLE_BOUNCE": 0.0,
+        "STILL_LIVE": 0.08
+      }
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        53,
+        225
+      ],
+      "events": [
+        {
+          "frame_idx": 56,
+          "timestamp_s": 2.333333,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 6,
+          "pixel": [
+            549.5,
+            135.7
+          ],
+          "upward_reversal": false,
+          "impulse": 2.614,
+          "pose_swing_score": 0.0
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 75,
+          "timestamp_s": 3.125,
+          "court_ft": [
+            15.68,
+            37.34
+          ],
+          "pixel": [
+            876.8,
+            533.6
+          ]
+        },
+        {
+          "frame_idx": 127,
+          "timestamp_s": 5.291667,
+          "kind": "paddle_hit",
+          "team": "A",
+          "player_id": 1,
+          "track_id": 8,
+          "pixel": [
+            750.1,
+            277.6
+          ],
+          "upward_reversal": true,
+          "impulse": 5.188,
+          "pose_swing_score": 1.0
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 166,
+          "timestamp_s": 6.9167,
+          "court_ft": [
+            8.21,
+            8.92
+          ],
+          "pixel": [
+            617.9,
+            246.7
+          ]
+        }
+      ]
+    }
+  ],
+  "rally_state_transitions": [
+    {
+      "frame_idx": 0,
+      "timestamp_s": 0.0,
+      "state": "SERVE_PREPARATION"
+    },
+    {
+      "frame_idx": 53,
+      "timestamp_s": 2.208,
+      "state": "SERVE_CONTACT"
+    },
+    {
+      "frame_idx": 54,
+      "timestamp_s": 2.25,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 56,
+      "timestamp_s": 2.333,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 57,
+      "timestamp_s": 2.375,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 75,
+      "timestamp_s": 3.125,
+      "state": "GROUND_BOUNCE"
+    },
+    {
+      "frame_idx": 76,
+      "timestamp_s": 3.167,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 127,
+      "timestamp_s": 5.292,
+      "state": "PADDLE_CONTACT"
+    },
+    {
+      "frame_idx": 128,
+      "timestamp_s": 5.333,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 166,
+      "timestamp_s": 6.917,
+      "state": "GROUND_BOUNCE"
+    },
+    {
+      "frame_idx": 167,
+      "timestamp_s": 6.958,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 221,
+      "timestamp_s": 9.208,
+      "state": "POSSIBLE_RALLY_ENDING"
+    },
+    {
+      "frame_idx": 226,
+      "timestamp_s": 9.417,
+      "state": "DEAD_BALL"
+    }
+  ],
+  "multipass_diagnostics": {
+    "passes_executed": [
+      "Pass 1: perception_telemetry_reused",
+      "Pass 2: candidate_window_and_uncertainty_scan",
+      "Pass 3: targeted_highres_roi_replay",
+      "Pass 4: forward_backward_trajectory_physics",
+      "Pass 5: rule_and_evidence_validation",
+      "Pass 6: rally_timeline_and_state_machine"
+    ],
+    "scoring_time_s": 0.1439,
+    "physics_3d_time_s": 0.0004,
+    "state_machine_time_s": 0.005,
+    "total_analysis_time_s": 0.1673,
+    "peak_rss_mb": 1076.6,
+    "replay_cache": {
+      "hits": 0,
+      "misses": 0,
+      "cached_frames": 0
+    }
+  },
+  "inference_device": "cpu"
+}

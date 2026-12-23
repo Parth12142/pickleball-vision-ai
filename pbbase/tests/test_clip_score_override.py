@@ -197,7 +197,7 @@ def test_changing_the_starting_server_rechecks_a_side_out_inferred_from_the_next
         {"frame_idx": 4, "winner_team": "B", "source": "inferred", "serve_team": "A",
          "reason": "Side-out inferred from Team B serving next at frame 8",
          "inferred_from_next_serve": True, "review_reason": "REVIEW",
-         "next_serve": {"frame_idx": 8, "team": "B"}},
+         "next_serve": {"frame_idx": 8, "team": "B", "verified_flight": True}},
     ]}
     edited = review.normalize_events(review.editable_events(saved), saved, 0, 12)
     assert edited[0]["winner_team"] is None

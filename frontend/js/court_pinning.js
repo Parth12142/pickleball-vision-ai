@@ -1,3 +1,5 @@
+import {bindScoreSetup} from './score-setup.js';
+
 /**
  * court_pinning.js — Interactive 4-Point Court Calibration & Pinning Workbench
  * Allows users to visually pin, drag, and fine-tune 4 USAP baseline court corners
@@ -46,6 +48,15 @@ export class CourtPinningWorkbench {
     this.homographyMatrix = null;
     this.pollInterval = null;
 
+    const slot = document.getElementById("calib-opening-slot");
+    if (slot) {
+      const panel = document.getElementById("clip-opening-options").cloneNode(true);
+      for (const node of [panel, ...panel.querySelectorAll("[id]")]) {
+        node.id = node.id.replace(/^clip-/, "calib-");
+      }
+      slot.replaceChildren(panel);
+      this.opening = bindScoreSetup(panel, [document.getElementById("btn-calib-run-pipeline")]);
+    }
     this.bindEvents();
     this.loadClipsList().then(() => {
       this.loadClipCalibration(this.activeClip);
@@ -82,6 +93,7 @@ export class CourtPinningWorkbench {
   }
 
   async loadClipCalibration(clipName) {
+    if (this.activeClip !== clipName) this.opening?.reset();
     this.activeClip = clipName;
     this.imageLoaded = false;
     this.setLoading(true, `Loading frame 0 for ${clipName}...`);
@@ -608,11 +620,16 @@ export class CourtPinningWorkbench {
   }
 
   async triggerPipelineRun() {
-    const btn = document.getElementById("btn-calib-run-pipeline");
-    if (btn) btn.disabled = true;
+    const clip = this.activeClip;
+    const score = this.opening.read();
+    this.opening.setBusy(true);
 
     // First ensure calibration is saved
     await this.saveCalibration();
+    if (clip !== this.activeClip) {
+      this.opening.setBusy(false);
+      return;
+    }
 
     const hud = document.getElementById("pipeline-progress-hud");
     const hudStatus = document.getElementById("pipeline-hud-status");
@@ -627,8 +644,9 @@ export class CourtPinningWorkbench {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clip: this.activeClip || "upload_4080cb970764ace81f9c7810.mp4",
+          clip,
           multiscale: true,
+          ...score,
         }),
       });
 
@@ -636,33 +654,32 @@ export class CourtPinningWorkbench {
       if (!data.ok && res.status !== 202) {
         alert(data.error || "Could not start pipeline run.");
         if (hud) hud.style.display = "none";
-        if (btn) btn.disabled = false;
+        this.opening.setBusy(false);
         return;
       }
 
       // Poll pipeline status
-      this.pollPipelineStatus();
+      this.pollPipelineStatus(clip);
     } catch (err) {
       alert(`Failed to start pipeline: ${err.message}`);
       if (hud) hud.style.display = "none";
-      if (btn) btn.disabled = false;
+      this.opening.setBusy(false);
     }
   }
 
-  pollPipelineStatus() {
+  pollPipelineStatus(clip) {
     if (this.pollInterval) clearInterval(this.pollInterval);
 
     const hud = document.getElementById("pipeline-progress-hud");
     const hudStatus = document.getElementById("pipeline-hud-status");
     const hudBar = document.getElementById("pipeline-hud-bar");
-    const btn = document.getElementById("btn-calib-run-pipeline");
 
     this.pollInterval = setInterval(async () => {
       try {
-        const res = await fetch("/api/pipeline-status");
+        const res = await fetch(`/api/pipeline-status?clip=${encodeURIComponent(clip)}`);
         const status = await res.json();
 
-        if (status.running) {
+        if (status.running || status.queued) {
           if (hudStatus) hudStatus.textContent = status.status || "Processing...";
           if (hudBar) hudBar.style.width = `${Math.max(20, status.progress_pct || 40)}%`;
         } else if (status.status === "completed") {
@@ -671,12 +688,13 @@ export class CourtPinningWorkbench {
           if (hudBar) hudBar.style.width = "100%";
           if (hudStatus) hudStatus.textContent = `Analysis Completed! (${status.result.frames_processed} frames, ${status.result.processing_fps} FPS)`;
 
-          this.showToast(`Pipeline completed! Court RMSE: ${status.result.court_rmse_ft} ft. Reloading preview...`);
+          const call = status.result.score_call || "Score pending";
+          this.showToast(status.result.score_pending_review ? `${call} · Provisional` : call);
 
           setTimeout(() => {
             if (hud) hud.style.display = "none";
-            if (btn) btn.disabled = false;
-            if (this.onPipelineCompleted) {
+            this.opening.setBusy(false);
+            if (clip === this.activeClip && this.onPipelineCompleted) {
               this.onPipelineCompleted(status.result);
             }
           }, 1200);
@@ -684,7 +702,7 @@ export class CourtPinningWorkbench {
           clearInterval(this.pollInterval);
           this.pollInterval = null;
           if (hudStatus) hudStatus.textContent = `Error: ${status.error}`;
-          if (btn) btn.disabled = false;
+          this.opening.setBusy(false);
         }
       } catch {
         // ignore network hiccup during poll

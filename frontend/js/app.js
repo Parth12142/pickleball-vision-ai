@@ -13,7 +13,7 @@ import {
   PickleballBgAnimator,
   AuthPaddleDuelAnimator
 } from "./court_canvas.js";
-import { CourtPinningWorkbench } from "./court_pinning.js";
+import { CourtPinningWorkbench } from "./court_pinning.js?v=score-setup";
 
 const UPCOMING_PAGES = {
   "ai-coach": {
@@ -27,13 +27,13 @@ const UPCOMING_PAGES = {
     ]
   },
   scoring: {
-    badge: "COMING SOON • USAP RULEBOOK ENGINE",
-    title: "AUTOMATED USAP 0-0-2 SCORING",
-    desc: "Autonomous tournament point-counting state machine tracking Side-Out rotations, Server #1 / Server #2 transitions, Left/Right court swaps, and the Two-Bounce rule in real time.",
+    badge: "COMING SOON • SERVE TRACKING",
+    title: "RALLY SCORING & SERVE TRACKING",
+    desc: "Enter the opening score, serving team and doubles server number. Follow points and changes of serve as rallies finish.",
     specs: [
       { tag: "RULE 4.A", title: "Two-Bounce Verification", text: "Verifies serve bounce and return bounce before allowing any volley." },
       { tag: "SIDE-OUT FSM", title: "3-Number Score Call", text: "Automatically updates [Serving - Receiving - Server #] after every rally." },
-      { tag: "SERVER ROTATION", title: "Left / Right Court Check", text: "Tracks P1–P4 positions to flag wrong-server or wrong-court faults." }
+      { tag: "SERVER ROTATION", title: "Serving Team", text: "Tracks who serves from the opening score and rally results. Either receiving box is accepted." }
     ]
   },
   "line-var": {
@@ -161,9 +161,8 @@ class PickleballWebsiteApp {
           this.heroVideoEl.play().catch(() => {});
         }
         const clipStem = result.clip ? result.clip.replace(/\.[^.]+$/, "") : this.activeClipKey;
-        const activeMeta = CLIPS_DATA[clipStem] || CLIPS_DATA[this.activeClipKey];
-        const scoreStr = activeMeta ? activeMeta.scoreCall : "8 - 6 - 2";
-        this.setText("demo-score-call", `USAP Score: ${scoreStr} (Verified RMSE: ${result.court_rmse_ft} ft)`);
+        const scoreStr = result.score_call || "Score pending";
+        this.setText("demo-score-call", result.score_pending_review ? `${scoreStr} · Provisional` : scoreStr);
         this.setText("demo-ball-tracked", `${result.ball_detect_pct}% frames tracked (${result.frames_processed}f)`);
         this.loadRealTelemetry(clipStem);
       }

@@ -1,0 +1,1847 @@
+[
+  {
+    "clip": "upload_a5092de89618c461055d9db3.mp4",
+    "labels": [
+      {
+        "frame_idx": 252,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 242,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          242
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_2eef4ffd68f1417cc9d25549.mp4",
+    "labels": [
+      {
+        "frame_idx": 323,
+        "winner_team": "B",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 330,
+        "winner_team": "B",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          0,
+          330
+        ],
+        "prediction_basis": "Ball bounced in bounds at frame 320 and exited unreturned on Team A's side at frame 330."
+      }
+    ]
+  },
+  {
+    "clip": "upload_2d4426b93bf7b83601b1d1db.mp4",
+    "labels": [
+      {
+        "frame_idx": 179,
+        "winner_team": "B",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 179,
+        "winner_team": "B",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          60,
+          179
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_2593de01c584f778e96db066.mp4",
+    "labels": [
+      {
+        "frame_idx": 137,
+        "winner_team": "B",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 137,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+        "rally_window": [
+          0,
+          137
+        ],
+        "last_detected_hit": [
+          107,
+          "A",
+          1
+        ],
+        "hits": [
+          [
+            5,
+            "B",
+            4
+          ],
+          [
+            60,
+            "B",
+            3
+          ],
+          [
+            79,
+            "A",
+            1
+          ],
+          [
+            100,
+            "B",
+            4
+          ],
+          [
+            107,
+            "A",
+            1
+          ]
+        ],
+        "bounces": [
+          [
+            53,
+            [
+              9.14,
+              8.09
+            ],
+            true
+          ]
+        ],
+        "gaps": [
+          [
+            11,
+            11
+          ],
+          [
+            25,
+            29
+          ],
+          [
+            57,
+            57
+          ],
+          [
+            76,
+            77
+          ],
+          [
+            101,
+            102
+          ],
+          [
+            105,
+            106
+          ],
+          [
+            110,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            132,
+            132
+          ],
+          [
+            136,
+            136
+          ]
+        ],
+        "low_signal": true,
+        "hypotheses": [],
+        "serve_landing": {
+          "verified": false,
+          "status": "unknown",
+          "calibration_confidence": "low",
+          "line_margin_ft": 0.95,
+          "nearest_line": null,
+          "line_distance_ft": null,
+          "opening_supported": false,
+          "basis": "The opening flight and server\u2019s court half could not be established.",
+          "frame_idx": 53
+        }
+      }
+    ]
+  },
+  {
+    "clip": "upload_8510c2b6818e3845554bfa2b.mp4",
+    "labels": [
+      {
+        "frame_idx": 457,
+        "winner_team": "B",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 457,
+        "winner_team": "B",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          0,
+          457
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_04f205e5a8fe9433eb204275.mp4",
+    "labels": [
+      {
+        "frame_idx": 208,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 208,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          208
+        ],
+        "prediction_basis": "Ball sustained an outward exit beyond the court boundary on Team A's side at frame 208."
+      }
+    ]
+  },
+  {
+    "clip": "upload_ee06450d7f3d30ee0d059824.mp4",
+    "labels": [
+      {
+        "frame_idx": 142,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 142,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          146
+        ],
+        "net_mesh_contact": true,
+        "prediction_basis": "The near shot reached the tape, the net recoiled and the ball rolled back."
+      }
+    ]
+  },
+  {
+    "clip": "upload_c9e1de5a7665ec3ad295242e.mp4",
+    "labels": [
+      {
+        "frame_idx": 204,
+        "winner_team": "B",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 204,
+        "winner_team": "B",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          204
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_7ade1dd83408271805f887bd.mp4",
+    "labels": [
+      {
+        "frame_idx": 127,
+        "winner_team": "A",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 127,
+        "winner_team": "A",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          127
+        ],
+        "prediction_basis": "Ball stopped near the net on Team B's side at frame 127 with no observed return."
+      }
+    ]
+  },
+  {
+    "clip": "upload_33486cc2a02d77c1740fefd9.mp4",
+    "labels": [
+      {
+        "frame_idx": 170,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 170,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          170
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_1b99ba4860572ffa45912de4.mp4",
+    "labels": [
+      {
+        "frame_idx": 125,
+        "winner_team": "A",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 125,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked near the net, but contact and the rally ending were unclear",
+        "rally_window": [
+          48,
+          125
+        ],
+        "last_detected_hit": [
+          76,
+          "B",
+          4
+        ],
+        "hits": [
+          [
+            76,
+            "B",
+            4
+          ]
+        ],
+        "bounces": [
+          [
+            67,
+            [
+              5.21,
+              6.04
+            ],
+            true
+          ],
+          [
+            91,
+            [
+              7.15,
+              19.62
+            ],
+            true
+          ]
+        ],
+        "gaps": [
+          [
+            0,
+            47
+          ],
+          [
+            90,
+            90
+          ],
+          [
+            99,
+            99
+          ],
+          [
+            108,
+            108
+          ],
+          [
+            113,
+            113
+          ]
+        ],
+        "low_signal": true,
+        "hypotheses": [],
+        "serve_landing": {
+          "verified": false,
+          "status": "legal",
+          "calibration_confidence": "low",
+          "line_margin_ft": 1.46,
+          "nearest_line": "centerline",
+          "line_distance_ft": 4.79,
+          "opening_supported": true,
+          "receiving_team": "B",
+          "basis": "Landing is 4.79 ft from the projected centerline.",
+          "frame_idx": 67
+        }
+      }
+    ]
+  },
+  {
+    "clip": "upload_33262028c3330c538b491fb0.mp4",
+    "labels": [
+      {
+        "frame_idx": 151,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 151,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          151
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_f8a0619137bb124e8d25c070.mp4",
+    "labels": [
+      {
+        "frame_idx": 468,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 445,
+        "winner_team": "B",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          25,
+          445
+        ],
+        "last_detected_hit": [
+          418,
+          "B",
+          4
+        ],
+        "hits": [
+          [
+            25,
+            "B",
+            3
+          ],
+          [
+            48,
+            "A",
+            2
+          ],
+          [
+            80,
+            "B",
+            3
+          ],
+          [
+            94,
+            "A",
+            2
+          ],
+          [
+            155,
+            "A",
+            2
+          ],
+          [
+            162,
+            "A",
+            2
+          ],
+          [
+            182,
+            "B",
+            3
+          ],
+          [
+            227,
+            "B",
+            3
+          ],
+          [
+            302,
+            "A",
+            2
+          ],
+          [
+            309,
+            "A",
+            2
+          ],
+          [
+            393,
+            "A",
+            1
+          ],
+          [
+            410,
+            "A",
+            2
+          ],
+          [
+            418,
+            "B",
+            4
+          ]
+        ],
+        "bounces": [
+          [
+            41,
+            [
+              17.11,
+              37.28
+            ],
+            true
+          ],
+          [
+            71,
+            [
+              13.03,
+              6.56
+            ],
+            true
+          ],
+          [
+            437,
+            [
+              12.65,
+              40.39
+            ],
+            true
+          ],
+          [
+            468,
+            [
+              19.03,
+              47.23
+            ],
+            true
+          ]
+        ],
+        "gaps": [
+          [
+            0,
+            18
+          ],
+          [
+            34,
+            34
+          ],
+          [
+            49,
+            49
+          ],
+          [
+            73,
+            74
+          ],
+          [
+            86,
+            86
+          ],
+          [
+            93,
+            93
+          ],
+          [
+            102,
+            102
+          ],
+          [
+            163,
+            164
+          ],
+          [
+            181,
+            181
+          ],
+          [
+            189,
+            190
+          ],
+          [
+            200,
+            214
+          ],
+          [
+            228,
+            228
+          ],
+          [
+            248,
+            249
+          ],
+          [
+            251,
+            251
+          ],
+          [
+            258,
+            261
+          ],
+          [
+            274,
+            280
+          ],
+          [
+            303,
+            305
+          ],
+          [
+            310,
+            311
+          ],
+          [
+            316,
+            317
+          ],
+          [
+            322,
+            322
+          ],
+          [
+            325,
+            336
+          ],
+          [
+            346,
+            348
+          ],
+          [
+            351,
+            360
+          ],
+          [
+            391,
+            392
+          ],
+          [
+            428,
+            428
+          ],
+          [
+            446,
+            456
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_2d1edf1f28d8b79c5ce84927.mp4",
+    "labels": [
+      {
+        "frame_idx": 64,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 64,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          64
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_385e41e13aac911851b22d9f.mp4",
+    "labels": [
+      {
+        "frame_idx": 215,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 166,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          172
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_38f1ebe1b77752538c4a6190.mp4",
+    "labels": [
+      {
+        "frame_idx": 339,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 335,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          340
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_72d717e9cfb7bd88e9c7d391.mp4",
+    "labels": [
+      {
+        "frame_idx": 282,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 277,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          277
+        ],
+        "prediction_basis": "Ground bounce detected outside the court at frame 277 (6.6, 48.9 ft) with no return."
+      }
+    ]
+  },
+  {
+    "clip": "upload_2563aa759fd666bf2a53efa5.webm",
+    "labels": [
+      {
+        "frame_idx": 149,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 149,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          149
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_48647026811f9c1d0e28e628.webm",
+    "labels": [
+      {
+        "frame_idx": 157,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 157,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          157
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_5eb5a43d5266f0e08af1d507.webm",
+    "labels": [
+      {
+        "frame_idx": 88,
+        "winner_team": "A",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 87,
+        "winner_team": "A",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          87
+        ],
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_bd3fa8bc513273bb711d33a8.webm",
+    "labels": [
+      {
+        "frame_idx": 146,
+        "winner_team": "B",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 146,
+        "winner_team": "B",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          40,
+          146
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_69071a50a64a8bb4d3c2bcc0.webm",
+    "labels": [
+      {
+        "frame_idx": 203,
+        "winner_team": "A",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 203,
+        "winner_team": "A",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          0,
+          203
+        ],
+        "prediction_basis": "Ball bounced in bounds at frame 191 and exited unreturned on Team B's side at frame 203."
+      }
+    ]
+  },
+  {
+    "clip": "upload_98bb1f4f37692e6446155660.webm",
+    "labels": [
+      {
+        "frame_idx": 180,
+        "winner_team": "A",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 180,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: rally ending could not be determined",
+        "rally_window": [
+          0,
+          180
+        ],
+        "last_detected_hit": [
+          150,
+          "B",
+          4
+        ],
+        "hits": [
+          [
+            20,
+            "B",
+            4
+          ],
+          [
+            75,
+            "B",
+            4
+          ],
+          [
+            150,
+            "B",
+            4
+          ]
+        ],
+        "bounces": [
+          [
+            37,
+            [
+              17.08,
+              38.91
+            ],
+            true
+          ],
+          [
+            65,
+            [
+              3.31,
+              9.68
+            ],
+            true
+          ],
+          [
+            115,
+            [
+              3.22,
+              10.55
+            ],
+            true
+          ]
+        ],
+        "gaps": [
+          [
+            10,
+            15
+          ],
+          [
+            26,
+            26
+          ],
+          [
+            28,
+            28
+          ],
+          [
+            43,
+            43
+          ],
+          [
+            45,
+            48
+          ],
+          [
+            53,
+            56
+          ],
+          [
+            92,
+            92
+          ],
+          [
+            95,
+            95
+          ],
+          [
+            98,
+            99
+          ],
+          [
+            128,
+            128
+          ],
+          [
+            140,
+            142
+          ],
+          [
+            158,
+            158
+          ],
+          [
+            161,
+            172
+          ]
+        ],
+        "low_signal": true,
+        "hypotheses": [],
+        "serve_landing": {
+          "verified": false,
+          "status": "unknown",
+          "calibration_confidence": "limited",
+          "line_margin_ft": 0.43,
+          "nearest_line": null,
+          "line_distance_ft": null,
+          "opening_supported": false,
+          "basis": "The opening flight and server\u2019s court half could not be established.",
+          "frame_idx": 37
+        }
+      }
+    ]
+  },
+  {
+    "clip": "upload_49adf6d0ecd4436f674c6d22.webm",
+    "labels": [
+      {
+        "frame_idx": 199,
+        "winner_team": "B",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 199,
+        "winner_team": "B",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          0,
+          199
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_8074637c9b0b2b558f9aa2d2.webm",
+    "labels": [
+      {
+        "frame_idx": 427,
+        "winner_team": "B",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 437,
+        "winner_team": "B",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          0,
+          437
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_6f6147dc774941d2bc870e9a.webm",
+    "labels": [
+      {
+        "frame_idx": 132,
+        "winner_team": "A",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 96,
+        "winner_team": "A",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          100
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_d83a4ad057d55f459a46ab23.webm",
+    "labels": [
+      {
+        "frame_idx": 84,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 94,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          94
+        ],
+        "prediction_basis": "Ball sustained an outward exit beyond the court boundary on Team A's side at frame 94."
+      }
+    ]
+  },
+  {
+    "clip": "upload_fc862d6d3565cf6910aab541.webm",
+    "labels": [
+      {
+        "frame_idx": 382,
+        "winner_team": "A",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 382,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+        "rally_window": [
+          0,
+          382
+        ],
+        "last_detected_hit": [
+          266,
+          "A",
+          1
+        ],
+        "hits": [
+          [
+            159,
+            "B",
+            4
+          ],
+          [
+            266,
+            "A",
+            1
+          ]
+        ],
+        "bounces": [
+          [
+            12,
+            [
+              14.39,
+              37.39
+            ],
+            true
+          ],
+          [
+            41,
+            [
+              15.79,
+              5.97
+            ],
+            true
+          ],
+          [
+            64,
+            [
+              14.86,
+              16.57
+            ],
+            true
+          ],
+          [
+            79,
+            [
+              10.16,
+              1.64
+            ],
+            true
+          ],
+          [
+            116,
+            [
+              8.99,
+              3.84
+            ],
+            true
+          ],
+          [
+            177,
+            [
+              3.89,
+              7.82
+            ],
+            true
+          ],
+          [
+            185,
+            [
+              14.99,
+              10.73
+            ],
+            true
+          ],
+          [
+            232,
+            [
+              17.91,
+              7.92
+            ],
+            true
+          ],
+          [
+            237,
+            [
+              16.64,
+              10.39
+            ],
+            true
+          ],
+          [
+            284,
+            [
+              15.51,
+              2.31
+            ],
+            true
+          ],
+          [
+            326,
+            [
+              9.25,
+              2.59
+            ],
+            true
+          ],
+          [
+            355,
+            [
+              13.0,
+              10.17
+            ],
+            true
+          ]
+        ],
+        "gaps": [
+          [
+            0,
+            1
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            7,
+            9
+          ],
+          [
+            17,
+            21
+          ],
+          [
+            63,
+            63
+          ],
+          [
+            71,
+            73
+          ],
+          [
+            145,
+            149
+          ],
+          [
+            155,
+            155
+          ],
+          [
+            162,
+            165
+          ],
+          [
+            178,
+            179
+          ],
+          [
+            181,
+            181
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            204,
+            221
+          ],
+          [
+            231,
+            231
+          ],
+          [
+            238,
+            238
+          ],
+          [
+            267,
+            267
+          ],
+          [
+            278,
+            278
+          ],
+          [
+            323,
+            324
+          ],
+          [
+            327,
+            327
+          ],
+          [
+            360,
+            360
+          ],
+          [
+            379,
+            381
+          ]
+        ],
+        "low_signal": true,
+        "hypotheses": [],
+        "serve_landing": {
+          "verified": false,
+          "status": "unknown",
+          "calibration_confidence": "limited",
+          "line_margin_ft": 0.44,
+          "nearest_line": null,
+          "line_distance_ft": null,
+          "opening_supported": false,
+          "basis": "The opening flight and server\u2019s court half could not be established.",
+          "frame_idx": 12
+        }
+      }
+    ]
+  },
+  {
+    "clip": "upload_3532837dc7aa472bff062a7b.webm",
+    "labels": [
+      {
+        "frame_idx": 104,
+        "winner_team": "A",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 131,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: rally ending could not be determined",
+        "rally_window": [
+          24,
+          131
+        ],
+        "last_detected_hit": [
+          24,
+          "B",
+          3
+        ],
+        "hits": [
+          [
+            24,
+            "B",
+            3
+          ]
+        ],
+        "bounces": [
+          [
+            40,
+            [
+              16.27,
+              37.63
+            ],
+            true
+          ],
+          [
+            69,
+            [
+              16.09,
+              4.65
+            ],
+            true
+          ]
+        ],
+        "gaps": [
+          [
+            0,
+            12
+          ],
+          [
+            29,
+            30
+          ],
+          [
+            44,
+            46
+          ],
+          [
+            48,
+            51
+          ],
+          [
+            83,
+            83
+          ],
+          [
+            99,
+            100
+          ]
+        ],
+        "low_signal": true,
+        "hypotheses": []
+      }
+    ]
+  },
+  {
+    "clip": "upload_f95d7612dc6ed8ab0e52badf.webm",
+    "labels": [
+      {
+        "frame_idx": 238,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 218,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          218
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_08cc9b58893b21a278ba4ea6.webm",
+    "labels": [
+      {
+        "frame_idx": 78,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 75,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          75
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_4324e5784d5bdfa9e66fbea3.webm",
+    "labels": [
+      {
+        "frame_idx": 179,
+        "winner_team": "A",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 179,
+        "winner_team": "A",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          179
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_7d3a51ef28deae30d12a947d.webm",
+    "labels": [
+      {
+        "frame_idx": 158,
+        "winner_team": "A",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 158,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+        "rally_window": [
+          0,
+          158
+        ],
+        "last_detected_hit": [
+          109,
+          "B",
+          3
+        ],
+        "hits": [
+          [
+            52,
+            "B",
+            3
+          ],
+          [
+            82,
+            "A",
+            1
+          ],
+          [
+            103,
+            "B",
+            3
+          ],
+          [
+            109,
+            "B",
+            3
+          ]
+        ],
+        "bounces": [
+          [
+            44,
+            [
+              4.7,
+              2.51
+            ],
+            true
+          ],
+          [
+            74,
+            [
+              14.4,
+              33.41
+            ],
+            true
+          ]
+        ],
+        "gaps": [
+          [
+            0,
+            1
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            13,
+            21
+          ],
+          [
+            25,
+            31
+          ],
+          [
+            39,
+            39
+          ],
+          [
+            65,
+            65
+          ],
+          [
+            68,
+            68
+          ],
+          [
+            105,
+            105
+          ],
+          [
+            126,
+            126
+          ],
+          [
+            137,
+            137
+          ],
+          [
+            147,
+            147
+          ]
+        ],
+        "low_signal": false,
+        "hypotheses": [],
+        "serve_landing": {
+          "verified": false,
+          "status": "unknown",
+          "calibration_confidence": "low",
+          "line_margin_ft": 1.63,
+          "nearest_line": null,
+          "line_distance_ft": null,
+          "opening_supported": false,
+          "basis": "The opening flight and server\u2019s court half could not be established.",
+          "frame_idx": 44
+        }
+      }
+    ]
+  },
+  {
+    "clip": "upload_397c92f8f3c72e35cdd0bd1d.webm",
+    "labels": [
+      {
+        "frame_idx": 162,
+        "winner_team": "A",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 161,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: Missing direct ball observation at contact 161.",
+        "rally_window": [
+          0,
+          161
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true,
+        "last_detected_hit": [
+          107,
+          "B",
+          3
+        ],
+        "hits": [
+          [
+            71,
+            "A",
+            2
+          ],
+          [
+            107,
+            "B",
+            3
+          ]
+        ],
+        "bounces": [
+          [
+            35,
+            [
+              16.87,
+              5.58
+            ],
+            true
+          ],
+          [
+            99,
+            [
+              12.76,
+              14.05
+            ],
+            true
+          ],
+          [
+            124,
+            [
+              11.56,
+              42.88
+            ],
+            true
+          ],
+          [
+            161,
+            [
+              4.16,
+              19.87
+            ],
+            false
+          ]
+        ],
+        "gaps": [
+          [
+            2,
+            2
+          ],
+          [
+            20,
+            24
+          ],
+          [
+            53,
+            54
+          ],
+          [
+            57,
+            59
+          ],
+          [
+            64,
+            67
+          ],
+          [
+            72,
+            73
+          ],
+          [
+            98,
+            98
+          ],
+          [
+            127,
+            127
+          ],
+          [
+            132,
+            132
+          ],
+          [
+            161,
+            161
+          ]
+        ],
+        "rule_review_required": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_792b95062e514016b546a91a.webm",
+    "labels": [
+      {
+        "frame_idx": 219,
+        "winner_team": "B",
+        "reason": "UNRETURNED_WINNER"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 218,
+        "winner_team": "B",
+        "fault_type": "UNRETURNED_WINNER",
+        "reason": "UNRETURNED_WINNER",
+        "rally_window": [
+          0,
+          218
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_d851992ef6358a914bc20eac.mp4",
+    "labels": [
+      {
+        "frame_idx": 284,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 271,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          271
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_3cbe0d732b64ecfa1e72a19c.mp4",
+    "labels": [
+      {
+        "frame_idx": 260,
+        "winner_team": "B",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 247,
+        "winner_team": "B",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          247
+        ],
+        "net_rebound": true,
+        "net_mesh_contact": true
+      }
+    ]
+  },
+  {
+    "clip": "upload_ec972094e3e480cf79ca7e54.mp4",
+    "labels": [
+      {
+        "frame_idx": 93,
+        "winner_team": "A",
+        "reason": "NET_FAULT"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 89,
+        "winner_team": "A",
+        "fault_type": "NET_FAULT",
+        "reason": "NET_FAULT",
+        "rally_window": [
+          0,
+          89
+        ]
+      }
+    ]
+  },
+  {
+    "clip": "upload_98d4b0313e6d6a9084339cca.mp4",
+    "labels": [
+      {
+        "frame_idx": 263,
+        "winner_team": "B",
+        "reason": "OUT_OF_BOUNDS"
+      }
+    ],
+    "decisions": [
+      {
+        "frame_idx": 263,
+        "winner_team": "B",
+        "fault_type": "OUT_OF_BOUNDS",
+        "reason": "OUT_OF_BOUNDS",
+        "rally_window": [
+          0,
+          263
+        ]
+      }
+    ]
+  }
+]

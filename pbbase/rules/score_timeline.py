@@ -2,6 +2,7 @@
 from typing import Any, Dict, List, Optional
 
 from pbbase.rules.match_consistency import infer_outcome_from_next_serve
+from pbbase.rules.player_serve_scoring import infer_scoreboard_transition
 
 NO_RALLY_LABEL = "No rally"
 UNKNOWN_START_REASON = "REVIEW: starting score or serve is unknown"
@@ -16,7 +17,9 @@ def visible_score_call(rule):
 def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List[int],
                          serving_team: str, server_number: Optional[int],
                          scoring: str, events: List[Dict[str, Any]],
-                         highlight_frames: int = 45, *, no_rally: bool = False) -> List[Dict[str, Any]]:
+                         highlight_frames: int = 45, *, no_rally: bool = False,
+                         allow_server_calibration: bool = True,
+                         use_serve_positions: bool = True) -> List[Dict[str, Any]]:
     """Apply supported results provisionally while unresolved calls wait for review.
 
     Teams A/B are fixed camera sides. Each event contains a frame_idx and a
@@ -46,6 +49,7 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
     score = list(starting_score)
     serving = serving_team
     number = server_number if scoring == 'doubles' else None
+    number_locked = (not allow_server_calibration) or scoring != 'doubles'
     event_index = 0
     uncertain = False
     known_start = not any(str(event.get('reason', '')).startswith(UNKNOWN_START_REASON) for event in events)
@@ -54,9 +58,14 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
     last_call = None
     last_event_frame: Optional[int] = None
     audit: List[Dict[str, Any]] = []
+    pending_reset = None
     resolved_frames = set()
     for rule in frame_rules:
         fi = int(rule['frame_idx'])
+        if pending_reset and fi >= pending_reset["frame_idx"]:
+            serving, number = pending_reset["team"], 1
+            audit[-1]["service_restored"] = True
+            pending_reset = None
         while event_index < len(events) and events[event_index]['frame_idx'] <= fi:
             ev = events[event_index]
             if ev.get('same_rally_review_frame') in resolved_frames:
@@ -66,10 +75,109 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
                 continue
             last_event_frame = ev['frame_idx']
             winner = ev.get('winner_team')
+            before = {'score': score.copy(), 'serving_team': serving, 'server_number': number}
             estimated = estimated or ev.get('source') == 'inferred'
             observed_server = ev.get('serve_team')
             next_serve = ev.get('next_serve')
-            if (winner is None and scoring in ('doubles', 'singles') and known_start and not uncertain
+            if not use_serve_positions:
+                # In Clip Lab, rely on the entered opening and rally results.
+                # Stacking and partner movements do not establish a point,
+                # replay, server switch or change of possession.
+                if event_index == 0:
+                    observed_server = serving
+                if (winner is not None or not isinstance(next_serve, dict)
+                        or next_serve.get('tracked_formation') or not next_serve.get('verified_flight')):
+                    next_serve = None
+            is_formation = isinstance(next_serve, dict) and bool(next_serve.get('tracked_formation'))
+            is_let_replay = False
+
+            if (is_formation and scoring in ('doubles', 'singles') and known_start
+                    and ev.get('same_rally_review_frame') is None
+                    and ev.get('source') == 'inferred'):
+                next_frame = next_serve.get('frame_idx')
+                sf = ev.get('serve_formation') or {}
+                curr_setup = sf.get('current')
+                next_setup = sf.get('next')
+                next_ok = (
+                    type(next_frame) is int
+                    and ev['frame_idx'] < next_frame <= last
+                    and (event_index + 1 == len(events)
+                         or next_serve.get('tail_formation')
+                         or events[event_index + 1]['frame_idx'] >= next_frame)
+                )
+                eff_srv_team = observed_server if (uncertain and observed_server in ('A', 'B')) else serving
+                if (next_ok and isinstance(curr_setup, dict) and isinstance(next_setup, dict)
+                        and curr_setup.get('team') == eff_srv_team
+                        and (uncertain or observed_server in (None, serving))):
+                    trans = infer_scoreboard_transition(
+                        curr_setup,
+                        next_setup,
+                        scoring=scoring,
+                        server_number=number,
+                        id_continuity=next_serve.get('continuity'),
+                        allow_self_calibrate=(not number_locked),
+                    )
+                    if trans is not None:
+                        tkind = trans['transition_kind']
+                        cal_num = trans.get('calibrated_prev_server_number')
+                        if tkind == 'LET_REPLAY':
+                            is_let_replay = True
+                            winner = None
+                            ev = {
+                                **ev,
+                                'winner_team': None,
+                                'inferred_from_next_serve': True,
+                                'transition_kind': 'LET_REPLAY',
+                                'review_reason': ev.get('reason', 'REVIEW'),
+                                'reason': trans['reason'],
+                            }
+                            ev.pop('rule_review_required', None)
+                        elif winner is None:
+                            winner = trans['winner_team']
+                            if cal_num in (1, 2) and number != cal_num:
+                                ev = {**ev, 'server_number_calibrated_from': number}
+                                number = cal_num
+                                number_locked = True
+                            ev = {
+                                **ev,
+                                'winner_team': winner,
+                                'inferred_from_next_serve': True,
+                                'transition_kind': tkind,
+                                'review_reason': ev.get('reason', 'REVIEW'),
+                                'reason': trans['reason'],
+                            }
+                            ev.pop('rule_review_required', None)
+                        elif winner == trans['winner_team']:
+                            if cal_num in (1, 2) and number != cal_num:
+                                ev = {**ev, 'server_number_calibrated_from': number}
+                                number = cal_num
+                                number_locked = True
+                            ev = {**ev, 'confirmed_by_next_serve': True, 'transition_kind': tkind}
+                        else:
+                            # Option A (approved): verified player next-serve formation overrides
+                            # a disagreeing inferred ball-fault call for scoreboard progression.
+                            prev_w = winner
+                            prev_r = ev.get('reason')
+                            winner = trans['winner_team']
+                            if cal_num in (1, 2) and number != cal_num:
+                                ev = {**ev, 'server_number_calibrated_from': number}
+                                number = cal_num
+                                number_locked = True
+                            ev = {
+                                **ev,
+                                'winner_team': winner,
+                                'inferred_from_next_serve': True,
+                                'overridden_by_next_serve': True,
+                                'previous_inferred_winner': prev_w,
+                                'previous_inferred_reason': prev_r,
+                                'transition_kind': tkind,
+                                'review_reason': prev_r or 'REVIEW',
+                                'reason': trans['reason'],
+                            }
+                            ev.pop('rule_review_required', None)
+
+            checking = (not is_formation) and winner is not None and isinstance(next_serve, dict) and next_serve.get('tracked_doubles')
+            if ((not is_formation) and (winner is None or checking) and scoring in ('doubles', 'singles') and known_start and not uncertain
                     and not ev.get('rule_review_required') and ev.get('same_rally_review_frame') is None
                     and ev.get('source') == 'inferred' and observed_server == serving
                     and isinstance(next_serve, dict) and (scoring == 'doubles' or not next_serve.get('tracked_doubles'))):
@@ -82,21 +190,47 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
                         number,
                         next_serve,
                         serve_formation=ev.get('serve_formation'),
+                        use_serve_positions=use_serve_positions,
                     )
-                    if inferred is not None:
+                    if inferred and checking:
+                        if winner == inferred[0]:
+                            ev = {**ev, 'confirmed_by_next_serve': True}
+                        else:
+                            winner = None
+                            ev = {**ev, 'winner_team': None, 'rule_review_required': True,
+                                  'reason': f'REVIEW: Tracked next serve suggests Team {inferred[0]}, '
+                                            f'but the rally call favored Team {ev["winner_team"]}.'}
+                    elif inferred is not None:
                         winner, inferred_reason = inferred
                         ev = {**ev, 'winner_team': winner, 'inferred_from_next_serve': True,
                               'review_reason': ev.get('reason', 'REVIEW'),
                               'reason': inferred_reason}
-            if (winner is not None and scoring != 'rally' and ev.get('source') == 'inferred'
-                    and observed_server in ('A', 'B') and observed_server != serving):
+            if (not is_let_replay and winner is not None and scoring != 'rally' and ev.get('source') == 'inferred'
+                    and observed_server in ('A', 'B') and observed_server != serving and not uncertain):
                 winner = None
                 ev = {**ev, 'winner_team': None,
                       'reason': f'REVIEW: Team {observed_server} served but Team {serving} was due to serve'}
-            before = {'score': score.copy(), 'serving_team': serving, 'server_number': number}
-            if winner is None or not known_start:
+            if is_let_replay and known_start:
+                last_state = 'RALLY_REPLAY_LET'
+            elif winner is None or not known_start:
                 uncertain = True
                 last_state = 'RALLY_REVIEW'
+                # A measured side-out can recover service while the point
+                # total remains provisional. Never invent a missing point.
+                reset = ev.get("service_reset")
+                if (scoring == "doubles" and known_start
+                        and (number == 2 or (not use_serve_positions and isinstance(next_serve, dict)
+                             and next_serve.get("verified_flight") and isinstance(reset, dict)
+                             and next_serve.get("frame_idx") == reset.get("frame_idx")
+                             and next_serve.get("team") == reset.get("team")))
+                        and ev.get("source") == "inferred" and isinstance(reset, dict)
+                        and reset.get("previous") == serving
+                        and reset.get("team") == ("A" if serving == "B" else "B")
+                        and type(reset.get("frame_idx")) is int
+                        and last_event_frame < reset["frame_idx"] <= last
+                        and (event_index+1 == len(events)
+                             or reset["frame_idx"] <= events[event_index+1]['frame_idx'])):
+                    pending_reset = reset
             elif scoring == 'rally':
                 score[0 if winner == 'A' else 1] += 1
                 serving = winner
@@ -104,19 +238,27 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
             elif winner == serving:
                 score[0 if winner == 'A' else 1] += 1
                 last_state = 'RALLY_ENDED_POINT'
-            elif scoring == 'doubles' and number == 1:
+            elif scoring == 'doubles' and number == 1 and not (
+                    event_index == 0 and ev.get('source') == 'reviewed' and ev.get('confirmed_side_out')
+                    and ev.get('serve_team') == serving):
                 number = 2
+                number_locked = True
                 last_state = 'RALLY_ENDED_SECOND_SERVER'
             else:
                 serving = winner
                 number = 1 if scoring == 'doubles' else None
+                if scoring == 'doubles':
+                    number_locked = True
                 last_state = 'RALLY_ENDED_SIDE_OUT'
-            if winner is not None and known_start:
+            if (winner is not None or is_let_replay) and known_start:
                 resolved_frames.add(ev['frame_idx'])
             last_call = (winner, ev.get('reason')) if winner is not None and known_start else None
-            audit.append({**ev, 'before': before, 'after': None if winner is None or not known_start else {
-                'score': score.copy(), 'serving_team': serving, 'server_number': number},
-                'state': last_state, 'provisional': uncertain and known_start and winner is not None})
+            after_state = (
+                None if (winner is None and not is_let_replay) or not known_start
+                else {'score': score.copy(), 'serving_team': serving, 'server_number': number}
+            )
+            audit.append({**ev, 'before': before, 'after': after_state,
+                'state': last_state, 'provisional': uncertain and known_start and (winner is not None or is_let_replay)})
             event_index += 1
         if known_start and last_event_frame is not None and fi - last_event_frame >= max(1, highlight_frames):
             last_state = 'RALLY_LIVE'

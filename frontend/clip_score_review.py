@@ -117,10 +117,12 @@ def editable_events(saved):
     return [
         {**{key: entry.get(key) for key in ("frame_idx", "winner_team", "reason", "source")},
          **{key: entry[key] for key in ("same_rally_review_frame", "serve_frame", "serve_team", "next_serve",
-                                       "serve_formation", "inferred_from_next_serve", "review_reason",
+                                       "serve_formation", "service_reset", "inferred_from_next_serve", "review_reason",
                                        "prediction_basis", "rule_review_required", "reviewed_window",
-                                       "prediction_frame_idx") if key in entry},
-         **({"state": entry["state"]} if entry.get("state") == "RALLY_SUPERSEDED_BY_REVIEW" else {})}
+                                       "prediction_frame_idx", "transition_kind", "overridden_by_next_serve",
+                                       "server_number_calibrated_from", "previous_inferred_winner",
+                                       "previous_inferred_reason") if key in entry},
+         **({"state": entry["state"]} if entry.get("state") in ("RALLY_SUPERSEDED_BY_REVIEW", "RALLY_REPLAY_LET") else {})}
         for entry in saved.get("events", []) if "winner_team" in entry
         and not str(entry.get("reason", "")).startswith(UNKNOWN_START_REASON)
     ]
@@ -495,16 +497,18 @@ def predict_rally_calls(telem, decisions):
         next_serve_info = row.get("next_serve")
         sideout_next_serve = (
             isinstance(next_serve_info, dict)
+            and not next_serve_info.get("tracked_formation")
             and next_serve_info.get("team") in ("A", "B")
             and row.get("serve_team") in ("A", "B")
             and next_serve_info.get("team") != row.get("serve_team")
         )
-        if (row["winner_team"] is not None or row.get("rule_review_required") or row.get("rolling_dead_ball")
+        if (row["winner_team"] is not None or row.get("source") in ("reviewed", "manual")
+                or row.get("rule_review_required") or row.get("rolling_dead_ball")
                 or row.get("close_landing") or row.get("net_replay") or frame in linked or sideout_next_serve
                 or (isinstance(next_serve_info, dict) and next_serve_info.get("tracked_doubles"))
                 or row.get("same_rally_review_frame") is not None
                 or (
-                    effective_low_signal
+                    effective_low_signal and not row.get("review_prediction")
                     and (
                         not has_serve_landing
                         or (effective_serve_landing or {}).get("opening_supported") is False
@@ -533,7 +537,16 @@ def predict_rally_calls(telem, decisions):
             and candidates[0]["reason"] == "NET_FAULT"
             and not candidates[0].get("verified")
         )
-        if not candidates or only_unverified_net_gap:
+        replay = row.get("review_prediction")
+        if replay:
+            if (replay.get("reason") not in ("NET_FAULT", "UNRETURNED_WINNER")
+                    or replay.get("winner_team") not in ("A", "B")
+                    or replay.get("frame_idx") not in replay.get("review_replay", {}).get("measured_frames", ())
+                    or any(h["winner_team"] != replay["winner_team"] for h in candidates)):
+                calls.append(row)
+                continue
+            candidates = [replay]
+        elif not candidates or only_unverified_net_gap:
             supported = (effective_serve_landing or {}).get("opening_supported")
             if supported is None and row.get("serve_team"):
                 supported = True
@@ -559,10 +572,10 @@ def predict_rally_calls(telem, decisions):
         if (type(at) is not int or at not in stream or not window[0] <= at <= window[1] + 1
                 or (calls and calls[-1]["frame_idx"] >= at)
                 or (i + 1 < len(decisions) and decisions[i+1]["frame_idx"] <= at)
-                or (choice["reason"] != "SERVE_FAULT" and at < window[1] - tail_margin)):
+                or (not replay and choice["reason"] != "SERVE_FAULT" and at < window[1] - tail_margin)):
             calls.append(row)
             continue
-        if choice["reason"] == "NET_FAULT" and not choice.get("mesh_drop_stop"):
+        if choice["reason"] == "NET_FAULT" and not replay and not choice.get("mesh_drop_stop"):
             span = choice.get("evidence_span") or _measured_gap_span(at, row, ev_match, net_guesses, stream)
             if span:
                 start, end = span
@@ -576,11 +589,27 @@ def predict_rally_calls(telem, decisions):
         promoted = {**row, "frame_idx": at, "winner_team": choice["winner_team"],
                     "fault_type": choice["reason"], "reason": choice["reason"],
                     "prediction_basis": choice.get("basis") or row.get("reason")}
+        playback_end = at
+        if replay:
+            promoted.pop("review_prediction")
+            proof = replay["review_replay"]
+            promoted.update(review_replay=proof, low_signal=False)
+            if proof.get("departure_frame") is not None:
+                promoted["replayed_departure_frame"] = proof["departure_frame"]
+            if choice["reason"] == "NET_FAULT":
+                promoted["net_mesh_contact"] = True
+                if proof.get("second_rebound_frame") is not None:
+                    # Score at the tape, but let Play rally show the drop.
+                    playback_end = proof["net_drop_frame"]
+                    promoted.update(net_rebound=True, replayed_departure_frame=proof["tape_approach_frame"],
+                                    net_drop_frame=playback_end, second_rebound_frame=proof["second_rebound_frame"])
+            else:
+                promoted["observed_in_bounds"] = True
         if (row.get("rally_window") and not row.get("tracking_window")
                 and window[0] <= at < window[1]
-                and choice["reason"] in ("OUT_OF_BOUNDS", "DOUBLE_BOUNCE", "UNRETURNED_WINNER")):
+                and (replay or choice["reason"] in ("OUT_OF_BOUNDS", "DOUBLE_BOUNCE", "UNRETURNED_WINNER"))):
             promoted["tracking_window"] = tuple(window)
-            promoted["rally_window"] = (window[0], at)
+            promoted["rally_window"] = (window[0], playback_end)
         calls.append(promoted)
     return calls
 
@@ -628,11 +657,15 @@ def normalize_events(entries, saved, first, last):
             continue
         if unchanged and frame == old_frame:
             if previous.get("inferred_from_next_serve"):
-                winner = None
-                reason = previous["review_reason"]
+                if previous.get("overridden_by_next_serve"):
+                    winner = previous.get("previous_inferred_winner")
+                    reason = previous.get("previous_inferred_reason") or previous["review_reason"]
+                else:
+                    winner = None
+                    reason = previous["review_reason"]
             events[frame] = {"frame_idx": frame, "winner_team": winner, "reason": reason,
                              "source": previous["source"] or "inferred"}
-            for key in ("next_serve", "serve_formation", "prediction_basis", "rule_review_required"):
+            for key in ("next_serve", "serve_formation", "service_reset", "prediction_basis", "rule_review_required"):
                 if key in previous:
                     events[frame][key] = previous[key]
             continue
@@ -651,10 +684,21 @@ def normalize_events(entries, saved, first, last):
                 raise ValueError("Place a serve review before the outcome of the same rally.")
             events[frame]["same_rally_review_frame"] = linked
     carry_boundaries(entries, original, events, first, last)
+    # Confirming the first rally also confirms its observed change of
+    # service. Keep that transition on subsequent edits of other rallies.
+    for prior in saved.get("events", ()):
+        event = events.get(prior["frame_idx"])
+        if (event and event.get("source") == "reviewed"
+                and prior.get("state") == "RALLY_ENDED_SIDE_OUT"
+                and (prior.get("before") or {}).get("server_number") == 1
+                and prior.get("winner_team") == event.get("winner_team")
+                and prior.get("reason") == event.get("reason")
+                and (prior.get("inferred_from_next_serve") or prior.get("confirmed_side_out"))):
+            event["confirmed_side_out"] = True
     return [events[frame] for frame in sorted(events)]
 
 
-def review_frames(telem, state, events):
+def review_frames(telem, state, events, *, allow_server_calibration=False):
     opening_serve_ok = any(
         not r.get("debug_only") and (r.get("serve_landing") or {}).get("opening_supported")
         for r in serve_landing_reviews(telem)
@@ -675,6 +719,7 @@ def review_frames(telem, state, events):
         frames, score, state["starting_serving_team"], state["starting_server_number"],
         state["score_format"], events, highlight_frames=max(1, round(float(telem.get("fps") or 30) * 2)),
         no_rally=not events and no_rally_detected(telem),
+        allow_server_calibration=allow_server_calibration, use_serve_positions=allow_server_calibration,
     )
     sync_multi_rally_two_bounce(frames, telem.get("bounces", []), audit)
     return frames, audit
@@ -689,7 +734,8 @@ def preview_score(state, events, last):
     if first != last:
         frames.append({"frame_idx": last})
     apply_score_timeline(frames, state["starting_score"], state["starting_serving_team"],
-                         state["starting_server_number"], state["score_format"], events)
+                         state["starting_server_number"], state["score_format"], events,
+                         allow_server_calibration=False, use_serve_positions=False)
     return frames[-1]
 
 
@@ -712,13 +758,18 @@ def with_replayed_bounces(telem, saved):
     markers = None
     for row in saved.get("suggested_outcomes") or ():
         proof = row.get("contact_replay") or {}
-        if (proof.get("kind") != "passing_drive" or not proof.get("landings")
+        updates = (row.get("review_replay") or {}).get("contacts") or []
+        drive = proof.get("kind") == "passing_drive" and proof.get("landings")
+        if ((not drive and not updates)
                 or (row["frame_idx"], row.get("winner_team"), row.get("reason")) not in calls):
             continue
         if markers is None:
             markers = {b["frame_idx"]: b for b in telem.get("bounces", ()) if b.get("is_ground_bounce", True)}
-        markers.pop(proof.get("serve_launch_frame"), None)
-        markers.update({b["frame_idx"]: b for b in proof["landings"]})
+        for contact in updates:
+            markers.pop(contact["frame_idx"], None)
+        if drive:
+            markers.pop(proof.get("serve_launch_frame"), None)
+            markers.update({b["frame_idx"]: b for b in proof["landings"]})
     return telem if markers is None else {**telem, "bounces": [markers[k] for k in sorted(markers)]}
 
 
@@ -863,6 +914,8 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                 detail["hypotheses"] = [{**suggestion, "frame_idx": frame}]
     # Include kitchen review notes even on rallies with a later provisional winner.
     for event in saved.get("suggested_outcomes") or []:
+        if event.get("review_replay"):
+            review_details.setdefault(event["frame_idx"], {})["review_replay"] = event["review_replay"]
         if (event.get("contact_replay") or {}).get("kind") == "passing_drive":
             review_details.setdefault(event["frame_idx"], {})["contact_replay"] = event["contact_replay"]
         if event.get("net_replay"):
@@ -879,19 +932,26 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                 detail["hypotheses"] = [h for h in detail.get("hypotheses", []) if h["reason"] != "SERVE_FAULT"]
     audit = saved.get("events", [])
     if frames is None and not no_rally and state["starting_score"] is not None and state["starting_serving_team"]:
-        frames, audit = review_frames(telem, state, normalize_events(events, saved, stream[0]["frame_idx"], stream[-1]["frame_idx"]))
+        frames, audit = review_frames(
+            telem, state,
+            normalize_events(events, saved, stream[0]["frame_idx"], stream[-1]["frame_idx"]),
+            allow_server_calibration=(saved.get("score_source") == "automatic_doubles"),
+        )
     reasons = {(s["frame_idx"], s.get("winner_team"), s.get("reason")): s["fault_type"]
                for s in saved.get("suggested_outcomes") or [] if s.get("fault_type") in REASONS}
     calls = []
     for event in audit:
-        if not event.get("after") or not event.get("winner_team"):
+        is_let = event.get("state") == "RALLY_REPLAY_LET"
+        if not event.get("after") or (not event.get("winner_team") and not is_let):
             continue
         reason = event.get("reason")
-        key = (event["frame_idx"], event["winner_team"], reason)
+        key = (event["frame_idx"], event.get("winner_team"), reason)
         calls.append({"frame_idx": event["frame_idx"], "before": _spoken_call(event["before"]),
                       "after": _spoken_call(event["after"]), "state": event["state"],
                       "serving_team": event["after"]["serving_team"],
                       "provisional": bool(event.get("provisional")),
+                      **({"inferred_from_next_serve": True} if event.get("inferred_from_next_serve") else {}),
+                      **({"overridden_by_next_serve": True} if event.get("overridden_by_next_serve") else {}),
                       "fault_type": reason if reason in REASONS else reasons.get(key)})
     final = frames[-1] if frames else {}
     score_call = NO_RALLY_LABEL if no_rally else visible_score_call(final)
@@ -919,7 +979,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
 def rerender_review(root, clip, telem, saved, state, frames, audit, *, on_progress=None, changes=()):
     source, _, report, video = paths_for(root, clip)
     revised = {**saved, **state, "events": audit, "score_review_version": 2,
-               "score_source": "automatic_doubles" if saved.get("score_source") == "automatic_doubles" else "rally_events"}
+               "score_source": "rally_events"}
     # Never display stale play states across a manual boundary correction.
     if [e["frame_idx"] for e in audit] == [e["frame_idx"] for e in saved.get("events", [])]:
         apply_play_states(frames, saved.get("rally_state_transitions") or [])

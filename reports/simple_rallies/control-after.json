@@ -1,0 +1,125 @@
+{
+  "cpu_seconds": [
+    5.624294785,
+    5.9080917920000005,
+    5.668399827999998,
+    5.498063398999999,
+    5.551633402999997
+  ],
+  "median_seconds": 5.624294785,
+  "outcomes": {
+    "short": {
+      "winner": "B",
+      "reason": "NET_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "wide": {
+      "winner": "B",
+      "reason": "OUT_OF_BOUNDS",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "double": {
+      "winner": "A",
+      "reason": "DOUBLE_BOUNCE",
+      "score_state": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      }
+    },
+    "second_out": {
+      "winner": "A",
+      "reason": "UNRETURNED_WINNER",
+      "score_state": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      }
+    },
+    "net_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "wrong_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "wide_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "kitchen_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "line_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "legal_serve": {
+      "winner": null,
+      "reason": "REVIEW",
+      "score_state": null
+    }
+  }
+}

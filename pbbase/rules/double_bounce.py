@@ -108,12 +108,12 @@ def detect_unreturned_winner(
         b_tid = (frames[bf].get("ball") or {}).get("track_id")
 
         # Follow the post-bounce trajectory on the SAME track as it moves continuously
-        # away from the net past the baseline (or wide past a sideline).
+        # away from the net past the baseline or wide past a sideline.
         same_track_tail = []
         for f, p in track:
             if f <= bf:
                 continue
-            if elapsed(frames, bf, f, fps) > 0.85:
+            if elapsed(frames, bf, f, fps) > 1.25:
                 break
             f_tid = (frames[f].get("ball") or {}).get("track_id")
             if b_tid is not None and f_tid is not None and f_tid != b_tid:
@@ -128,22 +128,52 @@ def detect_unreturned_winner(
             previous = bf
             continue
 
-        # Check monotonic escape away from the net past the baseline (by >= 3 ft)
+        escape_frame = same_track_tail[-1][0]
+        later_obs = [(f, p) for f, p in track if f > escape_frame]
+
+        # Check monotonic escape away from the net past the baseline (by >= 4.0 ft,
+        # or >= 2.4 ft when the track cleanly terminates past the baseline with no later play)
         monotonic_away = all(
             direction * (q[1] - p[1]) >= -0.25
             for (_, p), (_, q) in zip([(bf, pt), *same_track_tail], same_track_tail)
         )
+        end_beyond_base = direction * (same_track_tail[-1][1][1] - baseline)
         past_baseline = (
-            len(same_track_tail) >= 4
-            and monotonic_away
-            and all(direction * (p[1] - baseline) >= 2.8 for _, p in same_track_tail[-2:])
-            and direction * (same_track_tail[-1][1][1] - baseline) >= 4.0
+            monotonic_away
+            and (
+                (all(direction * (p[1] - baseline) >= 2.8 for _, p in same_track_tail[-2:])
+                 and end_beyond_base >= 4.0)
+                or (not later_obs
+                    and all(direction * (p[1] - baseline) >= 1.8 for _, p in same_track_tail[-2:])
+                    and end_beyond_base >= 2.4)
+            )
         )
-        if not past_baseline:
+        # Symmetric sideline escape: clearly IN bounce away from the net foot escaping
+        # monotonically out past left (x < 0) or right (x > WIDTH) sideline on receiver's half.
+        end_x = same_track_tail[-1][1][0]
+        side_dir = -1 if end_x < 0.0 else (1 if end_x > width else 0)
+        past_sideline = False
+        if not past_baseline and side_dir != 0 and margin <= -0.50 and abs(pt[1] - net) >= 2.2:
+            side_margin_ok = True
+            if b.get("pixel") and court.get("calibrated"):
+                proj_s = _landing_projection(court, b["pixel"])
+                if proj_s is None or _outside_distance(proj_s[0]) > -max(0.35, proj_s[1]):
+                    side_margin_ok = False
+            outward_x = (width - end_x) * (-1) if side_dir == 1 else (-end_x)
+            if side_margin_ok and outward_x >= 0.50 and abs(end_x - pt[0]) >= 2.5:
+                mono_side = all(
+                    side_dir * (q[0] - p[0]) >= -0.20 and _side(q) == receiver
+                    for (_, p), (_, q) in zip([(bf, pt), *same_track_tail], same_track_tail)
+                )
+                if mono_side and (not later_obs or all(
+                    (p[0] < -0.25 if side_dir == -1 else p[0] > width + 0.25) for _, p in later_obs
+                )):
+                    past_sideline = True
+
+        if not (past_baseline or past_sideline):
             previous = bf
             continue
 
-        escape_frame = same_track_tail[-1][0]
         # Verify NO receiver could reach/hit the ball during this escape
         untouched = True
         for f, p in [(bf, pt), *same_track_tail]:
@@ -167,7 +197,6 @@ def detect_unreturned_winner(
             continue
 
         # Reject if any later live play crosses back across the net!
-        later_obs = [(f, p) for f, p in track if f > escape_frame]
         crossed_later = any(
             _side(p) != receiver and abs(p[1] - net) >= 2.5
             for _, p in later_obs
@@ -184,10 +213,12 @@ def detect_unreturned_winner(
             next_f = later_obs[0][0]
             next_tid = (frames[next_f].get("ball") or {}).get("track_id")
             gap_after = elapsed(frames, escape_frame, next_f, fps)
-            barrier_rebound = (
-                (b_tid is None or next_tid != b_tid or gap_after >= 0.25)
-                and all(direction * (p[1] - baseline) >= 1.5 for _, p in later_obs)
+            outside_tail = (
+                all(direction * (p[1] - baseline) >= 1.5 for _, p in later_obs)
+                if past_baseline
+                else all((p[0] < -0.25 if side_dir == -1 else p[0] > width + 0.25) for _, p in later_obs)
             )
+            barrier_rebound = (b_tid is None or next_tid != b_tid or gap_after >= 0.25) and outside_tail
             if not barrier_rebound:
                 previous = bf
                 continue
@@ -368,11 +399,22 @@ def detect_double_bounce(
         if not (0.14 <= dt <= 1.25):
             continue
 
-        # First bounce must be cleanly IN BOUNDS on receiver's half, and second bounce
-        # must also be a live in-court ground bounce (not an unverified out projection
-        # with no tracked receivers).
-        if _outside_distance(p1) > 0.0 or _outside_distance(p2) > 0.0:
+        # First bounce must be cleanly IN BOUNDS on receiver's half.
+        # Second bounce may land in bounds (DOUBLE_BOUNCE) or outside the court lines
+        # on the receiver's half (UNRETURNED_WINNER, e.g., sharp cross-court winner).
+        b1_out = _outside_distance(p1)
+        b2_out = _outside_distance(p2)
+        if b1_out > 0.0:
             continue
+        if b2_out > 0.0:
+            # Strictly require b1 to be well inside the lines (not borderline) before
+            # awarding UNRETURNED_WINNER on an out-of-bounds second bounce.
+            if b1_out > -0.45:
+                continue
+            if b1.get("pixel") and court.get("calibrated"):
+                proj1 = _landing_projection(court, b1["pixel"])
+                if proj1 is None or _outside_distance(proj1[0]) > -max(0.40, proj1[1]):
+                    continue
         receiver = _side(p1)
         if _side(p2) != receiver:
             continue
@@ -499,7 +541,9 @@ def detect_double_bounce(
             continue
 
         winner = _opponent(receiver)
+        fault_kind = "DOUBLE_BOUNCE" if b2_out <= 0.0 else "UNRETURNED_WINNER"
         return f2, winner, {
+            "fault_type": fault_kind,
             "observed_in_bounds": True,
             "first_landing_frame": f1,
             "second_bounce_frame": f2,

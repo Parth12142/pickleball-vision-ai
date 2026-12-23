@@ -358,7 +358,32 @@ def observed_block_deflection(track, bounces, frames, court, projection, fps, pa
     return None
 
 
-def observed_wide_exit(track, bounces, frames, court, projection, fps, path):
+def _unreachable_exit(shot, edge, direction, width, frames, fps):
+    """Confirm the same arc leaves the whole playable area and stays dead."""
+    last, (x, _) = shot[-1]
+    if len(shot) < 3 or (x-edge)*direction < .25*width:
+        return False
+    # Two samples beyond even the near baseline corner, still moving
+    # outward. Reject a gap, camera switch, live ball or player in reach.
+    outside = [(k, p) for k, p in shot if (p[0]-edge)*direction > .10*width]
+    if (len(outside) < 2 or outside[-1][0]-outside[-2][0] > max(2, round(.10*fps))
+            or outside[-1][1][1] <= outside[-2][1][1]):
+        return False
+    for k in range(shot[0][0], last+round(.5*fps)+1):
+        row = frames.get(k)
+        if not row or row.get("camera_cut") or row.get("court_visible") is False or row.get("discontinuity"):
+            return False
+        if k >= outside[0][0]:
+            players = [p for p in row.get("players", []) if p.get("box") and not p.get("is_coasting")]
+            if len(players) != 4 or any((edge-p["box"][2 if direction > 0 else 0])*direction < .06*width
+                                        for p in players):
+                return False
+        if k > last and (row.get("ball") or {}).get("pixel"):
+            return False
+    return True
+
+
+def observed_wide_exit(track, bounces, frames, court, projection, fps, path, *, evidence=None):
     """A near volley clears the tape and flies beyond even the widest sideline.
 
     This is a flight exit, not a projected ground contact. A merely missing
@@ -440,6 +465,10 @@ def observed_wide_exit(track, bounces, frames, court, projection, fps, path):
     post = right if direction > 0 else left
     crossing = next((k for k, (px, _) in shot if (px - post) * direction > 0.07 * width), None)
     if crossing is not None:
+        if evidence is not None and _unreachable_exit(shot, sideline, direction, width, frames, fps):
+            evidence.update(unreachable_exit=True,
+                            prediction_basis="Volley tracked beyond the widest sideline and out of reach. "
+                                             "No ball returned to play.")
         return hitter, crossing, more[-1][0]
     return None
 

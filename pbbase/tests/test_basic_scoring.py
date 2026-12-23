@@ -115,12 +115,13 @@ def test_in_bounds_bounce_past_receivers_requires_a_tracked_exit(ending):
         assert frames[-1]["score_pending_review"]
 
 
-def test_wrong_diagonal_serve_sides_out():
+def test_straight_serve_alone_does_not_change_service():
     telemetry = _clip([[(0, 15, 44), (25, 15, 9), (30, 15, 7)]], [(25, 15, 9)])
     _, decisions, frames, _ = _score(telemetry)
-    assert decisions[0]["fault_type"] == "SERVE_FAULT"
-    assert frames[-1]["score_call"] == "0-0-1"
-    assert frames[-1]["serving_team"] == "B"
+    assert decisions[0]["fault_type"] == "REVIEW"
+    assert decisions[0]["winner_team"] is None
+    assert frames[-1]["score_call"] == "0-0-2"
+    assert frames[-1]["serving_team"] == "A"
 
 
 @pytest.mark.parametrize("lost_at_receiver", [False, True])
@@ -253,7 +254,7 @@ def test_observed_next_serve_resolves_only_an_ambiguous_second_server_rally(auto
                                  "doubles", inferred_timeline_events(decisions))
     assert audit[0]["state"] == ("RALLY_ENDED_SIDE_OUT" if resolved else "RALLY_REVIEW")
     if resolved:
-        assert audit[0]["next_serve"] == {"frame_idx": 78, "team": "B"}
+        assert audit[0]["next_serve"] == {"frame_idx": 78, "team": "B", "verified_flight": True}
         assert audit[0]["after"] == {"score": [0, 0], "serving_team": "B", "server_number": 1}
     assert audit[1]["state"] == "RALLY_REVIEW"
 

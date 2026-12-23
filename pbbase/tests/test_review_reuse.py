@@ -39,7 +39,7 @@ def test_reuploaded_video_reuses_manual_score_and_render_without_tracking(tmp_pa
         raise AssertionError("The reviewed video has already been tracked")
 
     monkeypatch.setattr(serve, "BasePerceptionPipeline", must_not_track)
-    serve.run_pipeline_worker(reupload.name)
+    serve.run_pipeline_worker(reupload.name, rally_score=[4, 2], serving_team="B", server_number=1)
     status = serve.PIPELINE_RESULTS[reupload.name]
     assert status["status"] == "completed", status["error"]
     assert status["current_frame"] == status["total_frames"] == 10

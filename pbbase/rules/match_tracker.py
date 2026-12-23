@@ -3,14 +3,14 @@ match_tracker.py - Week 4 (W4-02, Day 15): Side-Out Tracking & Telemetry Score P
 
 Bridges sequential perception telemetry frames & bounce/hit events with ScoringFSM so
 individual rally clips and full multi-inning rally streams emit per-frame USAP scoreboard states,
-diagonal serve verification status, and terminal side-out / point transitions.
+serve landing status, and terminal side-out / point transitions.
 """
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from pbbase.court.homography import CourtGeometry
 from pbbase.rules.nvz_detector import NVZFootFaultDetector
-from pbbase.rules.scoring_fsm import SERVICE_QUADRANT_BOUNDS_FT, ScoringFSM, ServeContext, SequenceEvent
+from pbbase.rules.scoring_fsm import SERVICE_AREA_BOUNDS_FT, ScoringFSM, ServeContext, SequenceEvent
 from pbbase.rules.two_bounce import TwoBounceEnforcer, infer_serve_start_from_telemetry
 
 
@@ -634,7 +634,7 @@ class MatchScoreTracker:
         """
         Process a full perception telemetry dictionary (from BasePerceptionPipeline) and emit:
           - Per-frame `FrameRuleSnapshot` entries for video overlay rendering.
-          - Initial 0-0-2 state, diagonal serve bounce validation, Two-Bounce status (`W4-03`),
+          - Initial 0-0-2 state, serve landing validation, Two-Bounce status (`W4-03`),
             NVZ kitchen monitoring & foot-faults (`W4-04`), and side-out / score progression.
         """
         stream = telemetry_data.get("telemetry_stream", [])
@@ -697,7 +697,7 @@ class MatchScoreTracker:
         if assume_serve_start and serve_verifiable and first_ground_bounce is not None and first_ground_bounce.get("court_ft"):
             ctx0 = self.fsm.get_serve_context()
             sx, sy = float(first_ground_bounce["court_ft"][0]), float(first_ground_bounce["court_ft"][1])
-            serve_valid = _point_in_bounds(sx, sy, ctx0.target_quadrant_ft)
+            serve_valid = _point_in_bounds(sx, sy, SERVICE_AREA_BOUNDS_FT[ctx0.receiving_team])
             # A serve landing on the kitchen line is a fault. The center,
             # sideline and baseline are otherwise included in the service box.
             if ctx0.receiving_team == "A" and sy <= CourtGeometry.NET_Y_FT + CourtGeometry.NVZ_DEPTH_FT:
@@ -735,7 +735,7 @@ class MatchScoreTracker:
         candidates: List[Tuple[int, str, str, str]] = []
         if serve_valid is False and serve_bounce_frame is not None:
             candidates.append((serve_bounce_frame, self.fsm.receiving_team,
-                               "Serve landed outside the diagonal service court", "SERVE_FAULT"))
+                               "Serve landed outside the receiving service area", "SERVE_FAULT"))
         if tb_enforcer.fault_event is not None:
             fe = tb_enforcer.fault_event
             candidates.append((fe.frame_idx, fe.rally_winner_team or "A", fe.reason, fe.event_type))
@@ -819,13 +819,12 @@ class MatchScoreTracker:
             disp_rcv_box = ctx.target_receiver_box
             disp_srv_id = ctx.active_server_id
             disp_rcv_id = ctx.active_receiver_id
-            disp_quad = ctx.target_quadrant_ft
+            disp_quad = SERVICE_AREA_BOUNDS_FT[ctx.receiving_team]
             if (not transition_applied) and override_serve_box is not None:
                 disp_srv_box = override_serve_box
                 disp_rcv_box = override_serve_box
                 disp_srv_id = self.fsm.teams[ctx.serving_team].player_in_box(override_serve_box)
                 disp_rcv_id = self.fsm.teams[ctx.receiving_team].player_in_box(override_serve_box)
-                disp_quad = SERVICE_QUADRANT_BOUNDS_FT[(ctx.receiving_team, override_serve_box)]
 
             if transition_applied:
                 ev_last = self.fsm.history[-1]
@@ -849,7 +848,7 @@ class MatchScoreTracker:
                     banner = f"{prefix}POINT TEAM {ctx.serving_team}! {ev_last.prev_score_call} -> {ctx.score_call}"
             elif serve_bounce_frame is not None and f_idx < serve_bounce_frame:
                 rally_state = "SERVE_IN_FLIGHT"
-                banner = f"SERVE {ctx.score_call}: {disp_srv_id} ({disp_srv_box}) -> {disp_rcv_id} ({disp_rcv_box})"
+                banner = f"SERVE {ctx.score_call} • Team {ctx.serving_team}"
             else:
                 rally_state = "RALLY_LIVE"
                 if serve_valid is True and first_ground_bounce is not None:
@@ -897,7 +896,8 @@ class MatchScoreTracker:
             "total_frames": len(snapshots),
             "serve_verifiable": serve_verifiable,
             "serve_bounce_frame": serve_bounce_frame,
-            "serve_valid_diagonal": serve_valid,
+            "serve_valid_area": serve_valid,
+            "serve_valid_diagonal": serve_valid,  # Legacy field, now reports the same full-width check.
             "terminal_event_frame": terminal_frame,
             "terminal_fault_type": terminal_fault_type,
             "suggested_outcome": suggested_outcome,

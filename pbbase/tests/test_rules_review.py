@@ -16,15 +16,16 @@ class TestRulesReview(unittest.TestCase):
         result = SavitzkyGolayBounceAnalyzer().analyze_stream(stream, calibrator, 30)
         self.assertIn(5, [b["frame_idx"] for b in result["bounces"]])
 
-    def test_wrong_diagonal_serve_is_fault_only_after_landing(self):
+    def test_straight_serve_is_accepted_after_landing(self):
         telemetry = _make_stream_template(30, bounces=[
             {"frame_idx": 10, "court_ft": [15, 8], "is_ground_bounce": True}])
         result = MatchScoreTracker(ScoringFSM(initial_serving_team="A")).analyze_clip_telemetry(
             telemetry, assume_serve_start=True)
         self.assertIsNone(result["frame_rules"][9]["serve_valid_quadrant"])
-        self.assertFalse(result["frame_rules"][10]["serve_valid_quadrant"])
-        self.assertEqual(result["terminal_fault_type"], "SERVE_FAULT")
-        self.assertEqual(result["fsm_summary"]["serve_context"]["serving_team"], "B")
+        self.assertTrue(result["frame_rules"][10]["serve_valid_quadrant"])
+        self.assertTrue(result["serve_valid_area"])
+        self.assertNotEqual(result["terminal_fault_type"], "SERVE_FAULT")
+        self.assertEqual(result["fsm_summary"]["serve_context"]["serving_team"], "A")
 
     def test_serve_touching_kitchen_line_is_fault(self):
         telemetry = _make_stream_template(30, bounces=[

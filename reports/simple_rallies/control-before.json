@@ -1,0 +1,97 @@
+{
+  "cpu_seconds": [
+    6.010149492,
+    5.917843343000001,
+    5.605326296000001,
+    5.451556780000004,
+    5.339130749999995
+  ],
+  "median_seconds": 5.605326296000001,
+  "outcomes": {
+    "short": {
+      "winner": null,
+      "reason": "REVIEW",
+      "score_state": null
+    },
+    "wide": {
+      "winner": "B",
+      "reason": "OUT_OF_BOUNDS",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "double": {
+      "winner": "A",
+      "reason": "DOUBLE_BOUNCE",
+      "score_state": {
+        "score": [
+          1,
+          0
+        ],
+        "serving_team": "A",
+        "server_number": 2
+      }
+    },
+    "second_out": {
+      "winner": null,
+      "reason": "REVIEW",
+      "score_state": null
+    },
+    "net_serve": {
+      "winner": null,
+      "reason": "REVIEW",
+      "score_state": null
+    },
+    "wrong_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "wide_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "kitchen_serve": {
+      "winner": "B",
+      "reason": "SERVE_FAULT",
+      "score_state": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      }
+    },
+    "line_serve": {
+      "winner": null,
+      "reason": "REVIEW",
+      "score_state": null
+    },
+    "legal_serve": {
+      "winner": null,
+      "reason": "REVIEW",
+      "score_state": null
+    }
+  }
+}

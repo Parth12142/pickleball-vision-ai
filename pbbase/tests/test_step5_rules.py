@@ -15,8 +15,8 @@ from pbbase.tracking.pose_state import extract_pose_cues
     ("A", "LEFT", 5, 34, "legal"),
     ("B", "RIGHT", 5, 8, "legal"),
     ("B", "LEFT", 15, 8, "legal"),
-    ("A", "LEFT", 14, 36, "fault"),
-    ("B", "LEFT", 5, 9, "fault"),
+    ("A", "LEFT", 14, 36, "legal"),
+    ("B", "LEFT", 5, 9, "legal"),
     ("A", "RIGHT", 14, 27, "fault"),
     ("B", "LEFT", 14, 17, "fault"),
     ("B", "RIGHT", 5, -0.5, "review"),
@@ -32,7 +32,7 @@ def test_service_geometry(receiver, box, x, y, expected):
 def test_painted_lines_have_different_legal_meanings(xy, inside):
     check = classify_service_landing("B", "RIGHT", {"court_xy_ft": xy, "uncertainty_ft": 0.3})
     assert check["inside_box"] is inside
-    assert check["status"] == "review"
+    assert check["status"] == ("legal" if xy == [10, 8] else "review")
 
 
 def _frames():
@@ -135,12 +135,12 @@ def test_3d_fault_replaces_linked_ending_once_and_respects_uncertainty():
         result, = _call(_frames(), [], [_ground(9)], fit=fit, rows=rows)
         return result
 
-    fault = classify(12, 0.3)
+    fault = classify(22, 0.3)
     assert (fault["frame_idx"], fault["winner_team"], fault["fault_type"]) == (9, "B", "SERVE_FAULT")
     assert "net_drop_frame" not in fault
-    assert classify(12, 1.0)["rule_review_required"]
-    assert classify(12, 0.3, t=1.2)["rule_review_required"]
-    legal = classify(4, 0.3)
+    assert classify(22, 1.0)["rule_review_required"]
+    assert classify(22, 0.3, t=1.2)["rule_review_required"]
+    legal = classify(12, 0.3)
     assert legal["fault_type"] == "NET_FAULT" and "same_rally_review_frame" not in legal
 
 
@@ -196,7 +196,7 @@ def test_passive_hop_vetoes_reach_hits_and_nonphysical_heights():
 def test_baseline_return_cannot_trigger_unobserved_service_box_fault():
     def fit(frame):
         return {"available": True, "frame_idx": frame, "is_ground_contact_supported": True,
-                "landing_3d": {"court_xy_ft": [15, 10], "uncertainty_ft": 0.3,
+                "landing_3d": {"court_xy_ft": [15, 18], "uncertainty_ft": 0.3,
                                "t_land": 0.45, "vz_land_ft_s": -8.0}}
 
     result, = _call(_frames(), [], [_ground(9)], observed=False, fit=fit)

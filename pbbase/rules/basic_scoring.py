@@ -20,11 +20,17 @@ from pbbase.rules.double_bounce import detect_double_bounce, detect_unreturned_w
 from pbbase.rules.bounce_review import evaluate_double_bounce_review, format_double_bounce_review_note
 from pbbase.rules.contact_replay import replay_ending_contacts, replay_far_endings
 from pbbase.rules.drive_replay import replay_passing_drive
+from pbbase.rules.review_replay import replay_review
 from pbbase.rules.exchange_replay import far_baseline_reception
 from pbbase.rules.general_scoring import OUT_MARGIN_FT, court_team, general_rally_windows, observed_positions, outside_distance
 from pbbase.rules.general_scoring import PENDING_SERVE_REASON, continue_past_serve_review, score_decisions
 from pbbase.rules.lob_recovery import replay_lob_out
-from pbbase.rules.match_consistency import describe_serve_formation, link_service_changes
+from pbbase.rules.match_consistency import (
+    continuous_service_interval,
+    describe_serve_formation,
+    link_formation_service_changes,
+    link_service_changes,
+)
 from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.near_pass import replay_near_pass
 from pbbase.rules.net_dead_ball import far_mesh_runout, far_side_net_fault, low_block_fault, straight_on_net_fault
@@ -38,9 +44,13 @@ from pbbase.rules.rally_boundaries import elapsed, trim_dead_bounces, visible_ne
 from pbbase.rules.rally_feedback import MIN_MATCHING_CLIPS, describe_ending, matching_feedback, observed_feedback_net_winner
 from pbbase.rules.rally_restart import (
     join_continuous_play, opening_serve_from_reception, serve_after_pickup, serve_bounded_windows,
-    without_pickup_reviews,
+    separate_handoffs, without_pickup_reviews,
 )
 from pbbase.rules.score_timeline import UNKNOWN_START_REASON
+from pbbase.rules.ending_evidence import resolve_endings
+from pbbase.rules.out_touch import reconcile_out_touches
+from pbbase.rules.service_sequence import link_unresolved_serves, mark_service_resets, reconcile_serves
+from pbbase.rules.simple_rally import reconcile_simple, resolve_simple
 from pbbase.rules.terminal_flights import rolling_ending, terminal_return
 from pbbase.rules.serve_landing import _landing_projection, serve_landing_suggestion
 from pbbase.rules.shot_replay import direct_pixels, replay_out_shot
@@ -356,6 +366,157 @@ def _omitted_out(track, bounces, frames, court, fps, hits, fault):
     return None
 
 
+def _own_side_net_fault(track, bounces, frames, court, fps, hits):
+    """Detect a verified paddle hit that drops and bounces dead on the hitter's own half.
+
+    Symmetric across Team A (near) and Team B (far). Tolerates a brief 1-2 frame
+    net-tape/mesh occlusion on the same track while requiring:
+      1. A directly observed final paddle hit by team T with no later hit.
+      2. A verified ground bounce landing clearly on T's own side (never crossing
+         >= 2.0 ft into the opponent's half, no opponent touch).
+      3. Direct observation at the bounce (or a <= 2.0 px 1-frame telecine twin).
+      4. No subsequent live cross-net play, PLUS independent dead-ball proof on
+         T's side (a second ground bounce on T's side, or a sustained roll/recoil
+         back away from the net for >= 0.25 s).
+    """
+    if not track or not bounces or not hits or fps <= 0:
+        return None
+    end = track[-1][0]
+    start = track[0][0]
+    net = CourtGeometry.NET_Y_FT
+    win_hits = [
+        h for h in hits
+        if h.get("kind") in ("paddle_hit", "paddle_contact")
+        and h.get("team") in ("A", "B")
+        and start <= int(h["frame_idx"]) < end
+        and h.get("verified") is not False
+    ]
+    if not win_hits:
+        return None
+    hit = win_hits[-1]
+    hf = int(hit["frame_idx"])
+    hitter = hit["team"]
+    # If an earlier hit by the same team occurred without the ball ever visiting the
+    # opponent's half in between, the later contact may be a dead-ball bounce at the
+    # player's feet rather than a new stroke; let replay determine the true first fault.
+    prev_hit = next((h for h in reversed(win_hits[:-1]) if hf - int(h["frame_idx"]) > 0.14 * fps), None)
+    if prev_hit is not None and prev_hit.get("team") == hitter:
+        opp_between = sum(
+            1
+            for f, pt in track
+            if int(prev_hit["frame_idx"]) < f < hf
+            and court_team(pt) != hitter
+            and abs(pt[1] - net) >= 2.5
+        )
+        if opp_between < 2:
+            return None
+    h_row = frames.get(hf, {})
+    h_ball = h_row.get("ball") or {}
+    h_tid = h_ball.get("track_id")
+    if not h_ball.get("pixel") or h_ball.get("interpolated") or h_tid is None:
+        return None
+
+    margin = max(0.8, 2.0 * float(court.get("reprojection_rmse_ft") or 0.0))
+    if margin > 2.5:
+        return None
+
+    # Find ground bounces after the last hit
+    after_bounces = [
+        b for b in bounces
+        if b.get("is_ground_bounce", True) and b.get("court_ft") and hf < int(b["frame_idx"]) <= end
+    ]
+    if not after_bounces:
+        return None
+
+    b1 = after_bounces[0]
+    bf = int(b1["frame_idx"])
+    bx, by = b1["court_ft"]
+    if not (0.0 <= bx <= CourtGeometry.WIDTH_FT and court_team((bx, by)) == hitter and abs(by - net) >= 0.35):
+        return None
+    if elapsed(frames, hf, bf, fps) > 1.5 or elapsed(frames, hf, bf, fps) < 0.12:
+        return None
+
+    # Verify direct observation at bf (or a <= 2.0 px 1-frame telecine twin)
+    b1_px = b1.get("pixel")
+    if not b1_px:
+        return None
+    from pbbase.tracking.bounce_crops import direct as _direct_px
+    direct_bf = _direct_px(frames.get(bf, {}))
+    has_direct_b1 = direct_bf is not None or any(
+        (dp := _direct_px(frames.get(j, {}))) is not None and dist(dp, b1_px) <= 2.0
+        for j in (bf - 1, bf + 1)
+    )
+    if not has_direct_b1:
+        return None
+
+    # Verify same track, no camera cuts, max gap <= 0.16s, and never crossed >= 2.0 ft to opponent side
+    prev_f = hf
+    for f in range(hf + 1, bf + 1):
+        row = frames.get(f, {})
+        if row.get("camera_cut") or row.get("court_visible") is False:
+            return None
+        ball = row.get("ball") or {}
+        if ball.get("net_crossed"):
+            return None
+        px = _direct_px(row)
+        if px is None:
+            continue
+        if ball.get("track_id") != h_tid:
+            return None
+        if elapsed(frames, prev_f, f, fps) > 0.16:
+            return None
+        cft = ball.get("court_ft")
+        if cft and court_team(cft) != hitter and abs(float(cft[1]) - net) >= 2.0:
+            return None
+        if _opponent(hitter) in _player_sides(row, px):
+            return None
+        prev_f = f
+
+    # Require independent dead-ball proof on hitter's own side:
+    # (a) a second ground bounce on hitter's own side, OR
+    # (b) sustained recoil/roll away from the net on hitter's side for >= 0.25s.
+    second_own_b = next(
+        (int(b["frame_idx"]) for b in after_bounces[1:]
+         if court_team(b["court_ft"]) == hitter and abs(b["court_ft"][1] - net) >= 0.5
+         and 0.14 <= elapsed(frames, bf, int(b["frame_idx"]), fps) <= 1.25),
+        None,
+    )
+    away_sign = 1 if hitter == "A" else -1
+    post_pts = [(f, pt) for f, pt in track if f > bf and (frames.get(f, {}).get("ball") or {}).get("track_id") == h_tid]
+    recoil_roll = bool(
+        len(post_pts) >= 5
+        and elapsed(frames, bf, post_pts[-1][0], fps) >= 0.25
+        and away_sign * (post_pts[-1][1][1] - by) >= 2.5
+        and abs(post_pts[-1][1][1] - net) >= 3.5
+        and all(court_team(pt) == hitter for _, pt in post_pts)
+    )
+    if second_own_b is None and not recoil_roll:
+        return None
+    if second_own_b is not None and abs(by - net) < margin:
+        return None
+
+    # Ensure ball NEVER crosses into opponent's live play after bf
+    # (if a second dead bounce occurred on hitter's own side, only guard against
+    # genuine cross-net play >= 3.0 ft into opponent's half rather than a minor
+    # monocular floor-projection jitter right at the net mesh after play stopped).
+    if second_own_b is None and _returned_after_bounce(track, bf, (bx, by), fps):
+        return None
+    if any(
+        court_team(pt) != hitter and abs(pt[1] - net) >= 3.0
+        for f, pt in track if f > bf
+    ):
+        return None
+
+    ev = {
+        "last_touch": hit,
+        "net_drop_frame": bf,
+        "own_side_short_bounce": True,
+    }
+    if second_own_b is not None:
+        ev["second_rebound_frame"] = second_own_b
+    return bf, _opponent(hitter), ev
+
+
 def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_recovered=False, hits=None, extra_evidence=None):
     candidates = []
     recoil = _net_recoil(track, fps) if not gap_recovered else None
@@ -366,6 +527,13 @@ def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_reco
 
     if hits is None:
         hits = paddle_contacts({f: frames[f] for f, _ in track}, bounces, fps)
+
+    own_net = _own_side_net_fault(track, bounces, frames, court, fps, hits)
+    if own_net is not None:
+        nf_frame, nf_winner, nf_ev = own_net
+        candidates.append((nf_frame, nf_winner, "NET_FAULT"))
+        if extra_evidence is not None:
+            extra_evidence[(nf_frame, nf_winner, "NET_FAULT")] = nf_ev
 
     # Check verified unreturned winners (including shots where a dead ball later
     # bounced off a back wall/barrier) BEFORE later dead-ball out bounces can hijack them.
@@ -385,9 +553,10 @@ def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_reco
     )
     if double_bnc is not None:
         db_frame, db_winner, db_ev = double_bnc
-        candidates.append((db_frame, db_winner, "DOUBLE_BOUNCE"))
+        db_fault = db_ev.get("fault_type", "DOUBLE_BOUNCE")
+        candidates.append((db_frame, db_winner, db_fault))
         if extra_evidence is not None:
-            extra_evidence[(db_frame, db_winner, "DOUBLE_BOUNCE")] = db_ev
+            extra_evidence[(db_frame, db_winner, db_fault)] = db_ev
 
     previous = track[0][0] - 1
     for index, bounce in enumerate(bounces):
@@ -427,7 +596,7 @@ def _rally_fault(track, bounces, frames, court, net_projection, fps, *, gap_reco
         if index == 0:
             opening = [(f, p) for f, p in track if f <= frame]
             landing = serve_landing_suggestion(court, bounce, opening, frames, fps)
-            if (landing["status"] == "wrong box"
+            if (landing["status"] == "outside service area"
                     and landing["calibration_confidence"] in {"limited", "low"}
                     and landing["line_distance_ft"] > max(1.25, 2 * landing["line_margin_ft"])
                     and outside_distance(point) <= 0
@@ -508,11 +677,12 @@ def _recover_ending(track, bounces, frames, court, projection, fps, video_path, 
             "replayed_landing_frame": second_bounce, "rebound_frame": rise,
         }
 
-    wide = observed_wide_exit(track, bounces, frames, court, projection, fps, video_path)
+    exit_evidence = {}
+    wide = observed_wide_exit(track, bounces, frames, court, projection, fps, video_path, evidence=exit_evidence)
     if wide is not None:
         departure, crossing, exit_frame = wide
         return (track[-1][0], "B", "OUT_OF_BOUNDS"), {
-            "replayed_departure_frame": departure, "sideline_crossing_frame": crossing,
+            "replayed_departure_frame": departure, "sideline_crossing_frame": crossing, **exit_evidence,
             "wide_exit_frame": exit_frame,
         }
 
@@ -587,7 +757,7 @@ def _unresolved_reason(track, bounces, fps):
 
 
 def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, rally_windows=None,
-                            frame_cache=None):
+                            frame_cache=None, starting_serving_team=None):
     """Return the first serving side and at most one result per observed rally."""
     stream = telemetry["telemetry_stream"]
     frames = {int(frame["frame_idx"]): frame for frame in stream}
@@ -602,13 +772,13 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
         windows, starts, _ = serve_bounded_windows(general_rally_windows(telemetry), observations, frames, fps,
                                                   connected=_connected, contacts=observed_contacts(telemetry))
     if not windows and observations:
-        return _opening_team(frames, observations), []
+        return starting_serving_team or _opening_team(frames, observations), []
 
     ground = sorted((bounce for bounce in telemetry.get("bounces", [])
                      if bounce.get("is_ground_bounce", True) and bounce.get("court_ft")),
                     key=lambda bounce: int(bounce["frame_idx"]))
-    serving = None
-    if windows:
+    serving = starting_serving_team
+    if windows and serving is None:
         start, end = windows[0]
         opening = [(f, p) for f, p in observations if start <= f <= end]
         serving = (starts.get(start) or opening_serve_from_reception(opening, frames, ground, fps)
@@ -752,7 +922,7 @@ def basic_doubles_decisions(telemetry, *, video_path=None, ball_detector=None, r
     return serving, decisions
 
 
-def _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps, frames=None):
+def _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps, frames, contacts):
     """Link a single unresolved rally to an adjacent, directly tracked serve."""
     by_window = {}
     for event in decisions:
@@ -760,8 +930,8 @@ def _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps
             by_window.setdefault(tuple(window), []).append(event)
     for (start, end), (next_start, _) in zip(windows, windows[1:]):
         if (start not in observed_serves or next_start not in observed_serves
-                or (frames and any(frames.get(k, {}).get("camera_cut") for k in range(start, next_start + 1)))
-                or not round(0.25 * fps) <= next_start - end <= round(12 * fps)):
+                or starts[start] == starts[next_start]
+                or not continuous_service_interval(frames, start, end, next_start, contacts, fps)):
             continue
         events = by_window.get((start, end), [])
         if len(events) != 1:
@@ -772,7 +942,7 @@ def _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps
             landing is None or landing["status"] == "legal"
         ):
             event["serve_team"] = starts[start]
-            event["next_serve"] = {"frame_idx": next_start, "team": starts[next_start]}
+            event["next_serve"] = {"frame_idx": next_start, "team": starts[next_start], "verified_flight": True}
             if frames:
                 curr_form = describe_serve_formation(frames, start, starts[start], fps)
                 next_form = describe_serve_formation(frames, next_start, starts[next_start], fps)
@@ -1258,7 +1428,8 @@ def _review_temporal_tails(decisions, frames, telemetry, fps, path, contacts, *,
     return decisions
 
 
-def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, video_path=None, ball_detector=None,
+def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, starting_serving_team=None,
+                      video_path=None, ball_detector=None,
                       review_feedback=None, frame_cache=None, enable_nvz_faults=False, full_bounce_review=False):
     """Use the same independent ending evidence in automatic and configured scoring."""
     if not automatic_doubles and not starting_state_known:
@@ -1316,16 +1487,63 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
         trimmed = trim_dead_bounces(_end_rally_windows(joined, supported), telemetry, frames, fps)
         final = _review_temporal_tails(trimmed, frames, telemetry, fps, video_path, contacts,
                                        full_bounce_review=full_bounce_review)
-        link_service_changes(final, windows, starts, observed_serves, serving, frames, contacts, fps)
+        # A low-confidence opening need not hide a clearly observed ending.
+        # Leave the raw rule decision intact until Clip Lab applies predictions.
+        for row in final:
+            window = row.get("rally_window")
+            if (not window or row.get("winner_team") or not video_path
+                    or any(other is not row and (window[0] <= other["frame_idx"] <= window[1]
+                           or other.get("same_rally_review_frame") == row["frame_idx"]) for other in final)):
+                continue
+            prediction = replay_review(row, telemetry, frames, contacts, fps, video_path)
+            if prediction:
+                row["review_prediction"] = prediction
+        reconcile_simple(final, proposals, supported, fps)
+        resolve_endings(final, frames, telemetry, fps, video_path)
+        reconcile_out_touches(final, frames, telemetry, contacts, fps)
+        # With a supplied opening, only a measured next serve may help
+        # resolve a missing outcome. Partner positions alone cannot change it.
+        if not starting_serving_team:
+            link_service_changes(final, windows, starts, observed_serves, serving, frames, contacts, fps, check_calls=True)
+            link_formation_service_changes(
+                final, windows, starts, observed_serves, serving, frames, contacts, fps,
+                video_path=video_path, allow_tail_formation=True,
+            )
+        elif automatic_doubles:
+            _attach_next_serve_evidence(final, windows, starts, observed_serves, fps, frames, contacts)
+        link_unresolved_serves(final, service_links)
+        mark_service_resets(final, service_links)
         return final
 
     windows, starts, observed_serves = serve_bounded_windows(
         general_rally_windows(telemetry), observed_positions(telemetry), frames, fps, connected=_connected,
         contacts=contacts,
     )
+    windows, service_links, opening = reconcile_serves(
+        windows, starts, frames, fps, use_serve_positions=starting_serving_team is None,
+    )
+    windows, handoffs = separate_handoffs(windows, starts, observed_serves, frames, contacts, fps)
+    service_links.update(handoffs)
+    if starting_serving_team and windows:
+        first = windows[0][0]
+        # An explicit team resolves ownership, but does not prove a serve
+        # occurred if the recording begins in the middle of a rally.
+        if first in starts:
+            starts[first] = starting_serving_team
+    proposals = {}
+    for i, window in enumerate(windows):
+        server = starts.get(window[0]) if window[0] in observed_serves else None
+        limit = windows[i+1][0]-1 if i+1 < len(windows) else max(frames)
+        diagnostics = {}
+        proposals[tuple(window)] = resolve_simple(
+            telemetry, frames, contacts, window, server, fps, video_path=video_path,
+            limit=limit, diagnostics=diagnostics,
+        ) or diagnostics
     serving, supported = basic_doubles_decisions(telemetry, video_path=video_path, ball_detector=ball_detector,
                                                 rally_windows=(windows, starts, observed_serves),
-                                                frame_cache=frame_cache)
+                                                frame_cache=frame_cache, starting_serving_team=starting_serving_team)
+    if not starting_serving_team and opening and windows[0][0] not in starts:
+        serving = opening
     # A verified net pickup can distinguish a handoff from the following
     # serve. Use those same boundaries for configured scores and review.
     for i, decision in enumerate(supported):
@@ -1397,5 +1615,5 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, vi
         window = event.get("rally_window")
         if window and window[0] in starts:
             event.update(serve_frame=window[0], serve_team=starts[window[0]])
-    _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps, frames=frames)
+    _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps, frames, contacts)
     return serving, finish(decisions)

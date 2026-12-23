@@ -1,0 +1,121 @@
+{
+  "label": [
+    {
+      "frame_idx": 162,
+      "winner_team": "A",
+      "reason": "NET_FAULT"
+    }
+  ],
+  "clip": "upload_397c92f8f3c72e35cdd0bd1d.webm",
+  "events": [
+    {
+      "frame_idx": 161,
+      "winner_team": "A",
+      "fault_type": "NET_FAULT",
+      "reason": "NET_FAULT",
+      "net_mesh_contact": true,
+      "net_rebound": true,
+      "rally_window": [
+        0,
+        161
+      ],
+      "tracking_window": [
+        0,
+        178
+      ]
+    }
+  ],
+  "last_detected_hit": [
+    107,
+    "B",
+    3
+  ],
+  "hits": [
+    [
+      71,
+      "A",
+      2
+    ],
+    [
+      107,
+      "B",
+      3
+    ]
+  ],
+  "bounces": [
+    [
+      35,
+      [
+        16.87,
+        5.58
+      ],
+      true
+    ],
+    [
+      99,
+      [
+        12.76,
+        14.05
+      ],
+      true
+    ],
+    [
+      124,
+      [
+        11.56,
+        42.88
+      ],
+      true
+    ],
+    [
+      161,
+      [
+        4.16,
+        19.87
+      ],
+      false
+    ]
+  ],
+  "gaps": [
+    [
+      2,
+      2
+    ],
+    [
+      20,
+      24
+    ],
+    [
+      53,
+      54
+    ],
+    [
+      57,
+      59
+    ],
+    [
+      64,
+      67
+    ],
+    [
+      72,
+      73
+    ],
+    [
+      98,
+      98
+    ],
+    [
+      127,
+      127
+    ],
+    [
+      132,
+      132
+    ],
+    [
+      161,
+      161
+    ]
+  ]
+}

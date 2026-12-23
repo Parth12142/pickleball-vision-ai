@@ -138,7 +138,7 @@ function correctionForm(event, call, onSave, cancel) {
   const reason = element('select');
   reason.append(new Option('Select reason', ''));
   for (const name of timeline.reasons) reason.append(new Option(reasonText(name), name));
-  reason.value = call?.fault_type || event.reason || '';
+  reason.value = call?.fault_type || (timeline.reasons.includes(event.reason) ? event.reason : '');
   reason.required = true;
   const frame = element('input');
   frame.type = 'number';
@@ -196,18 +196,38 @@ export function showRallyCalls(review, teamName, onSave) {
     }
   }
   const rallyEntries = events.filter(e => !groupedEndings.has(e.frame_idx));
-  const firstPrediction = events.find(e => e.source !== 'reviewed' && calls.has(e.frame_idx));
-  if (firstPrediction) jumpToCall(firstPrediction.frame_idx);
+  if (!rallyEntries.length) return;
+  const needsReview = event => event.source !== 'reviewed' || !calls.has(event.frame_idx);
+  const remaining = rallyEntries.filter(needsReview);
+  const active = remaining[0];
+  const progress = element('div', '', 'clip-review-progress');
+  progress.setAttribute('role', 'status');
+  progress.append(element('strong', active ? 'Check each rally' : 'All rallies reviewed'),
+    element('span', (rallyEntries.length - remaining.length) + ' of ' + rallyEntries.length + ' reviewed'));
+  list.append(progress);
+  if (active) jumpToCall(linkedByReview.get(active.frame_idx)?.frame_idx ?? active.frame_idx);
+  const completed = [];
   for (const [index, event] of rallyEntries.entries()) {
     const linkedEnding = linkedByReview.get(event.frame_idx) || null;
     const call = calls.get(event.frame_idx);
     const linkedCall = linkedEnding ? calls.get(linkedEnding.frame_idx) : null;
     const confirmed = event.source === 'reviewed' && call;
     const card = element('article', '', 'clip-call');
+    if (event === active) card.setAttribute('aria-current', 'step');
+    card.setAttribute('aria-label', 'Rally ' + (index + 1));
     const head = element('div', '', 'clip-call-head');
     const rallyWindow = review.rally_windows?.[linkedEnding?.frame_idx ?? event.frame_idx]
       ?? review.rally_windows?.[event.frame_idx];
     function addRallyReplay(actions) {
+      const proof = review.details?.[event.frame_idx]?.review_replay;
+      if (proof && !confirmed) {
+        for (const [field, label] of [['departure_frame', 'Shot'], ['tape_approach_frame', 'Shot'],
+          ['net_drop_frame', 'Net drop'], ['second_rebound_frame', 'Second bounce'], ['low_turn_frame', 'Low contact'],
+          ['exit_frame', 'Ball exit']]) {
+          const f = proof[field];
+          if (Number.isInteger(f)) actions.append(button(label + ' · Frame ' + f, () => jumpToCall(f)));
+        }
+      }
       const replay = review.details?.[event.frame_idx]?.contact_replay;
       if (replay?.kind === 'passing_drive') {
         for (const [i, landing] of replay.landings.entries()) {
@@ -268,7 +288,11 @@ export function showRallyCalls(review, teamName, onSave) {
         card.append(form);
         form.querySelector('select').focus({preventScroll: true});
       };
-      actions.append(button('Serve legal (keep ending)', () => onSave(event, null), true));
+      if (linkedCall) {
+        card.append(element('p', 'Was the serve legal and the rally result correct?'));
+        actions.append(button('Yes, correct', () => onSave(linkedEnding, {confirm: true}, event.frame_idx), true));
+      }
+      actions.append(button('Serve legal (keep ending)', () => onSave(event, null), !linkedCall));
       const editServe = button('Resolve serve', () => openEditor(event, call, editServe));
       const editEnding = button('Fix ending', () => openEditor(linkedEnding, linkedCall, editEnding));
       actions.append(
@@ -292,26 +316,36 @@ export function showRallyCalls(review, teamName, onSave) {
     head.append(element('span', status + ' · Rally ' + (index + 1) + ' · Frame ' + event.frame_idx + ' · ' + time + ' s'));
     if (call) head.append(element('strong', call.before + ' → ' + call.after));
     card.append(head);
-    if (call) {
+    if (call && call.state === 'RALLY_REPLAY_LET') {
+      card.append(element('h3', 'Re-serve · No score change'));
+      card.append(element('p', event.reason || 'Same service box repeated on next serve.'));
+    } else if (call) {
       const result = {RALLY_ENDED_POINT:'Point', RALLY_ENDED_SIDE_OUT:'Side-out',
         RALLY_ENDED_SECOND_SERVER:'Second server'}[call.state];
-      const reason = reasonText(call.fault_type || event.reason);
-      card.append(element('h3', teamName(event.winner_team) + ' wins' + (reason ? ' · ' + reason : '')));
+      const serveVerified = Boolean(call.inferred_from_next_serve || event.inferred_from_next_serve);
+      const faultReason = reasonText(call.fault_type || (serveVerified ? '' : event.reason));
+      const headlineDetail = faultReason || (serveVerified ? result : '');
+      card.append(element('h3', teamName(event.winner_team) + ' wins' + (headlineDetail ? ' · ' + headlineDetail : '')));
       const summary = (result ? result + ' · ' : '') + teamName(call.serving_team) + ' serving';
       card.append(element('p', summary + (call.provisional ? ' · Earlier call unresolved' : '')));
-      if (event.prediction_basis) {
+      if (serveVerified && event.reason) {
+        const evidence = element('details');
+        if (!confirmed) evidence.open = true;
+        evidence.append(element('summary', 'Verified from next serve formation'), element('p', event.reason));
+        card.append(evidence);
+      } else if (event.prediction_basis) {
         const evidence = element('details');
         if (!confirmed) evidence.open = true;
         evidence.append(element('summary', 'Why this call?'), element('p', event.prediction_basis));
         card.append(evidence);
       }
       if (!confirmed) {
-        const prompt = 'Scoreboard updated at Frame ' + event.frame_idx
-          + (reason ? ' (' + reason + ')' : '') + '. Is this call right?';
-        card.append(element('p', prompt));
+        card.append(element('p', 'Scoreboard updated at frame ' + event.frame_idx
+          + '. Is this rally result correct?', 'clip-call-question'));
       }
     } else {
-      card.append(element('h3', 'Winner unclear'), element('p', event.reason?.replace(/^REVIEW: /, '')));
+      card.append(element('h3', 'Who won this rally?'), element('p', event.reason?.replace(/^REVIEW: /, '')),
+        element('p', 'Score held until you choose a winner.'));
     }
     const actions = element('div', '', 'clip-call-actions');
     if (call && !confirmed) {
@@ -341,7 +375,9 @@ export function showRallyCalls(review, teamName, onSave) {
     }));
     addRallyReplay(actions);
     card.append(actions);
-    list.append(card);
+    if (confirmed) completed.push(card);
+    else list.append(card);
   }
-  list.hidden = !rallyEntries.length;
+  list.append(...completed);
+  list.hidden = false;
 }

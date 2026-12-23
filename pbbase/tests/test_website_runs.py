@@ -14,7 +14,7 @@ from frontend.website_runs import index_upload
 def upload(name, payload=b"video"):
     request = SimpleNamespace(
         path="/api/clips/upload", rfile=BytesIO(payload),
-        headers={"Content-Length": str(len(payload)), "X-Filename": quote(name), "X-Auto-Run": "false"},
+        headers={"Content-Length": str(len(payload)), "X-Filename": quote(name)},
         send_json=lambda status, body: (status, body),
     )
     return serve.TournamentUIRequestHandler.do_POST(request)

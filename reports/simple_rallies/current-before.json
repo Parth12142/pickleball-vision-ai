@@ -1,0 +1,95 @@
+{
+  "clip": "upload_21041af2f4365c2e4d2a2062.mp4",
+  "seconds_cpu": 1.00461,
+  "seconds_wall": 1.00211,
+  "windows_matched": 1,
+  "rallies": [
+    {
+      "clip": "upload_21041af2f4365c2e4d2a2062.mp4",
+      "label": {
+        "start_frame": 0,
+        "end_frame": 96,
+        "winner_team": "A",
+        "reason": "NET_FAULT",
+        "verified": true
+      },
+      "status": "review",
+      "last_detected_hit": [
+        83,
+        "B",
+        4
+      ],
+      "hits": [
+        [
+          83,
+          "B",
+          4
+        ]
+      ],
+      "bounces": [
+        [
+          32,
+          [
+            6.05,
+            -6.92
+          ],
+          true
+        ],
+        [
+          88,
+          [
+            6.82,
+            2.0
+          ],
+          true
+        ]
+      ],
+      "gaps": [
+        [
+          0,
+          13
+        ],
+        [
+          56,
+          56
+        ],
+        [
+          68,
+          68
+        ],
+        [
+          70,
+          73
+        ],
+        [
+          94,
+          96
+        ]
+      ],
+      "decision": {
+        "frame_idx": 93,
+        "winner_team": null,
+        "fault_type": "REVIEW",
+        "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+        "rally_window": [
+          0,
+          93
+        ],
+        "low_signal": true,
+        "serve_landing": {
+          "verified": false,
+          "status": "unknown",
+          "calibration_confidence": "low",
+          "line_margin_ft": 1.96,
+          "nearest_line": null,
+          "line_distance_ft": null,
+          "opening_supported": true,
+          "basis": "The landing projects beyond the calibrated court with low local confidence.",
+          "frame_idx": 32
+        },
+        "hypotheses": []
+      }
+    }
+  ],
+  "extras": []
+}

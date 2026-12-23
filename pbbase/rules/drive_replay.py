@@ -7,7 +7,7 @@ from pbbase.rules.contact_replay import _replay
 from pbbase.rules.exchange_replay import stable_near_pair
 from pbbase.rules.match_consistency import describe_serve_formation
 from pbbase.rules.net_recovery import _net_section, _player_sides, net_projection
-from pbbase.rules.player_state import is_doubles_serve_formation
+from pbbase.rules.player_state import is_doubles_serve_formation, resetting, teammate_reach
 from pbbase.rules.serve_landing import _landing_projection
 from pbbase.rules.shot_replay import subsequent_pixels
 from pbbase.rules.verified_faults import classify_service_landing
@@ -46,11 +46,11 @@ def _opening(frames, window, ground, court, projection, fps, path):
                                      dict(court_xy_ft=inside[0], uncertainty_ft=inside[1]))
     if not check or check["status"] != "legal":
         return None
-    # Require the release, a diagonal launch, a real receiving-box rebound
+    # Require the release, a continuous launch, a real receiving-side rebound
     # and a separate return through the net before the final drive.
     flight = sorted(k for k in pixels if launch <= k <= landing)
-    direction = 1 if form["box"] == "odd" else -1
-    if (len(flight) < 7 or any(times[b]-times[a] > .20 or (pixels[b][0]-pixels[a][0])*direction < 0
+    direction = 1 if pixels[landing][0] > pixels[launch][0] else -1
+    if (len(flight) < 7 or any(times[b]-times[a] > .20 or (pixels[b][0]-pixels[a][0])*direction < -diameter
                                for a, b in zip(flight, flight[1:]))
             or pixels[launch][1]-pixels[flight[1]][1] < diameter
             or pixels[landing][1]-pixels[flight[-3]][1] < diameter):
@@ -101,8 +101,13 @@ def _between_defenders(frames, hit, first, second, xy, pixels, times, diameter):
         for player in opponents:
             arms = [arm for t, segments in poses.get(player.get("id"), ()) if abs(times[k]-t) <= .13
                     for arm in segments]
-            if (not arms
-                    or any(_point_to_segment_dist(pt, wrist, tip) < 1.5*diameter for _, wrist, tip in arms)):
+            if not arms:
+                # A missing pose is ambiguous near a defender. Only accept
+                # clear lateral separation even after expanding the box.
+                box = player.get("box")
+                if not box or box[3] <= box[1] or max(box[0]-pt[0], pt[0]-box[2]) <= .45*(box[3]-box[1]):
+                    return False
+            elif any(_point_to_segment_dist(pt, wrist, tip) < 1.5*diameter for _, wrist, tip in arms):
                 return False
     return True
 
@@ -120,7 +125,14 @@ def _skip(frames, window, court, projection, fps, path, hit, first, second, cal)
     if not inside or not outside:
         return None
     (x, y), margin, _ = inside
-    if (not 2*margin < x < Court.WIDTH_FT-2*margin or not 2*margin < y < Court.NET_Y_FT-3
+    # The source replay verifies the painted far baseline. Near that
+    # line require a full ball diameter of visible separation as well.
+    left, right = court["corners_px"][:2]
+    dx, dy = right[0]-left[0], right[1]-left[1]
+    u, v = pixels[first]
+    clearance = ((v-left[1])*dx - (u-left[0])*dy) / max(1., dist(left, right))
+    if (not 2*margin < x < Court.WIDTH_FT-2*margin or not margin < y < Court.NET_Y_FT-3
+            or (y <= 2*margin and clearance <= diameter)
             or outside[0][1] >= -2*outside[1] or not 0 < outside[0][0] < Court.WIDTH_FT
             or not _between_defenders(frames, hit, first, second, (x, y), pixels, times, diameter)):
         return None
@@ -141,9 +153,15 @@ def _skip(frames, window, court, projection, fps, path, hit, first, second, cal)
     if departure is None:
         return None
     a, b = pixels[before[0]], pixels[departure]
-    u, v = pixels[first]
-    if (abs(a[0]-b[0]) < 2*diameter or (u-a[0])*(u-b[0]) >= 0
-            or v-(a[1]+(u-a[0])*(b[1]-a[1])/(b[0]-a[0])) < diameter
+    if abs(a[0]-b[0]) >= 2*diameter:
+        fraction = (u-a[0])/(b[0]-a[0])
+    else:
+        # A drive straight away from the camera has little horizontal
+        # parallax. Use presentation time for the chord in that case.
+        fraction = (times[first]-times[before[0]])/(times[departure]-times[before[0]])
+        if v-b[1] < 2*diameter:
+            return None
+    if (not 0 < fraction < 1 or v-(a[1]+fraction*(b[1]-a[1])) < diameter
             or pixels[second][1]-min(pixels[k][1] for k in hop if times[second]-times[k] <= .2) < .25*diameter
             or any(pixels[k][1] >= pixels[second][1] for k in rise)
             or pixels[second][1]-pixels[rise[-1]][1] < 1.5*diameter):
@@ -156,6 +174,40 @@ def _skip(frames, window, court, projection, fps, path, hit, first, second, cal)
                 for n, (k, landing) in enumerate(((first, inside), (second, outside)), 1)]
     return dict(evidence, kind="passing_drive", first_landing_frame=first, landings=landings,
                 rebound_frame=rise[-1], flight_check=fit)
+
+
+def _backcourt_reset(frames, points, second, end, court, fps):
+    """Allow a dead ball to rebound behind the baseline while players reset."""
+    if end-second > 2.5*fps:
+        return False
+    tap = teammate_reach(frames, second, end, fps)
+    if not tap or not resetting(frames, (tap["frame_idx"], end), fps):
+        return False
+    baseline = max(p[1] for p in court["corners_px"][:2])
+    tail = [k for k, _ in points if k >= second]
+    return (len(tail) >= 5 and tail[-1] >= tap["frame_idx"]
+            and all(k-j <= .25*fps for j, k in zip(tail, tail[1:]))
+            and all(pt[1] < baseline for k in range(second+1, end+1)
+                    if (pt := (frames[k].get("ball") or {}).get("pixel"))))
+
+
+def _returned_opening(row, frames, ground, hit, fps):
+    """A missed serve contact can still be followed by a complete exchange."""
+    launch = row.get("serve_frame")
+    if (launch is None or row.get("serve_team") != "A" or len(ground) != 2
+            or not is_doubles_serve_formation(frames, launch, "A")):
+        return False
+    first, returned = ground
+    f, g = first["frame_idx"], returned["frame_idx"]
+    if (not .35*fps <= f-launch <= 1.5*fps or not .4*fps <= g-f <= 2*fps
+            or not 0 <= first["court_ft"][1] < Court.NET_Y_FT-Court.NVZ_DEPTH_FT
+            or not Court.NET_Y_FT+Court.NVZ_DEPTH_FT < returned["court_ft"][1] < Court.LENGTH_FT
+            or not f < g < hit or not direct(frames[f]) or not direct(frames[g])):
+        return False
+    receiver = any(_player_sides(frames[k], pt) == {"B"} for k in range(f+1, g)
+                   if (pt := direct(frames[k])))
+    return receiver and any(abs(b["court_ft"][1]-Court.NET_Y_FT) <= 2 for k in range(f+1, g)
+                            if direct(frames[k]) and (b := frames[k]["ball"]).get("court_ft"))
 
 
 def replay_passing_drive(row, frames, telemetry, contacts, fps, path):
@@ -179,7 +231,7 @@ def replay_passing_drive(row, frames, telemetry, contacts, fps, path):
     if not hits or hits[-1].get("team") != "A" or hits[-1].get("verified") is False:
         return None
     hit = hits[-1]["frame_idx"]
-    if (not .6*fps <= end-hit <= 2.4*fps or not direct(frames[hit])
+    if (not .6*fps <= end-hit <= 4.6*fps or not direct(frames[hit])
             or not hits[-1].get("upward_reversal") or hits[-1].get("player_id") is None
             or hits[-1].get("track_id") is None or hits[-1].get("timestamp_s") is None):
         return None
@@ -194,15 +246,19 @@ def replay_passing_drive(row, frames, telemetry, contacts, fps, path):
         return None
     points = [(k, pt) for k in range(hit, end+1) if (pt := direct(frames[k]))]
     turns = [k for (_, a), (k, b), (_, c) in zip(points, points[1:], points[2:]) if a[1] < b[1] > c[1]]
-    if len(turns) != 2:
+    if len(turns) < 2:
         return None
-    first, second = turns
-    direction = 1 if points[-1][1][0] > points[0][1][0] else -1
+    first, second = turns[:2]
+    if len(turns) > 2 or end-second > .45*fps:
+        if not _backcourt_reset(frames, points, second, end, court, fps):
+            return None
+        points = [(k, pt) for k, pt in points if k <= second+round(.2*fps)]
+    direction = 1 if direct(frames[second])[0] > points[0][1][0] else -1
     if (not .25*fps <= first-hit <= 1.1*fps or not .25*fps <= second-first <= .95*fps
-            or not 2 <= end-second <= .45*fps
+            or sum(k > second for k, _ in points) < 2
             or sum(k < first and pt[1] < section[0] for k, pt in points) < 3
             or not last_touch(hits, frames, hit-1, second, fps)
-            or any(j-k > max(2, round(.13*fps)) or (b[0]-a[0])*direction < -1
+            or any(j-k > max(2, round(.13*fps)) or (j <= second and (b[0]-a[0])*direction < -1)
                    for (k, a), (j, b) in zip(points, points[1:]))):
         return None
     proof = _skip(frames, window, court, projection, fps, path, hit, first, second,
@@ -211,7 +267,12 @@ def replay_passing_drive(row, frames, telemetry, contacts, fps, path):
         return None
     opening = row.get("serve_landing") or {}
     change = {}
-    if opening.get("status") == "unknown" and not opening.get("opening_supported"):
+    if (opening.get("status") == "unknown" and not opening.get("opening_supported")
+            and opening.get("frame_idx") == ground[0]["frame_idx"]
+            and row["frame_idx"] in (end, opening["frame_idx"])
+            and _returned_opening(row, frames, ground, hit, fps)):
+        proof["observed_return_frame"] = ground[1]["frame_idx"]
+    elif opening.get("status") == "unknown" and not opening.get("opening_supported"):
         if (len(ground) != 3 or opening.get("frame_idx") != ground[0]["frame_idx"]
                 or row.get("serve_team") not in (None, "A") or row.get("rule_checks")
                 or row["frame_idx"] not in (end, opening["frame_idx"])):

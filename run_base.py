@@ -31,6 +31,7 @@ from pbbase.rules.basic_scoring import score_clip_rallies
 from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions
 from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
 from pbbase.tracking.contacts import contact_timeline
+from pbbase.rules.mesh_stall import refine_mesh_stalls
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
 from pbbase.tracking.timing import stream_times
 from scripts.render_broadcast_animation import apply_confirmed_score
@@ -302,8 +303,9 @@ def verify_and_refine_telemetry(
             continue
 
         obs_px = (stream[fi].get("ball") or {}).get("pixel") if 0 <= fi < len(stream) else None
+        is_gap_replay = bool(b.get("occlusion_replay") or b.get("motion_replay"))
         is_ground_ok = (
-            b.get("source") == "bounce_replay"
+            is_gap_replay
             or not (px and 0 <= fi < len(stream))
             or SavitzkyGolayBounceAnalyzer.is_ground_contact(
                 stream,
@@ -315,6 +317,7 @@ def verify_and_refine_telemetry(
                 None,
                 norm_s,
                 fps,
+                calibrator=calibrator if calibrator.result.calibrated else None,
             )
         )
         if not is_ground_ok:
@@ -332,6 +335,11 @@ def verify_and_refine_telemetry(
     # 4. Scoreboard / rally-outcome consistency
     if refined:
         telem["contact_timeline"] = contact_timeline(stream, telem.get("bounces", []), fps)
+    # Recheck suspect ground anchors against the original video before
+    # exporting the trace, building score events or rendering the minimap.
+    if refine_mesh_stalls(telem, telem.get("video_path")):
+        refined = True
+    if refined:
         rule_res = MatchScoreTracker().analyze_clip_telemetry(telem, assume_serve_start=None)
 
     frame_rules = rule_res.get("frame_rules", [])
@@ -657,7 +665,8 @@ def main():
         audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
                                      eff_server_num, args.score_format, events,
                                      highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
-                                     no_rally=score_events is None and not events and no_rally_detected(telem))
+                                     no_rally=score_events is None and not events and no_rally_detected(telem),
+                                     allow_server_calibration=(args.server_number is None))
     score_report_path = os.path.join(os.path.dirname(out_json), f"{stem}_score_review.json")
     with open(score_report_path, "w", encoding="utf-8") as dst:
         json.dump({"video_path": clip_path, "score_format": args.score_format,

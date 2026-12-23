@@ -36,10 +36,12 @@ from pbbase.tracking.ball_continuity import recover_track_continuity
 from pbbase.tracking.stray_ball_filter import filter_stray_court_balls
 from pbbase.tracking.tiled_gap_search import compute_court_tiles, should_run_court_tiles
 from pbbase.tracking.ball_trajectory import BallTrajectoryTracker, get_speed_color
+from pbbase.tracking.bounce_classifier import enrich_turn_poses
 from pbbase.tracking.bounce_detector import BallBounceDetector, SavitzkyGolayBounceAnalyzer
 from pbbase.tracking.bounce_replay import recover_bounces
 from pbbase.tracking.contacts import contact_timeline
 from pbbase.tracking.ball_3d_tracker import Ball3DReconstructor
+from pbbase.tracking.physics_3d import verify_ground_contact_vs_airborne_3d
 from pbbase.data.schema import SCHEMA_VERSION, SCHEMA_PRODUCER
 
 
@@ -589,9 +591,15 @@ class BasePerceptionPipeline:
         )
 
         # =====================================================================
-        # SAVITZKY-GOLAY BOUNCE REFINEMENT & 3D BALLISTIC RECONSTRUCTION
+        # TARGETED POSE ENRICHMENT, SAVITZKY-GOLAY BOUNCE & 3D RECONSTRUCTION
         # =====================================================================
         t_3d_start = time.time()
+        # Run zoomed pose inference around candidate turning points so wrist/paddle
+        # keypoints are frame-exact at impact (eliminates stride=3 pose lag).
+        turn_cands = self.sg_bounce_analyzer.candidate_turn_frames(
+            telemetry_stream, self.court_calibrator, fps=fps
+        )
+        enrich_turn_poses(video_path, telemetry_stream, turn_cands, pose_enricher, window=2)
         sg_analysis = self.sg_bounce_analyzer.analyze_stream(
             telemetry_stream, self.court_calibrator, fps=fps
         )
@@ -615,6 +623,12 @@ class BasePerceptionPipeline:
                              "court_ft": bounce["court_ft"], "height_ft": 0.0,
                              "frame_idx": bounce["frame_idx"], "timestamp_s": frame["timestamp_s"],
                              "interpolated": False}
+            if bounce.get("far_rebound_replay"):
+                # The replay located a real moving center on this frame.
+                # Clear only stale flags left by the missed detection.
+                for key in ("coast_frame", "gap_redetected", "continuity_recovered"):
+                    frame["ball"].pop(key, None)
+                frame["ball"]["far_rebound_replay"] = True
         sg_bounces = sorted(sg_bounces + recovered_bounces, key=lambda bounce: bounce["frame_idx"])
         contacts = contact_timeline(telemetry_stream, sg_bounces, fps)
         telemetry_stream, all_bounces = self.ball_3d_reconstructor.reconstruct_stream(
@@ -624,6 +638,52 @@ class BasePerceptionPipeline:
             contacts=contacts,
             practice_bounces=practice_bounces,
         )
+        # Post-3D sanity check: demote any ground bounce that 3D free-flight proves
+        # was clearly airborne (>= 2.2 ft, ground unsupported) near a player's hitting zone.
+        if self.court_calibrator.result.pose_calibrated and all_bounces:
+            probe_telem = {
+                "telemetry_stream": telemetry_stream,
+                "fps": fps,
+                "effective_fps": fps,
+                "resolution": f"{w}x{h}",
+                "court": {
+                    "calibrated": self.court_calibrator.result.calibrated,
+                    "pose_calibrated": self.court_calibrator.result.pose_calibrated,
+                    "corners_px": [[x, y] for x, y in self.court_calibrator.result.corners_px],
+                },
+            }
+            kept_3d = []
+            demoted_3d = False
+            for b in all_bounces:
+                fi_b = int(b["frame_idx"])
+                if not b.get("is_ground_bounce", True) or not (0 <= fi_b < len(telemetry_stream)):
+                    kept_3d.append(b)
+                    continue
+                px_b = b.get("pixel")
+                near_pl = False
+                if px_b:
+                    for pl in telemetry_stream[fi_b].get("players", []):
+                        pbox = pl.get("box")
+                        if pbox and len(pbox) >= 4 and not pl.get("is_coasting"):
+                            bh = max(20.0, float(pbox[3]) - float(pbox[1]))
+                            if (pbox[0] - 0.55 * bh) <= px_b[0] <= (pbox[2] + 0.55 * bh) and (pbox[1] - 0.35 * bh) <= px_b[1] <= (pbox[3] + 0.15 * bh):
+                                near_pl = True
+                                break
+                if near_pl:
+                    p3d = verify_ground_contact_vs_airborne_3d(probe_telem, fi_b)
+                    if (
+                        p3d.get("available")
+                        and p3d.get("is_clearly_airborne")
+                        and not p3d.get("is_ground_contact_supported")
+                        and float(p3d.get("estimated_height_ft") or 0.0) >= 2.2
+                    ):
+                        telemetry_stream[fi_b]["bounce"] = None
+                        demoted_3d = True
+                        continue
+                kept_3d.append(b)
+            if demoted_3d:
+                all_bounces = kept_3d
+                contacts = contact_timeline(telemetry_stream, all_bounces, fps)
         t_3d_ms = round((time.time() - t_3d_start) * 1000, 1)
 
         # Ensure zero unconfirmed coasting tails or 1-frame isolated flashes survive reconstruction

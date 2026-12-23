@@ -335,6 +335,7 @@ def fit_3d_free_flight(
     pin_end_ground: bool = False,
     pin_start_ground: bool = False,
     optimizer=least_squares,
+    allow_poor_fit_for_comparison: bool = False,
 ) -> Optional[Ballistic3DArc]:
     """Fit a fixed-gravity (`32.174 ft/s^2`) 3D RK4 trajectory to 2D observed pixels `(t, u, v)`.
 
@@ -479,7 +480,9 @@ def fit_3d_free_flight(
         return None
     px_errs = np.hypot(proj_u - u_arr, proj_v - v_arr)
     rmse_px = float(np.sqrt(np.mean(px_errs ** 2)))
-    if not isfinite(rmse_px) or rmse_px > max(28.0, 38.0 * scale):
+    # A competing explanation can have a large finite error. Keep that
+    # residual for model comparison only, never for ordinary flight prediction.
+    if not isfinite(rmse_px) or (not allow_poor_fit_for_comparison and rmse_px > max(28.0, 38.0 * scale)):
         return None
 
     # Compute approximate parameter covariance from full Gauss-Newton Jacobian (data + physical priors)

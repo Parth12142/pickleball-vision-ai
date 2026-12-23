@@ -13,9 +13,11 @@ from __future__ import annotations
 from math import dist
 from typing import Any, Dict, List, Optional, Tuple
 
+import numpy as np
+
 from pbbase.court.homography import CourtGeometry
 from pbbase.rules.rally_boundaries import elapsed
-from pbbase.tracking.timing import observed_pixel
+from pbbase.tracking.timing import observed_pixel, sample_time
 
 
 def is_live_airborne_shot_not_serve_setup(
@@ -179,3 +181,61 @@ def ball_is_rising_return_after_bounce(
             if all(q[1] <= p[1] + 4.0 for (_, p), (_, q) in zip(pts, pts[1:])):
                 return True
     return False
+
+
+def continuous_lob(frames, launch, serving, fps):
+    """Reject a serve candidate at the apex of a single measured flight.
+
+    A slow turn can look stationary on the ground projection even as the
+    image follows a smooth arc. Look both ways in presentation time and
+    require both receivers to remain up by the kitchen.
+    """
+    if fps <= 0:
+        return False
+    radius = max(4, round(.5*fps))
+    first, last = launch-radius, launch+radius
+    samples = []
+    track_id = None
+    heights = []
+    for k in range(first, last+1):
+        row = frames.get(k)
+        if (not row or row.get("camera_cut") or row.get("discontinuity")
+                or row.get("court_visible") is False or row.get("missing_rally")):
+            return False
+        p = observed_pixel(row)
+        ball = row.get("ball") or {}
+        if not p or ball.get("coast_frame") or ball.get("continuity_recovered"):
+            return False
+        if k == first:
+            track_id = ball.get("track_id")
+        if track_id is None or ball.get("track_id") != track_id:
+            return False
+        t = sample_time(row, k, fps)
+        if samples and not 0 < t-samples[-1][0] <= 2.2/fps:
+            return False
+        samples.append((t, *p))
+        receivers = []
+        for player in row.get("players", ()):
+            if player.get("is_coasting") or not player.get("court_ft"):
+                continue
+            depth = player["court_ft"][1] - CourtGeometry.NET_Y_FT
+            if (depth > 0) == (serving == "B"):
+                receivers.append(abs(depth))
+            elif player.get("box"):
+                heights.append(player["box"][3]-player["box"][1])
+        if len(receivers) != 2 or max(receivers) > 12:
+            return False
+    if not heights or min(heights) <= 0:
+        return False
+    scale = float(np.median(heights))
+    t, x, y = np.asarray(samples).T
+    t = t-t[radius]
+    if not np.isfinite([t, x, y]).all() or min(-t[0], t[-1]) < .21:
+        return False
+    if min(y[0], y[-1])-min(y) < .35*scale:
+        return False
+    vertical = np.polyfit(t, y, 2)
+    if vertical[0] <= 0 or abs(vertical[1]/(2*vertical[0])) > .10:
+        return False
+    error = np.hypot(y-np.polyval(vertical, t), x-np.polyval(np.polyfit(t, x, 1), t))
+    return bool(np.max(error) < .11*scale and np.mean(error) < .05*scale)

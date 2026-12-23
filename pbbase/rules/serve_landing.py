@@ -3,7 +3,7 @@
 from math import dist, isfinite
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
-from pbbase.rules.scoring_fsm import SERVICE_QUADRANT_BOUNDS_FT
+from pbbase.rules.scoring_fsm import SERVICE_AREA_BOUNDS_FT
 
 SERVE_REVIEW_REASON = "REVIEW: serve landing unvalidated"
 _CENTER_X = CourtGeometry.WIDTH_FT / 2
@@ -12,7 +12,7 @@ _PIXEL_UNCERTAINTY = 6
 
 
 def _serving_box(track, frames, landing, fps, landing_frame=None):
-    """Infer the origin from an early baseline player and flight to the other half."""
+    """Identify the receiving team. Court position is optional rotation metadata."""
     if not track:
         return None
     first, origin = track[0]
@@ -56,12 +56,14 @@ def _serving_box(track, frames, landing, fps, landing_frame=None):
             # Servers legitimately stand up to ~7 ft behind the painted baseline,
             # whereas players deep inside the court cannot be serving.
             behind = (pos[1] - baseline) if near else (baseline - pos[1])
-            if (not (-3.5 <= behind <= 7.5)
-                    or abs(pos[0] - _CENTER_X) <= _MIN_LINE_MARGIN_FT or dist(pos, ball) > 5):
+            if not -3.5 <= behind <= 7.5 or dist(pos, ball) > 5:
                 continue
-            boxes.add("RIGHT" if (pos[0] > _CENTER_X) == near else "LEFT")
-    if len(boxes) == 1:
-        return ("B" if near else "A", boxes.pop())
+            if abs(pos[0] - _CENTER_X) <= _MIN_LINE_MARGIN_FT:
+                boxes.add(None)
+            else:
+                boxes.add("RIGHT" if (pos[0] > _CENTER_X) == near else "LEFT")
+    if boxes:
+        return ("B" if near else "A", boxes.pop() if len(boxes) == 1 else None)
     return None
 
 
@@ -111,12 +113,12 @@ def serve_landing_suggestion(court, bounce, track, frames, fps):
         result["basis"] = "The landing projects beyond the calibrated court with low local confidence."
         return result
     receiver, _ = box
-    left, right, front, back = SERVICE_QUADRANT_BOUNDS_FT[box]
+    left, right, front, back = SERVICE_AREA_BOUNDS_FT[receiver]
     kitchen = back if receiver == "B" else front
     baseline = front if receiver == "B" else back
     clipped_x, clipped_y = min(max(x, left), right), min(max(y, front), back)
     edges = [
-        ("centerline" if edge == _CENTER_X else "sideline", dist((x, y), (edge, clipped_y)))
+        ("sideline", dist((x, y), (edge, clipped_y)))
         for edge in (left, right)
     ]
     edges.extend((name, dist((x, y), (clipped_x, edge)))
@@ -127,7 +129,7 @@ def serve_landing_suggestion(court, bounce, track, frames, fps):
     elif left < x < right and front < y < back:
         status = "legal"
     else:
-        status = "wrong box"
+        status = "outside service area"
     basis = f"Landing is {distance:.2f} ft from the projected {line}."
     if status == "on line" and line == "kitchen line":
         basis += " The kitchen line is outside the legal service box."

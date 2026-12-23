@@ -128,21 +128,47 @@ The renderer applies the reviewed outcome at `--outcome-frame`, or the final
 frame if omitted. These options do not automatically detect rally winners,
 starting scores, scoring formats, or serving teams.
 
-For a doubles clip, leave the starting score blank in Clip Lab or run:
+In Clip Lab, enter Team A’s score (near the camera), Team B’s score (far
+side), and the serving team before starting analysis. Enter both zeros for a
+new game. In doubles, choose server 1 or 2. The preview shows the serving
+team’s score first. For example, Team B serving with 8 points to Team A’s 3
+on server 1 appears as `8-3-1`.
+
+The video scorer accepts either receiving service box, including the centerline.
+Net, kitchen and out-of-bounds faults still count. Partner positions alone
+cannot award points or switch servers in Clip Lab.
+
+The command-line automatic mode still estimates the serving side at `0-0-2`.
 
 ```bash
 python run_base.py --clip clips/match1.mp4 --out-dir score_ouptut
 ```
 
-The automatic scoreboard assumes the clip starts at `0-0-2` and uses the first
-usable ball detection near the players to choose the serving side. It can score
-an observed net fault, out landing, unreturned winner, or missed diagonal
-service box. In Clip Lab, supported calls update the scoreboard first and open
+In Clip Lab, supported calls update the scoreboard first and open
 on the first predicted frame with **Yes, correct**, **No, fix call**, frame-step
 and replay controls so you can verify or adjust the call without re-running
 detection. When a rally ending has no usable evidence for either side, the
 scorer leaves it unresolved and continues to apply later supported decisions
 provisionally until resolved.
+
+For an unresolved exchange, Clip Lab checks up to three seconds of the original
+video around the ending. It compares the ball motion with the painted court
+edges, player positions and any continued play. A supported replay can move the
+score change to the landing or net contact. The score report stores this evidence
+under `review_replay`, including the original review frame. The detector data
+stays unchanged.
+
+When a near-side volley slows at the tape and falls back, Clip Lab checks for
+two diminishing bounces on the hitter’s side. It updates the score at the
+tape contact and shows the drop during **Play rally**. The review includes
+shortcuts to the shot and both rebounds. Continued play or conflicting
+touches prevent this automatic call.
+
+The review counter tracks confirmed and corrected rallies. Each save moves
+the video to the next unanswered decision. **Yes, correct** accepts the current
+call once. **No, fix call** lets you change the winner, reason or frame, or
+remove a false rally. Saving recalculates the rest of the scoreboard. A
+side-out can change the serving team without changing either team's points.
 
 Use **Play rally** on a call card to watch the detected span, including a
 rally whose winner is still pending. Playback pauses at the detected end.
@@ -247,10 +273,9 @@ See the [rally detection report](reports/RALLY_BOUNDARIES.md) for the video
 labels, known misses, and instructions for testing separately recorded games.
 
 To reuse a correction after refreshing Clip Lab, upload the same original video
-and choose **Run without saving pins**. The backend checks the video bytes and
+and enter the same opening details. Choose **Run without saving pins**. The backend checks the video bytes and
 reuses the latest complete manual review with its starting score, rally changes,
-and annotated video. Leave the starting score and frame limit blank to use the
-saved values. Edited or re-encoded videos, a frame limit, or a different entered
+and annotated video. Leave the frame limit blank. Edited or re-encoded videos, a frame limit, or a different entered
 starting state start a fresh analysis. **Open a saved score review** also opens
 the corrected video directly.
 

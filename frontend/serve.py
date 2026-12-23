@@ -506,22 +506,22 @@ def extract_frame0_path(clip_name: str) -> str:
     return cache_path
 
 
-def _normalize_serving_team(raw_team) -> str:
-    """Map UI/API serving team values ('near'/'far' or 'A'/'B') to USAP side 'A' (near) or 'B' (far)."""
-    val = str(raw_team or "near").strip().lower()
-    if val in ("far", "b"):
-        return "B"
-    return "A"
-
-
-def _normalize_score_format(raw_fmt) -> str:
-    """Map UI/API scoring format ('doubles'/'sideout'/'singles'/'rally') to apply_score_timeline values."""
-    val = str(raw_fmt or "doubles").strip().lower()
-    if val in ("singles",):
-        return "singles"
-    if val in ("rally",):
-        return "rally"
-    return "doubles"
+def _score_setup(rally_score, serving_team, server_number, score_format):
+    """Validate the opening state before queueing or starting any analysis."""
+    if (not isinstance(rally_score, list) or len(rally_score) != 2
+            or any(type(n) is not int or not 0 <= n <= 2**53 - 1 for n in rally_score)):
+        raise ValueError("Enter a non-negative whole number for both team scores.")
+    team = {"near": "A", "a": "A", "far": "B", "b": "B"}.get(str(serving_team).strip().lower())
+    if team is None:
+        raise ValueError("Choose Team A (near) or Team B (far) to serve.")
+    fmt = str(score_format).strip().lower()
+    if fmt == "sideout":
+        fmt = "doubles"
+    if fmt not in ("doubles", "singles", "rally"):
+        raise ValueError("Choose doubles, singles, or rally scoring.")
+    if fmt == "doubles" and str(server_number) not in ("1", "2"):
+        raise ValueError("Choose server 1 or 2 for doubles.")
+    return list(rally_score), team, int(server_number) if fmt == "doubles" else None, fmt
 
 
 def _restore_reviewed_result(clip, reviewed_clip):
@@ -574,8 +574,8 @@ def run_pipeline_worker(
     max_frames: int | None = None,
     multiscale: bool = False,
     rally_score: list = None,
-    serving_team: str = "near",
-    server_number: int = 2,
+    serving_team: str | None = None,
+    server_number: int | None = None,
     score_format: str = "doubles",
 ):
     global PIPELINE_STATUS
@@ -587,9 +587,9 @@ def run_pipeline_worker(
     from pbbase.rules.score_timeline import apply_score_timeline, sync_multi_rally_two_bounce
     from run_base import verify_and_refine_telemetry
 
-    serving_team_ab = _normalize_serving_team(serving_team)
-    score_fmt = _normalize_score_format(score_format)
-    srv_num = (int(server_number) if str(server_number) in ("1", "2") else 2) if score_fmt == "doubles" else None
+    eff_rally_score, serving_team_ab, srv_num, score_fmt = _score_setup(
+        rally_score, serving_team, server_number, score_format,
+    )
 
     base = os.path.basename(clip_name)
     stem = os.path.splitext(base)[0]
@@ -630,12 +630,8 @@ def run_pipeline_worker(
 
     try:
         if max_frames is None and not multiscale:
-            requested_state = None
-            if rally_score is not None:
-                requested_state = {"starting_score": list(rally_score), "starting_serving_team": serving_team_ab,
-                                   "starting_server_number": srv_num, "score_format": score_fmt}
-            elif score_fmt != "doubles":
-                requested_state = {"score_format": score_fmt}
+            requested_state = {"starting_score": eff_rally_score, "starting_serving_team": serving_team_ab,
+                               "starting_server_number": srv_num, "score_format": score_fmt}
             reviewed_clip = matching_review(ROOT_DIR, clip_path, starting_state=requested_state)
             if reviewed_clip is not None:
                 try:
@@ -691,35 +687,31 @@ def run_pipeline_worker(
             current_frame=summary["total_frames_processed"],
             total_frames=summary["total_frames_processed"],
             progress_pct=68,
-            status="Stage 3/4: Running Pass-2 verification & USAP scoreboard rules...",
+            status="Stage 3/4 · Checking rallies and updating the score…",
         )
 
         with open(out_json, "r", encoding="utf-8") as f:
             telem = json.load(f)
         rule_res = MatchScoreTracker().analyze_clip_telemetry(
-            telem, assume_serve_start=None, enable_nvz_faults=False
+            telem, assume_serve_start=None, initial_serving_team=serving_team_ab, enable_nvz_faults=False
         )
         telem, rule_res, verify_report = verify_and_refine_telemetry(telem, rule_res)
         if verify_report.get("refined"):
             with open(out_json, "w", encoding="utf-8") as f:
                 json.dump(telem, f, indent=2)
 
-        automatic_doubles = score_fmt == "doubles" and rally_score is None
         from pbbase.rules.multipass_analyzer import MultiPassRallyAnalyzer
 
         multipass = MultiPassRallyAnalyzer().analyze(
             telem,
             video_path=clip_path,
-            automatic_doubles=automatic_doubles,
-            starting_state_known=rally_score is not None,
+            automatic_doubles=score_fmt == "doubles",
+            starting_state_known=True,
+            starting_serving_team=serving_team_ab,
             ball_detector=getattr(pipeline, "ball_detector", None),
             apply_website_predictions=True,
         )
-        detected_serving = multipass["serving_team"]
         decisions = multipass["decisions"]
-        if automatic_doubles:
-            serving_team_ab = detected_serving or "A"
-            srv_num = 2
 
         opening_serve_ok = any(
             not r.get("debug_only") and (r.get("serve_landing") or {}).get("opening_supported")
@@ -732,7 +724,6 @@ def run_pipeline_worker(
         for rule in frame_rules:
             rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
 
-        eff_rally_score = [int(rally_score[0]), int(rally_score[1])] if rally_score is not None else [0, 0]
         events = inferred_timeline_events(decisions)
         suggestions = report_score_decisions(decisions)
 
@@ -745,6 +736,7 @@ def run_pipeline_worker(
             events,
             highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
             no_rally=not events and no_rally_detected(telem),
+            allow_server_calibration=False, use_serve_positions=False,
         )
         sync_multi_rally_two_bounce(frame_rules, telem.get("bounces", []), audit)
 
@@ -756,7 +748,7 @@ def run_pipeline_worker(
                 "starting_serving_team": serving_team_ab,
                 "starting_server_number": srv_num,
                 "events": audit,
-                "score_source": "automatic_doubles" if automatic_doubles else "rally_events",
+                "score_source": "rally_events",
                 "score_review_version": 2,
                 "timeline_frames": len(frame_rules),
                 "max_frames": summary["max_frames"],
@@ -1265,7 +1257,6 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             ext = os.path.splitext(decoded_fname)[1].lower()
             if ext not in (".mp4", ".webm", ".mov"):
                 return self.send_json(400, {"ok": False, "error": "Choose an MP4, MOV, or WebM video."})
-            auto_run = (self.headers.get("X-Auto-Run", "true") or "true").strip().lower() != "false"
             token = secrets.token_hex(12)
             base = f"upload_{token}{ext}"
             path = os.path.join(ROOT_DIR, "clips", base)
@@ -1304,16 +1295,8 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
                     "ingest": ingest_info,
                     "quality_warning": ingest_info.get("warning") if ingest_info else None,
                 }
-                if not auto_run:
-                    return self.send_json(201, {"ok": True, "clip": base, "staged_only": True, **extra})
-                accepted, code, payload = _enqueue_pipeline_job(
-                    base,
-                    run_pipeline_worker,
-                    (base,),
-                    initial_status="Starting analysis...",
-                    initial_pct=5,
-                )
-                return self.send_json(code, {**payload, **extra})
+                # Upload only stages a clip. The launch endpoint requires a complete opening score.
+                return self.send_json(201, {"ok": True, "clip": base, "staged_only": True, **extra})
             except Exception as exc:
                 for cleanup in (path, converted_path):
                     if cleanup and os.path.exists(cleanup):
@@ -1601,32 +1584,25 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             })
 
         if parsed == "/api/run-pipeline":
-            clip_name = data.get("clip", "match1.mp4")
+            if not isinstance(data, dict) or not isinstance(data.get("clip"), str) or not data["clip"].strip():
+                return self.send_json(400, {"ok": False, "error": "Choose a clip to analyze."})
+            clip_name = data["clip"]
             base = os.path.basename(clip_name)
             clip_path = os.path.join(ROOT_DIR, "clips", base)
-            if not os.path.exists(clip_path):
+            if not os.path.isfile(clip_path):
                 return self.send_json(404, {"ok": False, "error": f"Clip '{base}' not found in clips/"})
 
             max_frames = data.get("frames")
             if max_frames is not None and (type(max_frames) is not int or max_frames < 1):
                 return self.send_json(400, {"ok": False, "error": "frames must be a positive integer or null for the full clip."})
             multiscale = bool(data.get("multiscale", False))
-            raw_score = data.get("rally_score")
-            rally_score = None
-            if isinstance(raw_score, (list, tuple)) and len(raw_score) == 2:
-                try:
-                    s0, s1 = int(raw_score[0]), int(raw_score[1])
-                    if s0 >= 0 and s1 >= 0:
-                        rally_score = [s0, s1]
-                except (TypeError, ValueError):
-                    rally_score = None
-            serving_team = _normalize_serving_team(data.get("serving_team"))
-            score_format = _normalize_score_format(data.get("score_format"))
-            server_number = (
-                (int(data.get("server_number", 2)) if data.get("server_number") in (1, 2, "1", "2") else 2)
-                if score_format == "doubles"
-                else None
-            )
+            try:
+                rally_score, serving_team, server_number, score_format = _score_setup(
+                    data.get("rally_score"), data.get("serving_team"),
+                    data.get("server_number"), data.get("score_format", "doubles"),
+                )
+            except ValueError as exc:
+                return self.send_json(400, {"ok": False, "error": str(exc)})
 
             accepted, code, payload = _enqueue_pipeline_job(
                 base,

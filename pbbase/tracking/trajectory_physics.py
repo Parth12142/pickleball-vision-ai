@@ -325,8 +325,27 @@ def recover_incoming_flight_from_pixels(
         return None
 
     fit = fit_parabolic_flight(arc, frames, fps)
-    if fit is None or fit["rmse_px"] > 0.25 * net_h or fit["gravity_px_s2"] < 40.0:
+    if fit is None or fit["gravity_px_s2"] < 40.0:
         return None
+    if fit["rmse_px"] > 0.25 * net_h:
+        # On a long full-court shot traveling toward the camera, perspective depth
+        # growth bends the 2-D quadratic over 1+ second even on a clean ballistic arc.
+        # Accept when global error is <= 6% of vertical arc span AND the final descent
+        # sub-arc fits a tight constant-gravity parabola.
+        v_span = max(p[1] for _, p in arc) - min(p[1] for _, p in arc)
+        tail_arc = arc[-min(10, len(arc)):]
+        tail_fit = fit_parabolic_flight(tail_arc, frames, fps) if len(tail_arc) >= 5 else None
+        tail_descending = all(q[1] >= p[1] - 2.0 for (_, p), (_, q) in zip(tail_arc[-5:], tail_arc[-4:]))
+        if not (
+            len(arc) >= 12
+            and v_span >= 2.5 * net_h
+            and fit["rmse_px"] <= 0.06 * v_span
+            and tail_fit is not None
+            and tail_fit["rmse_px"] <= 0.14 * net_h
+            and tail_fit["gravity_px_s2"] >= 40.0
+            and tail_descending
+        ):
+            return None
 
     origin_f, origin_px = arc[0]
     apex_idx = min(range(len(arc)), key=lambda i: arc[i][1][1])

@@ -7,9 +7,11 @@ import cv2
 import numpy as np
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.tracking.bounce_classifier import classify_turn_contact
 from pbbase.tracking.bounce_detector import (
     BounceEvent, SavitzkyGolayBounceAnalyzer, _contact_intersection, away_from_receivers, lateral_rebound,
 )
+from pbbase.tracking.far_rebound import far_rebounds
 from pbbase.tracking.replay import seek_replay_frame
 from pbbase.tracking.timing import observed_pixel, stream_times
 
@@ -319,22 +321,34 @@ def _replay_event(stream, calibrator, times, frame, pixel, acceleration, samples
                     return None
     # Depth separation can explain overlap on the near side or a far kitchen
     # bounce seen behind a near-court player's head edge.
+    times_arr = np.asarray(times, dtype=float)
+    fps_est = float(1.0 / np.median(np.diff(times_arr))) if len(times_arr) >= 2 and np.median(np.diff(times_arr)) > 0 else 30.0
     overlaps = any(_near_player_body(p, players, include_reach=motion) for p in (pixel, contact))
     foreground_far_bounce = (
         overlaps
         and not near
         and SavitzkyGolayBounceAnalyzer._is_foreground_occlusion_ground_bounce(
-            stream, np.asarray(times), frame, contact, pixel, point, players, scale
+            stream, times_arr, frame, contact, pixel, point, players, scale,
+            calibrator=calibrator, fps=fps_est,
         )
     )
     if overlaps and not foreground_far_bounce and not (motion and near and away_from_receivers(point, players)):
         return None
+    ta, a = timed[0]
+    tb, b = timed[-1]
+    dt_in = max(1e-3, times[frame] - ta)
+    dt_out = max(1e-3, tb - times[frame])
+    down = (pixel[1] - a[1]) / dt_in
+    up = (pixel[1] - b[1]) / dt_out
+    dx_in = (pixel[0] - a[0]) / dt_in
+    dx_out = (b[0] - pixel[0]) / dt_out
     if _near_player_body(pixel, players, include_reach=True):
         # An outstretched paddle contact beside a near-court player's upper body
         # projects past the net on Z=0 because the ball is airborne (not a far
         # floor bounce behind a foreground player's head).
         if not near and not SavitzkyGolayBounceAnalyzer._is_foreground_occlusion_ground_bounce(
-            stream, np.asarray(times), frame, contact, pixel, point, players, scale
+            stream, times_arr, frame, contact, pixel, point, players, scale,
+            calibrator=calibrator, fps=fps_est,
         ):
             for p in players:
                 p_ft = p.get("court_ft")
@@ -343,23 +357,40 @@ def _replay_event(stream, calibrator, times, frame, pixel, acceleration, samples
         # A paddle just outside the body box (even when an airborne volley near the
         # kitchen projects slightly across the net) either launches the ball much
         # faster upward than it arrived or sharply collapses horizontal speed.
-        ta, a = timed[0]
-        tb, b = timed[-1]
-        dt_in = max(1e-3, times[frame] - ta)
-        dt_out = max(1e-3, tb - times[frame])
-        down = (pixel[1] - a[1]) / dt_in
-        up = (pixel[1] - b[1]) / dt_out
-        dx_in = (pixel[0] - a[0]) / dt_in
-        dx_out = (b[0] - pixel[0]) / dt_out
         if up > 1.75 * max(down, 1.0):
             return None
         if abs(dx_in) > 120.0 * scale and (dx_out / dx_in) < 0.35:
             return None
+    # Unified bounce-vs-paddle physics & pose classifier (closes bounce_replay bypass)
+    replay_clear_rebound = bool(
+        not overlaps
+        and down >= 240.0 * scale
+        and 0.0 < up <= 1.25 * down
+        and (abs(dx_in) < 40.0 * scale or (dx_in * dx_out > 0 and 0.32 <= (dx_out / dx_in) <= 1.65))
+    )
+    replay_clear_perspective = bool(motion and near and away_from_receivers(point, players))
+    verdict = classify_turn_contact(
+        stream,
+        times_arr,
+        frame,
+        contact,
+        pixel,
+        point,
+        None,
+        scale,
+        fps_est,
+        calibrator=calibrator,
+        samples=samples,
+        clear_rebound=replay_clear_rebound,
+        clear_perspective=replay_clear_perspective,
+    )
+    if not verdict["is_ground_bounce"]:
+        return None
     if (not all(isfinite(p) for p in point)
             or not (-6 <= point[0] <= CourtGeometry.WIDTH_FT + 6
                     and -8 <= point[1] <= CourtGeometry.LENGTH_FT + 8)):
         return None
-    if SavitzkyGolayBounceAnalyzer.is_pre_serve_dribble(stream, np.asarray(times), frame, point, scale):
+    if SavitzkyGolayBounceAnalyzer.is_pre_serve_dribble(stream, times_arr, frame, point, scale):
         return None
     ball = stream[frame].get("ball") or {}
     event = BounceEvent(frame, timestamp, offset, contact, point, True, 0.78, acceleration,
@@ -401,6 +432,16 @@ def recover_bounces(video_path, detector, stream, existing, calibrator, fps):
                     event["motion_replay"] = True
                     results.append(event)
                     occupied.append(frame)
+        for samples in far_rebounds(video_path, stream, observations, times, calibrator, fps, occupied_near):
+            frame, pixel = samples[2]
+            incoming = (pixel[1]-samples[0][1][1]) / (times[frame]-times[samples[0][0]])
+            outgoing = (pixel[1]-samples[-1][1][1]) / (times[samples[-1][0]]-times[frame])
+            event = _replay_event(stream, calibrator, times, frame, pixel,
+                                  (incoming+outgoing)/30, samples, motion=True)
+            if event and event["court_ft"][1] < CourtGeometry.NET_Y_FT-2:
+                event["far_rebound_replay"] = True
+                results.append(event)
+                occupied.append(frame)
         for seed in seeds:
             if occupied_near(seed):
                 continue

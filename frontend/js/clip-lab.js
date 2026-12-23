@@ -1,3 +1,4 @@
+import {bindScoreSetup} from './score-setup.js';
 import {jumpToCall, showRallyCalls} from './rally-calls.js';
 
 const $ = (id) => document.getElementById(id);
@@ -93,10 +94,7 @@ function showPanel(id) {
   }
 }
 
-function syncServerNumberField() {
-  const fmt = $('clip-score-format').value;
-  $('clip-server-number').disabled = fmt !== 'doubles';
-}
+const opening = bindScoreSetup($('clip-opening-options'), [$('clip-pin-run'), $('clip-run')]);
 
 function choose(file) {
   showError();
@@ -133,14 +131,7 @@ function reset() {
   $('clip-output').pause();
   $('clip-output').removeAttribute('src');
   $('clip-output').load();
-  // Blank scores select automatic doubles. A pair of zeros explicitly
-  // selects the configured serving side, even on a brand new upload.
-  $('clip-score-near').value = '';
-  $('clip-score-far').value = '';
-  $('clip-serving-team').value = 'near';
-  $('clip-server-number').value = '2';
-  $('clip-score-format').value = 'doubles';
-  syncServerNumberField();
+  opening.reset();
   renderPreflight(null);
   showError();
   showPanel('clip-upload-card');
@@ -369,27 +360,6 @@ async function loadCourt() {
   lastPreflight = calibration.preflight || null;
   renderPreflight(mergeIngestPreflight(lastPreflight));
   showPanel('clip-workbench');
-}
-
-function scoreOptions() {
-  const near = $('clip-score-near').value.trim();
-  const far = $('clip-score-far').value.trim();
-  if (!near && !far) return {};
-  if (
-    !/^\d+$/.test(near) ||
-    !/^\d+$/.test(far) ||
-    !Number.isSafeInteger(Number(near)) ||
-    !Number.isSafeInteger(Number(far))
-  ) {
-    throw new Error('Enter a non-negative whole number for both team scores, or leave both blank.');
-  }
-  const fmt = $('clip-score-format').value;
-  return {
-    rally_score: [Number(near), Number(far)],
-    serving_team: $('clip-serving-team').value,
-    server_number: fmt === 'doubles' ? Number($('clip-server-number').value) : null,
-    score_format: fmt,
-  };
 }
 
 async function pollResult(onProgress = setProgress) {
@@ -644,7 +614,7 @@ function queueScorePreview() {
   }, 180);
 }
 
-async function saveCall(event, change) {
+async function saveCall(event, change, legalServeFrame = null) {
   if (busy || !scoreReview) return;
   const status = $('clip-call-status');
   if (reviewDirty) {
@@ -654,6 +624,8 @@ async function saveCall(event, change) {
   }
   // Only edit the selected rally. Leave other automatic predictions unconfirmed.
   const events = scoreReview.events.flatMap(row => {
+    // A legal serve and its provisional ending represent just one rally.
+    if (row.frame_idx === legalServeFrame && event.same_rally_review_frame === legalServeFrame) return [];
     const saved = {frame_idx: row.frame_idx, original_frame_idx: row.frame_idx,
       winner_team: row.winner_team, reason: row.reason};
     if (row.frame_idx !== event.frame_idx) return [saved];
@@ -668,10 +640,12 @@ async function saveCall(event, change) {
       starting_state: scoreReview.starting_state});
     const result = await pollResult(message => { status.textContent = message; });
     showResult(result);
-    const at = change?.frame_idx ?? event.frame_idx;
-    jumpToCall(at);
+    // showRallyCalls seeks to the next unanswered decision after every save.
+    const next = $('clip-calls').querySelector('[aria-current="step"]');
+    if (!next) jumpToCall(change?.frame_idx ?? event.frame_idx);
     status.textContent = change?.confirm ? 'Call confirmed. Your score and video are saved.'
       : change ? 'Correction saved. The scoreboard and video are updated.' : 'Call removed. The score was recalculated.';
+    if (next) status.textContent += ' Ready for ' + next.getAttribute('aria-label') + '.';
     if (result.correction_export?.status === 'failed') {
       status.textContent += ' The correction frames could not be exported.';
     }
@@ -735,7 +709,7 @@ async function run(savePins) {
   if (busy || !clip) return;
   showError();
   try {
-    const score = scoreOptions();
+    const score = opening.read();
     const frameLimit = $('clip-frame-limit');
     const frames = frameLimit.value === '' ? null : frameLimit.valueAsNumber;
     if (frameLimit.validity.badInput || (frames !== null && (!Number.isSafeInteger(frames) || frames < 1))) {
@@ -782,6 +756,7 @@ $('clip-load-review').addEventListener('click', async () => {
   try {
     const result = await getSavedReview($('clip-review-library').value);
     clip = result.clip;
+    opening.reset();
     frame = null;
     points = [];
     saved = false;
@@ -832,9 +807,6 @@ $('clip-review-form').addEventListener('submit', async event => {
 
 input.addEventListener('change', () => choose(input.files[0]));
 $('clip-change').addEventListener('click', () => input.click());
-$('clip-score-format').addEventListener('change', syncServerNumberField);
-syncServerNumberField();
-
 for (const event of ['dragenter', 'dragover']) {
   drop.addEventListener(event, (e) => {
     e.preventDefault();
@@ -868,7 +840,6 @@ $('clip-submit').addEventListener('click', async () => {
       headers: {
         'Content-Type': 'application/octet-stream',
         'X-Filename': encodeURIComponent(selected.name),
-        'X-Auto-Run': 'false',
       },
       body: selected,
     });

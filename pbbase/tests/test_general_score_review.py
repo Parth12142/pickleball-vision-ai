@@ -14,8 +14,8 @@ def test_review_grouping_preserves_supported_ending_without_awarding_it_twice(mo
     landing = {
         "frame_idx": 15, "winner_team": None, "fault_type": "REVIEW",
         "confidence": 0, "reason": "Serve landing", "debug_only": False, "rally_window": window,
-        "serve_landing": {"status": "wrong box", "calibration_confidence": "limited",
-                          "receiving_team": "A", "basis": "Near the centerline"},
+        "serve_landing": {"status": "outside service area", "calibration_confidence": "limited",
+                          "receiving_team": "A", "basis": "Beyond the sideline"},
     }
     net = {"frame_idx": 85, "winner_team": "B", "fault_type": "NET_FAULT",
            "reason": "NET_FAULT", "confidence": 0.9, "rally_window": window}
@@ -145,9 +145,9 @@ def test_clip_without_any_ball_evidence_emits_review_for_whole_stream():
 
 @pytest.mark.parametrize(("stem", "frames", "bounce", "status"), [
     ("upload_a2b9a665e117b5021fe80d07", 470, 86, "unknown"),
-    ("match_mlp", 300, 25, "wrong box"),
+    ("match_mlp", 300, 234, "legal"),
 ])
-def test_full_backup_opening_landing_produces_review(stem, frames, bounce, status):
+def test_full_backup_uses_relevant_review_frame(stem, frames, bounce, status):
     from pbbase.rules import MatchScoreTracker
     from run_base import verify_and_refine_telemetry
     from scripts.eval_scoring import BACKUP_TELEMETRY
@@ -177,12 +177,13 @@ def test_full_backup_opening_landing_produces_review(stem, frames, bounce, statu
 @pytest.mark.parametrize(("origin_x", "near", "landing", "expected"), [
     (16, False, (4, 36), "legal"),
     (4, True, (16, 8), "legal"),
-    (16, False, (16, 36), "wrong box"),
-    (16, False, (10.1, 36), "on line"),
+    (16, False, (16, 36), "legal"),
+    (16, False, (10.1, 36), "legal"),
     (16, False, (4, 29), "on line"),
-    (10, False, (4, 36), "unknown"),
+    (10, False, (4, 36), "legal"),
+    (16, False, (22, 36), "outside service area"),
 ])
-def test_serve_box_uses_diagonal_and_line_margin(origin_x, near, landing, expected):
+def test_serve_uses_full_width_and_outer_line_margin(origin_x, near, landing, expected):
     corners = [[100, 100], [500, 100], [500, 980], [100, 980]]
     court = {"calibrated": True, "corners_px": corners}
     pixel = CourtCalibrator(corners).court_to_pixel(*landing)

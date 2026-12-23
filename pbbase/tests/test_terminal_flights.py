@@ -147,8 +147,8 @@ def _service(problem=None):
         for i in range(15, 24):
             rows[i]["ball"]["court_ft"] = [5, 14]
     if problem == "close":
-        rows[10]["ball"]["pixel"][0] = bounce["pixel"][0] = 299
-        bounce["court_ft"] = [9.95, 8]
+        rows[10]["ball"]["pixel"][0] = bounce["pixel"][0] = 101
+        bounce["court_ft"] = [.05, 8]
     if problem == "no_rebound":
         rows[11]["ball"]["pixel"][1] = 170
     if problem == "track":

@@ -241,8 +241,8 @@ def test_dead_ball_baseline_dribble_windows_suppressed_between_rallies():
     assert general_rally_windows(telem) == [(0, 30), (136, 170)]
 
 
-def test_serve_change_and_out_of_box_serve_fault_updates_scoreboard_and_two_bounce():
-    """After a side-out, a wrong-box/out serve fault updates the scorecard and resets 2-BOUNCE."""
+def test_serve_change_and_kitchen_serve_fault_updates_scoreboard_and_two_bounce():
+    """After a side-out, a kitchen serve fault updates the scorecard and resets 2-BOUNCE."""
     from pbbase.rules.basic_scoring import basic_doubles_decisions
     from pbbase.rules.general_scoring import inferred_timeline_events
     from pbbase.rules.score_timeline import apply_score_timeline, sync_multi_rally_two_bounce
@@ -263,12 +263,12 @@ def test_serve_change_and_out_of_box_serve_fault_updates_scoreboard_and_two_boun
     for f in range(31, 76):
         stream.append({"frame_idx": f, "timestamp_s": f / 24.0, "players": [], "ball": None})
     # Rally 2 (f=76..106): Serve changed to Team B! Team B serves from far-right (x=4, y=-1)
-    # straight into the WRONG service box (x=4, y=35 instead of diagonal right box x=10..20) -> SERVE_FAULT!
+    # straight into the kitchen at (4, 26).
     for f in range(76, 107):
         step = f - 76
         frac = min(1.0, step / 22.0)
         x = 4.0
-        y = -1.0 + frac * 36.0
+        y = -1.0 + frac * 27.0
         px = list(cal.court_to_pixel(x, y))
         p_b = {"id": 3, "court_ft": [4.0, -1.0], "box": [440, 60, 510, 190], "is_coasting": False}
         p_a = {"id": 1, "court_ft": [16.0, 44.0], "box": [850, 500, 960, 720], "is_coasting": False}
@@ -282,7 +282,7 @@ def test_serve_change_and_out_of_box_serve_fault_updates_scoreboard_and_two_boun
         "telemetry_stream": stream,
         "bounces": [
             {"frame_idx": 25, "pixel": list(cal.court_to_pixel(16.0, -3.5)), "court_ft": [16.0, -3.5], "is_ground_bounce": True},
-            {"frame_idx": 98, "pixel": list(cal.court_to_pixel(4.0, 35.0)), "court_ft": [4.0, 35.0], "is_ground_bounce": True},
+            {"frame_idx": 98, "pixel": list(cal.court_to_pixel(4.0, 26.0)), "court_ft": [4.0, 26.0], "is_ground_bounce": True},
         ],
     }
     serving, decisions = basic_doubles_decisions(telem)
@@ -297,7 +297,7 @@ def test_serve_change_and_out_of_box_serve_fault_updates_scoreboard_and_two_boun
     # Rally 1: Team A (server 2) faults -> SIDE-OUT to Team B (0-0-1)
     assert audit[0]["state"] == "RALLY_ENDED_SIDE_OUT"
     assert audit[0]["after"] == {"score": [0, 0], "serving_team": "B", "server_number": 1}
-    # Rally 2: Team B (server 1) serves into wrong box -> SERVE_FAULT -> 2ND SERVER (0-0-2)
+    # Rally 2: Team B (server 1) serves into the kitchen -> SERVE_FAULT -> 2ND SERVER (0-0-2)
     assert audit[1]["state"] == "RALLY_ENDED_SECOND_SERVER"
     assert audit[1]["after"] == {"score": [0, 0], "serving_team": "B", "server_number": 2}
     # 2-BOUNCE pips reset to 0 after Rally 1 ended and advance to 1 on Rally 2's serve landing

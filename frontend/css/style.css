@@ -5092,6 +5092,18 @@ body.theater-active {
   color:var(--text-dark);
 }
 .clip-call-head { justify-content:space-between; font:600 11px var(--font-mono); color:var(--text-muted); }
+.clip-review-progress {
+  display:flex;
+  justify-content:space-between;
+  gap:6px 14px;
+  flex-wrap:wrap;
+  margin-top:18px;
+  font-size:14px;
+  color:var(--text-dark);
+}
+.clip-review-progress span { color:var(--text-muted); font-size:13px; }
+.clip-call[aria-current="step"] { border-color:var(--accent-orange); }
+.clip-call .clip-call-question { font-weight:600; margin-top:12px; }
 .clip-call-head strong { font:700 clamp(18px,2vw,23px) var(--font-sans); color:var(--text-dark); white-space:nowrap; }
 .clip-call h3 { font:700 16px var(--font-sans); margin:8px 0 4px; }
 .clip-call p, .clip-call summary { font-size:13px; margin:6px 0; line-height:1.5; }
@@ -5110,3 +5122,19 @@ body.theater-active {
   outline:2px solid var(--accent-orange);
   outline-offset:3px;
 }
+
+/* Opening score on both court setup screens */
+.score-setup-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:14px; color:var(--text-dark); }
+.score-setup-heading span { color:var(--text-dark); font:700 15px var(--font-mono); overflow-wrap:anywhere; }
+#calib-opening-slot .score-setup { background:#172335; border-color:#40546a; }
+#calib-opening-slot .score-setup-heading, #calib-opening-slot label { color:#f5f8ff; }
+#calib-opening-slot .score-setup-heading span { color:#80ead5; }
+#calib-opening-slot .score-setup p { color:#cfddf1; }
+#calib-opening-slot .clip-score-grid { grid-template-columns:repeat(auto-fit, minmax(min(150px,100%),1fr)); }
+.score-setup .clip-score-grid label { align-content:start; }
+.score-setup .clip-score-grid label[hidden] { display:none; }
+.score-setup p { margin:8px 0 12px; }
+.score-setup p:last-child { margin:12px 0 0; }
+.score-setup input, .score-setup select { min-height:40px; }
+#clip-run:disabled, #clip-pin-run:disabled, #btn-calib-run-pipeline:disabled { opacity:.5; cursor:not-allowed; }
+@media(max-width:420px) { .score-setup .clip-score-grid { grid-template-columns:minmax(0,1fr); } }

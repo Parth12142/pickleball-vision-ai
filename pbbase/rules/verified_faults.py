@@ -3,7 +3,7 @@
 from math import dist, isfinite
 
 from pbbase.court.homography import CourtCalibrator, CourtGeometry as Court
-from pbbase.rules.scoring_fsm import SERVICE_QUADRANT_BOUNDS_FT
+from pbbase.rules.scoring_fsm import SERVICE_AREA_BOUNDS_FT
 from pbbase.rules.net_recovery import _player_sides
 from pbbase.rules.serve_landing import _landing_projection, _serving_box
 
@@ -37,17 +37,16 @@ def _direct(row):
 def classify_service_landing(receiver, box, landing):
     """Classify the descending Z=0 intercept. Keep boundary uncertainty explicit."""
     xy, sigma = landing.get("court_xy_ft"), landing.get("uncertainty_ft")
-    bounds = SERVICE_QUADRANT_BOUNDS_FT.get((receiver, box))
+    bounds = SERVICE_AREA_BOUNDS_FT.get(receiver)
     if not bounds or not _point(xy) or not _number(sigma) or sigma < 0:
         return None
     x, y = xy
-    left, right, front, back = bounds
+    _, _, front, back = bounds
     margin = max(0.5, 2 * sigma)
     # Signed distances into the legal rectangle. Only the kitchen edge is open.
     distances = {
         "wide": min(x, Court.WIDTH_FT - x),
         "long": y if receiver == "B" else Court.LENGTH_FT - y,
-        "wrong diagonal": right - x if left == 0 else x - left,
         "kitchen": back - y if receiver == "B" else y - front,
     }
     edge = min(distances, key=distances.get)
@@ -90,7 +89,16 @@ def _observed_service_return(frames, bounce, box, court, end, fps):
     corners = court.get("corners_px") or []
     near_span = dist(corners[2], corners[3]) if len(corners) >= 4 else 800.0
     px_tol = max(6.0, min(0.05 * near_span, 0.75 * local_step))
-    if (not low.get("pixel") or dist(low["pixel"], bounce["pixel"]) > px_tol
+    # Near the next frame a sub-frame contact can be farther than 0.75
+    # steps from the anchor. Compare against the measured segment itself.
+    offset = bounce.get("sub_frame_offset")
+    aligned = False
+    if low.get("pixel") and _number(offset) and .75 < abs(offset) <= 1:
+        neighbor = _direct(frames.get(f + (1 if offset > 0 else -1), {}))
+        if neighbor.get("pixel") and neighbor.get("track_id") == tid:
+            expected = [a + abs(offset)*(b-a) for a, b in zip(low["pixel"], neighbor["pixel"])]
+            aligned = dist(expected, bounce["pixel"]) <= min(4, .005*near_span)
+    if (not low.get("pixel") or (not aligned and dist(low["pixel"], bounce["pixel"]) > px_tol)
             or dist(xy, bounce["court_ft"]) > margin
             or tid is None or not _number(height) or not 0 <= height <= .5
             or _player_sides(frames[f], low["pixel"])):
@@ -98,16 +106,24 @@ def _observed_service_return(frames, bounce, box, court, end, fps):
     receiver = box[0]
     reached = False
     recross = []
+    skipped = False
     for i in range(f - 2, min(end, f + round(1.4 * fps)) + 1):
         row = frames.get(i, {})
         ball = _direct(row)
         xy = ball.get("court_ft")
         if (row.get("camera_cut") or row.get("court_visible") is False
-                or ball.get("track_id") != tid or ball.get("coast_frame")
-                or ball.get("continuity_recovered") or not _point(xy)):
+                or ball.get("track_id") != tid or ball.get("coast_frame") or not _point(xy)):
             return None
         if i > f - 2 and not 0 < _time(frames, i, fps) - _time(frames, i - 1, fps) <= .11:
             return None
+        if ball.get("continuity_recovered"):
+            # Bridge one missing sample between the measured rebound and
+            # receiver. Never count it as a bounce, reach or net crossing.
+            if (skipped or i <= f+2 or reached or i+1 not in frames
+                    or _time(frames, i+1, fps) - _time(frames, i-1, fps) > .11):
+                return None
+            skipped = True
+            continue
         if i <= f + 2:
             if i != f and (ball["pixel"][1] >= low["pixel"][1]
                            or not _number(ball.get("height_ft")) or ball["height_ft"] <= height):
@@ -350,6 +366,13 @@ def _resolve(rows, checks, enable_nvz_faults):
                     if "hypotheses" in r:
                         r["hypotheses"] = [h for h in r["hypotheses"]
                                            if h.get("reason") != "SERVE_FAULT"]
+                    window = r.get("rally_window")
+                    if (window and r["frame_idx"] == f and not r.get("winner_team")
+                            and r.get("low_signal") and not r.get("hypotheses")
+                            and not r.get("rule_review_required") and r.get("fault_type") == "REVIEW"):
+                        # The opening was cleared. A later side-out belongs at
+                        # the end of play, not on the legal service bounce.
+                        r.update(frame_idx=window[1], reason="REVIEW: rally ending could not be determined")
         if check["rule"] == "nvz" and (not enable_nvz_faults or check["archived_projection"]):
             note = (f"Review Team {check['team']} player {check['player_id']} at frame {f}. "
                     "A foot projects onto or inside the kitchen during a volley.")

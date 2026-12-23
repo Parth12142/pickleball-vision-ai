@@ -23,14 +23,23 @@ def _replay(path, frames, window, court, projection, fps, first, last):
     """Require independent optical measurements, stable scenery and repeated court markings."""
     if not projection or not window[0] <= first < last <= window[1] or last-first < 4:
         return None
-    height = projection[0][0][1] - projection[1][0][1]
-    if height < 30:
-        return None
-    diameter = max(4, min(24, round(.125 * height)))
     lo = max(window[0], first-round(.22*fps))
     hi = min(window[1], last+round(.32*fps), max(frames)-max(1, round(.08*fps)))
-    if hi <= last or hi-lo > 3*fps:
+    if hi <= last or not (first in frames and last in frames and direct(frames[first]) and direct(frames[last])):
         return None
+    replay = measure_replay(path, frames, court, projection, fps, lo, hi, keys={first, (first+last)//2, last})
+    if not replay or first not in replay[0] or last not in replay[0]:
+        return None
+    pixels, times, diameter, evidence = replay
+    return pixels, times, diameter, dict(evidence, contact_frame=first, landing_frame=last)
+
+
+def measure_replay(path, frames, court, projection, fps, lo, hi, *, keys=None):
+    """Remeasure moving ball pixels in a short continuous, calibrated scene."""
+    height = projection[0][0][1] - projection[1][0][1]
+    if height < 30 or hi-lo > 3*fps or hi-lo < 4:
+        return None
+    diameter = max(4, min(24, round(.125 * height)))
     times, guides = {}, {}
     for f in range(lo, hi+1):
         row = frames.get(f)
@@ -44,12 +53,12 @@ def _replay(path, frames, window, court, projection, fps, first, last):
         pixel = (row.get("ball") or {}).get("pixel")
         if pixel:
             guides[f] = pixel
-    if not (first in frames and last in frames and direct(frames[first]) and direct(frames[last])):
+    if len(guides) < 3:
         return None
-    keys = {first, (first+last)//2, last}
+    if keys is None:
+        keys = {min(guides), (min(guides)+max(guides))//2, max(guides)}
     pixels, views = read_contact_pixels(path, frames, guides, keys, fps, diameter)
-    if (first not in pixels or last not in pixels or len(views) != 3
-            or len({im.shape for im in views}) != 1):
+    if not pixels or len(views) != 3 or len({im.shape for im in views}) != 1:
         return None
     motion = camera_motion(views, return_transforms=True)
     if (not motion or motion["shift_px"] > .5*diameter or motion["zoom_change"] > .01
@@ -59,7 +68,7 @@ def _replay(path, frames, window, court, projection, fps, first, last):
     if len(lines) < 3:
         return None
     evidence = dict(verified_edges=lines, camera_shift_px=round(motion["shift_px"], 2),
-                    measured_frames=sorted(pixels), contact_frame=first, landing_frame=last)
+                    measured_frames=sorted(pixels))
     return pixels, times, diameter, evidence
 
 
