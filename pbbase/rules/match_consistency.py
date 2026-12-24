@@ -335,6 +335,7 @@ def link_formation_service_changes(
     *,
     video_path=None,
     allow_tail_formation=True,
+    precomputed_setups=None,
 ):
     """Attach formation-first next-serve transitions across consecutive rallies or clip tail.
 
@@ -373,21 +374,26 @@ def link_formation_service_changes(
             "ball_corroborated": False,
         }
 
-    # 1. Detect serve formations for every rally window
+    # 1. Detect serve formations for every rally window (reusing precomputed full-clip setups when available)
+    pre_map = precomputed_setups or {}
     setups = []
     for i, w in enumerate(windows):
-        prev_end = windows[i - 1][1] if i > 0 else None
         team_hint = starts.get(w[0], serving if i == 0 else None)
-        setup = detect_window_serve_formation(
-            frames,
-            w,
-            fps,
-            prev_end=prev_end,
-            observed_launch=(w[0] in observed),
-            preferred_team=team_hint if (i == 0 and w[0] == min_f) else None,
-        )
-        if setup is None and i == 0 and w[0] == min_f:
-            setup = _fallback_clip_start_setup(w[0], w[1], team_hint)
+        setup = pre_map.get(tuple(w))
+        if setup is not None and i == 0 and team_hint in ("A", "B") and setup.get("team") != team_hint:
+            setup = None
+        if setup is None:
+            prev_end = windows[i - 1][1] if i > 0 else None
+            setup = detect_window_serve_formation(
+                frames,
+                w,
+                fps,
+                prev_end=prev_end,
+                observed_launch=(w[0] in observed),
+                preferred_team=team_hint if (i == 0 and w[0] == min_f) else None,
+            )
+            if setup is None and i == 0 and w[0] == min_f:
+                setup = _fallback_clip_start_setup(w[0], w[1], team_hint)
         setups.append(setup)
 
     def _row_for_window(w_start, w_end, upper_bound):
@@ -426,7 +432,15 @@ def link_formation_service_changes(
         anchor_next = max(int(c2["frame_idx"]), int(following)) if int(c2["frame_idx"]) <= int(row["frame_idx"]) else int(c2["frame_idx"])
         if not (int(row["frame_idx"]) < anchor_next <= max_f):
             continue
-        if not check_between_rally_continuity(frames, end, anchor_next, contacts, fps):
+        c2_setup_start = c2.get("setup_start", (c2.get("span") or (anchor_next,))[0])
+        if not check_between_rally_continuity(frames, end, anchor_next, contacts, fps, setup_start=c2_setup_start):
+            continue
+        # When the same team continues serving in doubles with stacked partners, do not attach an
+        # incomplete formation link (missing server_id and partner_layout) that could shadow a
+        # flight-verified serve link from `service_sequence.py`.
+        if (c1["team"] == c2["team"] and c1.get("mode") == "doubles"
+                and (c1.get("server_id") is None or c2.get("server_id") is None)
+                and not (c1.get("partner_layout") and c2.get("partner_layout"))):
             continue
         cont = verify_player_continuity(frames, c1, c2, fps, video_path=video_path)
         c2_linked = {**c2, "frame_idx": anchor_next}
@@ -458,7 +472,7 @@ def link_formation_service_changes(
                 end + 1,
                 max_f,
                 fps,
-                min_duration_s=0.60,
+                min_duration_s=0.85,
                 require_settled=True,
                 prefer_latest=True,
             )
@@ -468,7 +482,10 @@ def link_formation_service_changes(
                     tail["team"] != c1["team"]
                     or (c1.get("box") and tail.get("box") and tail["box"] != c1["box"])
                 )
-                if changed and check_between_rally_continuity(frames, end, int(tail["frame_idx"]), contacts, fps):
+                tail_setup_start = tail.get("setup_start", (tail.get("span") or (int(tail["frame_idx"]),))[0])
+                if changed and check_between_rally_continuity(
+                    frames, end, int(tail["frame_idx"]), contacts, fps, setup_start=tail_setup_start
+                ):
                     cont = verify_player_continuity(frames, c1, tail, fps, video_path=video_path)
                     if not row.get("serve_team"):
                         row["serve_team"] = c1["team"]
@@ -482,6 +499,21 @@ def link_formation_service_changes(
                         "continuity": cont,
                     }
                     row["serve_formation"] = {"current": c1, "next": tail}
+
+    # 4. Populate verified serve metadata on any rally window (including the final rally)
+    #    whose opening serve formation was cleanly detected with an outbound flight.
+    for i, (start, end) in enumerate(windows):
+        c1 = setups[i]
+        if not c1 or not c1.get("has_outbound_flight"):
+            continue
+        upper = windows[i + 1][0] if i + 1 < len(windows) else (max_f + 1)
+        row = _row_for_window(start, end, upper)
+        if row is None or row.get("source") in ("manual", "reviewed"):
+            continue
+        if not row.get("serve_team"):
+            row["serve_team"] = c1["team"]
+        if row.get("serve_frame") is None:
+            row["serve_frame"] = int(c1.get("launch_frame", c1["frame_idx"]))
 
 
 def infer_outcome_from_next_serve(

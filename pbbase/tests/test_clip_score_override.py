@@ -395,3 +395,56 @@ def test_result_for_includes_spoken_calls_fault_types_and_vfr_timestamps(tmp_pat
     }]
     assert result["review"]["frame_timestamps"] == {r["frame_idx"]: r["timestamp_s"] for r in stream}
     assert review.result_for(tmp_path, clip, {**telemetry, "variable_frame_rate": False}, saved, "rev1")["review"]["frame_timestamps"] == {}
+
+
+def test_build_processing_timing_from_saved_stages_and_legacy_telemetry():
+    telem = {
+        "fps": 30.0,
+        "total_frames_processed": 100,
+        "elapsed_s": 50.0,
+        "timestamp": "2026-12-24 10:44:39",
+        "inference_device": "cpu",
+        "telemetry_stream": [{"frame_idx": i, "timestamp_s": round(i / 30.0, 4)} for i in range(100)],
+        "benchmark_summary": {
+            "ball_3d_reconstruction_ms": 4000.0,
+            "stage_latencies_ms": {"player_ms": 120.0, "ball_ms": 300.0, "bounce_ms": 1.0, "court_ms": 2.0, "render_ms": 0.0},
+        },
+    }
+    legacy = review.build_processing_timing(telem, {})
+    assert legacy["total_s"] == 50.0
+    assert legacy["partial"] is True
+    assert legacy["completed_at"] == "2026-12-24 10:44:39"
+    by_key = {f["key"]: f for f in legacy["features"]}
+    assert by_key["ball"]["seconds"] == pytest.approx(30.0)
+    assert by_key["players"]["seconds"] == pytest.approx(12.0)
+    assert by_key["bounce_3d"]["seconds"] == pytest.approx(4.1)
+
+    saved = {
+        "processing_timing": {
+            "total_s": 62.5,
+            "completed_at": "2026-12-24 11:00:00",
+            "clip_duration_s": 3.33,
+            "processing_fps": 1.6,
+            "inference_device": "cuda",
+            "stages": {
+                "model_init_s": 1.5,
+                "court_s": 0.4,
+                "players_s": 12.0,
+                "ball_s": 30.0,
+                "bounce_3d_s": 4.1,
+                "scoring_s": 6.5,
+                "render_s": 8.0,
+            },
+            "ms_per_frame": {"players": 120.0, "ball": 300.0, "court": 4.0},
+            "last_rerender_s": 3.2,
+            "last_rerender_at": "2026-12-24 11:02:00",
+        }
+    }
+    fresh = review.build_processing_timing(telem, saved)
+    assert fresh["total_s"] == 62.5
+    assert fresh["partial"] is False
+    assert fresh["inference_device"] == "cuda"
+    assert fresh["last_rerender_s"] == 3.2
+    fresh_keys = [f["key"] for f in fresh["features"]]
+    assert fresh_keys == ["ball", "players", "bounce_3d", "scoring", "render", "court", "init"]
+    assert sum(f["seconds"] for f in fresh["features"]) == pytest.approx(62.5)

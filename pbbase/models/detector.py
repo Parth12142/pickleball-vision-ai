@@ -3,6 +3,7 @@ detector.py - Neural Model Inference Wrappers for Players and Ball.
 Provides pure spatial perception without scoring or foul rules.
 """
 import os
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
 import torch
@@ -29,9 +30,27 @@ def inference_device(requested="auto"):
     raise ValueError("Select auto, cpu, cuda or cuda:N for the inference device.")
 
 
+def _detector_predictor(backend: str, device, model_path: str, imgsz: int):
+    if backend == "pytorch":
+        return None
+    if backend != "openvino":
+        raise ValueError("Select pytorch or openvino for the detection backend.")
+    if str(device) != "cpu":
+        raise ValueError("The OpenVINO detection backend requires CPU inference.")
+
+    from pbbase.models.openvino_detector import openvino_predictor
+
+    checkpoint = Path(model_path).resolve()
+    stat = checkpoint.stat()
+    return openvino_predictor(checkpoint, imgsz, (stat.st_mtime_ns, stat.st_size))
+
+
 class PlayerDetector:
     """Detects human players on court using pretrained or fine-tuned YOLO26."""
-    def __init__(self, model_path: Optional[str] = None, conf_thresh: float = 0.25, *, device=None):
+    def __init__(
+        self, model_path: Optional[str] = None, conf_thresh: float = 0.25, *,
+        device=None, backend: str = "pytorch", imgsz: int = 640,
+    ):
         candidates = [
             model_path,
             os.path.join(REPO_ROOT, model_path) if model_path and not os.path.isabs(model_path) else None,
@@ -51,6 +70,8 @@ class PlayerDetector:
 
         self.model_path = resolved_path
         self.device = device
+        self.backend = backend
+        self._predictor = _detector_predictor(backend, device, resolved_path, imgsz)
         self.model = YOLO(resolved_path)
         self.conf_thresh = conf_thresh
 
@@ -61,6 +82,7 @@ class PlayerDetector:
         """
         results = self.model.predict(
             frame,
+            predictor=self._predictor,
             classes=[0],  # class 0 = person in COCO / player
             conf=self.conf_thresh,
             imgsz=imgsz,
@@ -187,6 +209,7 @@ class BallDetector:
         iou_thresh: float = 0.25,
         dist_thresh_px: float = 24.0,
         device=None,
+        backend: str = "pytorch",
     ):
         candidates = [
             model_path,
@@ -207,6 +230,8 @@ class BallDetector:
         if not resolved_path:
             raise FileNotFoundError(f"Ball model weights not found at: {model_path}")
         self.device = device
+        self.backend = backend
+        self._predictor = _detector_predictor(backend, device, resolved_path, imgsz)
         self.model = YOLO(resolved_path)
         self.conf_thresh = conf_thresh
         self.imgsz = imgsz
@@ -230,6 +255,7 @@ class BallDetector:
 
         results = self.model.predict(
             img,
+            predictor=self._predictor,
             classes=[self.ball_class_id],
             conf=conf_thresh,
             imgsz=imgsz,

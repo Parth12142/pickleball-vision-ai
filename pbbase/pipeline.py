@@ -267,6 +267,8 @@ class BasePerceptionPipeline:
         render_minimap: bool = False,
         minimap_position: str = "bottom-right",
         device: str = "auto",
+        ball_backend: str = "pytorch",
+        player_backend: str = "pytorch",
     ):
         resolved_ball_weights = ball_weights or _default_ball_weights()
         resolved_ball_imgsz = ball_imgsz if ball_imgsz is not None else (1312 if "best" in resolved_ball_weights else 1280)
@@ -275,7 +277,9 @@ class BasePerceptionPipeline:
         self.tiled_far_net = bool(tiled_far_net)
         self.player_imgsz = int(player_imgsz)
         print(f"[BasePerceptionPipeline] Loading Player Model: {player_weights} (imgsz={self.player_imgsz}, conf={player_conf})")
-        self.player_detector = PlayerDetector(player_weights, conf_thresh=player_conf, device=self.device)
+        self.player_detector = PlayerDetector(
+            player_weights, conf_thresh=player_conf, device=self.device, backend=player_backend, imgsz=self.player_imgsz,
+        )
         print(f"[BasePerceptionPipeline] Loading Ball Model  : {resolved_ball_weights} (imgsz={resolved_ball_imgsz}, multiscale={multiscale})")
         self.ball_detector = BallDetector(
             resolved_ball_weights,
@@ -285,6 +289,7 @@ class BasePerceptionPipeline:
             multiscale=multiscale,
             patch_slices=ball_patch_slices,
             patch_imgsz=min(1280, max(640, resolved_ball_imgsz)),
+            backend=ball_backend,
         )
 
         self._init_court_corners = court_corners
@@ -586,9 +591,11 @@ class BasePerceptionPipeline:
         _scrub_unconfirmed_coast_tails(telemetry_stream)
         scale_px_post = max(0.45, self.court_calibrator.get_court_pixel_scale((h, w)))
         _prune_ghost_ball_tracks(telemetry_stream, scale_px=scale_px_post)
+        t_cont_start = time.time()
         continuity_recovered = recover_track_continuity(
             video_path, self.ball_detector, telemetry_stream, self.court_calibrator, fps
         )
+        t_continuity_total = time.time() - t_cont_start
 
         # =====================================================================
         # TARGETED POSE ENRICHMENT, SAVITZKY-GOLAY BOUNCE & 3D RECONSTRUCTION
@@ -684,7 +691,8 @@ class BasePerceptionPipeline:
             if demoted_3d:
                 all_bounces = kept_3d
                 contacts = contact_timeline(telemetry_stream, all_bounces, fps)
-        t_3d_ms = round((time.time() - t_3d_start) * 1000, 1)
+        t_3d_total = time.time() - t_3d_start
+        t_3d_ms = round(t_3d_total * 1000, 1)
 
         # Ensure zero unconfirmed coasting tails or 1-frame isolated flashes survive reconstruction
         _scrub_unconfirmed_coast_tails(telemetry_stream)
@@ -844,6 +852,15 @@ class BasePerceptionPipeline:
                 "court_ms": round((t_court_total / max(1, frame_idx)) * 1000, 2),
                 "render_ms": round((t_render_total / max(1, frame_idx)) * 1000, 1),
             },
+            "stage_totals_s": {
+                "court_s": round(t_court_total, 2),
+                "players_s": round(t_player_total, 2),
+                "ball_s": round(t_ball_total, 2),
+                "continuity_s": round(t_continuity_total, 2),
+                "bounce_s": round(t_bounce_total, 2),
+                "reconstruction_3d_s": round(t_3d_total, 2),
+                "render_s": round(t_render_total, 2),
+            },
         }
 
         summary = {
@@ -866,6 +883,8 @@ class BasePerceptionPipeline:
             "practice_bounces": practice_bounces,
             "contact_timeline": contacts,
             "inference_device": self.device,
+            "ball_inference_backend": getattr(self.ball_detector, "backend", "pytorch"),
+            "player_inference_backend": getattr(self.player_detector, "backend", "pytorch"),
             "total_bounces_detected": len(all_bounces),
             # Top-level backward compatibility keys for reports & CLI runners
             "court_calibrated": self.court_calibrator.result.calibrated,

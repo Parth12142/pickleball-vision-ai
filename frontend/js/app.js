@@ -164,6 +164,9 @@ class PickleballWebsiteApp {
         const scoreStr = result.score_call || "Score pending";
         this.setText("demo-score-call", result.score_pending_review ? `${scoreStr} · Provisional` : scoreStr);
         this.setText("demo-ball-tracked", `${result.ball_detect_pct}% frames tracked (${result.frames_processed}f)`);
+        if (result.processing_timing) {
+          this.applyTimingToHome(result.processing_timing);
+        }
         this.loadRealTelemetry(clipStem);
       }
     });
@@ -781,6 +784,9 @@ class PickleballWebsiteApp {
     this.setText("t-total-sec", `${clip.timing.total_s.toFixed(2)}s`);
     this.setText("t-players-sec", `${clip.timing.players_s.toFixed(2)}s`);
     this.setText("t-ball-sec", `${clip.timing.ball_s.toFixed(2)}s`);
+    this.setText("t-bounce3d-sec", clip.timing.bounce_3d_s != null ? `${clip.timing.bounce_3d_s.toFixed(2)}s` : "—");
+    this.setText("t-render-sec", clip.timing.render_s != null ? `${clip.timing.render_s.toFixed(2)}s` : "—");
+    this.setText("t-court-sec", clip.timing.court_s != null ? `${clip.timing.court_s.toFixed(2)}s` : "20×44 ft");
 
     const tbody = document.getElementById("player-stats-tbody");
     if (tbody && clip.playerStats) {
@@ -822,6 +828,31 @@ class PickleballWebsiteApp {
     }
   }
 
+  applyTimingToHome(timing) {
+    if (!timing) return;
+    const fmt = (sec) => {
+      if (sec == null || !Number.isFinite(Number(sec))) return "—";
+      const s = Number(sec);
+      if (s >= 60) {
+        const m = Math.floor(s / 60);
+        const rem = (s - m * 60).toFixed(1).padStart(4, "0");
+        return `${m}m ${rem}s`;
+      }
+      return `${s.toFixed(2)}s`;
+    };
+    const byKey = new Map((timing.features || []).map((f) => [f.key, f.seconds]));
+    if (timing.clip_duration_s != null) this.setText("t-clip-len", fmt(timing.clip_duration_s));
+    if (timing.total_s != null) {
+      this.setText("t-total-sec", fmt(timing.total_s));
+      this.setText("mini-time-val", fmt(timing.total_s));
+    }
+    if (byKey.has("players")) this.setText("t-players-sec", fmt(byKey.get("players")));
+    if (byKey.has("ball")) this.setText("t-ball-sec", fmt(byKey.get("ball")));
+    if (byKey.has("bounce_3d")) this.setText("t-bounce3d-sec", fmt(byKey.get("bounce_3d")));
+    if (byKey.has("render")) this.setText("t-render-sec", fmt(byKey.get("render")));
+    if (byKey.has("court")) this.setText("t-court-sec", fmt(byKey.get("court")));
+  }
+
   async loadRealTelemetry(clipKey) {
     const candidates = [
       `/outputs/${clipKey}_base_telemetry.json`,
@@ -834,6 +865,36 @@ class PickleballWebsiteApp {
           const data = await res.json();
           if (data && Array.isArray(data.telemetry_stream)) {
             this.realTelemetry = data.telemetry_stream;
+            const bench = data.benchmark_summary || {};
+            const n = data.total_frames_processed || data.telemetry_stream.length;
+            const stageTotals = bench.stage_totals_s || {};
+            const stageMs = bench.stage_latencies_ms || {};
+            const scale = Math.max(1, n) / 1000;
+            const playersS = stageTotals.players_s ?? (stageMs.player_ms != null ? stageMs.player_ms * scale : null);
+            const ballS = stageTotals.ball_s != null
+              ? stageTotals.ball_s + (stageTotals.continuity_s || 0)
+              : (stageMs.ball_ms != null ? stageMs.ball_ms * scale : null);
+            const bounce3dS = stageTotals.reconstruction_3d_s != null
+              ? (stageTotals.bounce_s || 0) + stageTotals.reconstruction_3d_s
+              : (bench.ball_3d_reconstruction_ms != null ? bench.ball_3d_reconstruction_ms / 1000 : null);
+            const courtS = stageTotals.court_s ?? (stageMs.court_ms != null ? stageMs.court_ms * scale : null);
+            const renderS = stageTotals.render_s ?? (stageMs.render_ms != null && stageMs.render_ms > 0 ? stageMs.render_ms * scale : null);
+            const lastTs = data.telemetry_stream.at(-1)?.timestamp_s;
+            const fps = Number(data.effective_fps || data.fps || 30);
+            const clipDur = lastTs != null ? lastTs + (fps > 0 ? 1 / fps : 0) : null;
+            const features = [];
+            if (playersS != null) features.push({ key: "players", seconds: playersS });
+            if (ballS != null) features.push({ key: "ball", seconds: ballS });
+            if (bounce3dS != null) features.push({ key: "bounce_3d", seconds: bounce3dS });
+            if (courtS != null) features.push({ key: "court", seconds: courtS });
+            if (renderS != null) features.push({ key: "render", seconds: renderS });
+            if (data.elapsed_s != null || features.length) {
+              this.applyTimingToHome({
+                total_s: data.elapsed_s ?? null,
+                clip_duration_s: clipDur,
+                features,
+              });
+            }
             console.log(`[App] Loaded ${this.realTelemetry.length} frames of real telemetry for ${clipKey}`);
             return;
           }

@@ -31,6 +31,7 @@ import cv2
 import numpy as np
 
 from pbbase.court.homography import CourtGeometry
+from pbbase.rules.player_state import player_states, teammate_reach
 from pbbase.tracking.bounce_crops import direct
 from pbbase.tracking.player_tracker import (
     _box_iou,
@@ -166,6 +167,128 @@ def _longest_cluster(
     return max(clusters, key=len)
 
 
+def _find_outbound_serve_flight(
+    frames: Dict[int, Dict[str, Any]],
+    cluster: List[int],
+    team: str,
+    fps: float,
+) -> Tuple[Optional[int], Optional[int]]:
+    """Find `(cross_idx, launch_frame)` where the serve crosses from `team` into receiving half.
+
+    Returns `(None, None)` if no outbound serve crossing occurs inside `cluster`.
+    Ignores incoming dead-ball toss-backs (receiving -> serving) prior to the serve.
+    """
+    net = CourtGeometry.NET_Y_FT
+    rcv_base = 0.0 if team == "A" else CourtGeometry.LENGTH_FT
+    seen_srv_side = False
+    last_srv_f: Optional[int] = None
+    rcv_run: List[Tuple[int, int, float]] = []  # (idx_c, frame_idx, ball_y)
+
+    for idx_c, fc in enumerate(cluster):
+        row_c = frames[fc]
+        ball_c = row_c.get("ball") or {}
+        if direct(row_c) is None or not ball_c.get("court_ft"):
+            continue
+        by = float(ball_c["court_ft"][1])
+        on_srv = (by >= net + 2.0) if team == "A" else (by <= net - 2.0)
+        on_rcv = (by <= net - 2.0) if team == "A" else (by >= net + 2.0)
+        if on_srv:
+            seen_srv_side = True
+            last_srv_f = fc
+            rcv_run.clear()
+        elif on_rcv:
+            if rcv_run and (fc - rcv_run[-1][1]) > max(4, int(round(0.35 * fps))):
+                rcv_run.clear()
+            rcv_run.append((idx_c, fc, by))
+            if seen_srv_side:
+                if len(rcv_run) >= 2:
+                    cross_idx, cross_f, _ = rcv_run[0]
+                    launch_f = cross_f
+                    if last_srv_f is not None and (cross_f - last_srv_f) <= max(6, int(round(0.55 * fps))):
+                        f_scan = last_srv_f
+                        prev_d = abs(float(frames[f_scan]["ball"]["court_ft"][1]) - net)
+                        launch_f = f_scan
+                        for back_f in range(f_scan - 1, max(cluster[0], f_scan - int(round(0.45 * fps))) - 1, -1):
+                            rb = frames.get(back_f)
+                            if not rb or direct(rb) is None or not (rb.get("ball") or {}).get("court_ft"):
+                                continue
+                            bd = abs(float(rb["ball"]["court_ft"][1]) - net)
+                            if (f_scan - back_f) <= max(3, int(round(0.16 * fps))) and bd >= prev_d - 0.5:
+                                launch_f = back_f
+                                f_scan = back_f
+                                prev_d = bd
+                            else:
+                                break
+                    return cross_idx, launch_f
+            else:
+                if len(rcv_run) >= 3:
+                    first_idx, first_f, y0 = rcv_run[0]
+                    _, _, y_last = rcv_run[-1]
+                    setup_so_far = sample_time(frames[first_f], first_f, fps) - sample_time(frames[cluster[0]], cluster[0], fps)
+                    moving_deep = abs(y0 - rcv_base) - abs(y_last - rcv_base) >= 3.0
+                    if setup_so_far >= 0.30 and moving_deep:
+                        return first_idx, first_f
+
+    if seen_srv_side and len(rcv_run) == 1:
+        cross_idx, cross_f, _ = rcv_run[0]
+        return cross_idx, cross_f
+    return None, None
+
+
+def _is_settled_doubles_cluster(
+    frames: Dict[int, Dict[str, Any]],
+    cluster: List[int],
+    team: str,
+    *,
+    strict_baseline: bool = False,
+) -> bool:
+    """Verify players settled into stationary/walking serve setup (not mid-rally running)."""
+    net = CourtGeometry.NET_Y_FT
+    srv_base = CourtGeometry.LENGTH_FT if team == "A" else 0.0
+    speeds = [
+        float(p.get("speed_mph") or 0.0)
+        for f in cluster
+        for p in frames[f].get("players", [])
+        if not p.get("is_coasting")
+    ]
+    if speeds and float(median(speeds)) > 4.5:
+        return False
+
+    ball_sides = [
+        "A" if float(frames[f]["ball"]["court_ft"][1]) >= net else "B"
+        for f in cluster
+        if direct(frames[f]) is not None
+        and (frames[f].get("ball") or {}).get("court_ft")
+        and abs(float(frames[f]["ball"]["court_ft"][1]) - net) >= 2.5
+    ]
+    if len(set(ball_sides)) >= 2:
+        return False
+
+    if strict_baseline:
+        srv_pos: Dict[int, List[Tuple[float, float]]] = {}
+        for f in cluster:
+            for p in frames[f].get("players", []):
+                if p.get("is_coasting") or not p.get("court_ft") or p.get("id") is None:
+                    continue
+                xy = (float(p["court_ft"][0]), float(p["court_ft"][1]))
+                if (xy[1] >= net) == (team == "A"):
+                    srv_pos.setdefault(int(p["id"]), []).append(xy)
+        top_srv = sorted(srv_pos.items(), key=lambda kv: -len(kv[1]))[:2]
+        if len(top_srv) != 2:
+            return False
+        for _, pts in top_srv:
+            med_y = float(median(pt[1] for pt in pts))
+            if abs(med_y - srv_base) > 5.5:
+                return False
+            if len(pts) >= 4:
+                q = max(1, len(pts) // 4)
+                head_xy = (float(median(pt[0] for pt in pts[:q])), float(median(pt[1] for pt in pts[:q])))
+                tail_xy = (float(median(pt[0] for pt in pts[-q:])), float(median(pt[1] for pt in pts[-q:])))
+                if dist(head_xy, tail_xy) > 4.0:
+                    return False
+    return True
+
+
 def detect_serve_formation_window(
     frames: Dict[int, Dict[str, Any]],
     search_start: int,
@@ -201,7 +324,7 @@ def detect_serve_formation_window(
     for side in ("A", "B"):
         if not by_side[side]:
             continue
-        clust = _longest_cluster(by_side[side], frames, fps, prefer_latest=prefer_latest)
+        clust = _longest_cluster(by_side[side], frames, fps, max_flicker_s=0.35, prefer_latest=prefer_latest)
         if not clust:
             continue
         dur = sample_time(frames[clust[-1]], clust[-1], fps) - sample_time(frames[clust[0]], clust[0], fps)
@@ -213,26 +336,14 @@ def detect_serve_formation_window(
                 best_cluster = clust
 
     if best_team is not None and best_cluster:
-        # Trim any post-serve unstacking frames: once the ball has launched from the serving
-        # half and crossed the net into the receiving half, players may slide/unstack while
-        # still near the baseline waiting for the return.
-        net = CourtGeometry.NET_Y_FT
+        launch_frame = best_cluster[-1]
+        has_outbound = False
         if not require_settled:
-            seen_srv_side = False
-            cross_idx = None
-            for idx_c, fc in enumerate(best_cluster):
-                row_c = frames[fc]
-                ball_c = row_c.get("ball") or {}
-                if direct(row_c) is not None and ball_c.get("court_ft"):
-                    by = float(ball_c["court_ft"][1])
-                    on_srv = (by >= net + 2.0) if best_team == "A" else (by <= net - 2.0)
-                    on_rcv = (by <= net - 2.0) if best_team == "A" else (by >= net + 2.0)
-                    if on_srv:
-                        seen_srv_side = True
-                    elif seen_srv_side and on_rcv:
-                        cross_idx = idx_c
-                        break
+            cross_idx, found_launch = _find_outbound_serve_flight(frames, best_cluster, best_team, fps)
             if cross_idx is not None:
+                has_outbound = True
+                if found_launch is not None:
+                    launch_frame = found_launch
                 trimmed = best_cluster[:cross_idx]
                 if len(trimmed) >= max(3, int(round(0.20 * fps))):
                     dur_tr = sample_time(frames[trimmed[-1]], trimmed[-1], fps) - sample_time(frames[trimmed[0]], trimmed[0], fps)
@@ -242,27 +353,14 @@ def detect_serve_formation_window(
                     return None
 
         if require_settled:
-            # Verify players settled into stationary/walking setup (not mid-rally running)
-            speeds = [
-                float(p.get("speed_mph") or 0.0)
-                for f in best_cluster
-                for p in frames[f].get("players", [])
-                if not p.get("is_coasting")
-            ]
-            if speeds and float(median(speeds)) > 4.5:
-                return None
-            # Reject if active cross-net ball flight is happening during the tail setup
-            ball_sides = [
-                "A" if float(frames[f]["ball"]["court_ft"][1]) >= net else "B"
-                for f in best_cluster
-                if direct(frames[f]) is not None
-                and (frames[f].get("ball") or {}).get("court_ft")
-                and abs(float(frames[f]["ball"]["court_ft"][1]) - net) >= 2.5
-            ]
-            if len(set(ball_sides)) >= 2:
+            if not _is_settled_doubles_cluster(frames, best_cluster, best_team, strict_baseline=True):
                 return None
 
-        return _summarize_doubles_cluster(frames, best_cluster, best_team, fps)
+        summary = _summarize_doubles_cluster(frames, best_cluster, best_team, fps)
+        if summary is not None:
+            summary["launch_frame"] = int(launch_frame)
+            summary["has_outbound_flight"] = bool(has_outbound)
+        return summary
 
     # Fallback: try singles (2 players)
     singles_frames = []
@@ -308,18 +406,16 @@ def detect_window_serve_formation(
     start, end = int(window[0]), int(window[1])
     min_f = min(frames)
     lo_floor = (int(prev_end) + 1) if prev_end is not None else min_f
-    lo = max(lo_floor, start - int(round(3.5 * fps)))
+    lo = max(lo_floor, start - int(round(5.0 * fps)))
     is_clip_start = (start == min_f)
     min_dur = 0.16 if is_clip_start else 0.30
 
     net = CourtGeometry.NET_Y_FT
     length = CourtGeometry.LENGTH_FT
     if observed_launch:
-        # Serve launch frame is known: strictly cap before any post-serve unstacking slide.
         hi = min(end, start + int(round(0.18 * fps)))
     else:
-        # Inspect opening observed ball samples to find baseline launch & net crossing
-        scan_hi = min(end, start + int(round(2.5 * fps)))
+        scan_hi = min(end, start + int(round(2.8 * fps)))
         first_balls = []
         for f in range(start, scan_hi + 1):
             row = frames.get(f)
@@ -331,27 +427,35 @@ def detect_window_serve_formation(
         hi = min(end, start + int(round(0.85 * fps)))
         if first_balls:
             f0, y0 = first_balls[0]
-            if y0 >= length - 8.5:
-                # Ball starts at Team A baseline: cap when it approaches/crosses net
+            if is_clip_start and preferred_team in ("A", "B"):
+                srv_first = next(
+                    (idx for idx, (_, y) in enumerate(first_balls)
+                     if (y >= length - 8.5 if preferred_team == "A" else y <= 8.5)),
+                    None,
+                )
+                if srv_first is not None:
+                    cross_f = next(
+                        (f for f, y in first_balls[srv_first:]
+                         if (y <= net + 2.0 if preferred_team == "A" else y >= net - 2.0)),
+                        None,
+                    )
+                    hi = min(end, cross_f) if cross_f is not None else min(end, start + int(round(2.5 * fps)))
+                else:
+                    hi = min(end, start + int(round(1.6 * fps)))
+            elif y0 >= length - 8.5:
                 cross_f = next((f for f, y in first_balls if y <= net + 2.0), None)
                 if cross_f is not None:
                     hi = min(end, cross_f)
                 else:
                     hi = min(end, start + int(round(1.6 * fps)))
             elif y0 <= 8.5:
-                # Ball starts at Team B baseline: cap when it approaches/crosses net
                 cross_f = next((f for f, y in first_balls if y >= net - 2.0), None)
                 if cross_f is not None:
                     hi = min(end, cross_f)
                 else:
                     hi = min(end, start + int(round(1.6 * fps)))
             elif not is_clip_start and (f0 - start) <= int(round(0.25 * fps)):
-                # Ball starts already in mid-court (between 8.5 and 35.5 ft): could be a
-                # mid-rally resumption after a tracking gap, OR a pre-serve dead-ball toss.
-                # Only trust formations established BEFORE or AT `start`, unless a slow
-                # dead-ball roll brings the ball back toward a baseline.
                 hi = min(end, start + int(round(0.20 * fps)))
-                # Check if ball is returning to a baseline (dead-ball handoff to server)
                 if len(first_balls) >= 4:
                     handoff_f = next(
                         (f for f, y in first_balls
@@ -405,24 +509,37 @@ def _summarize_doubles_cluster(
 
     srv_samples: Dict[int, List[Tuple[float, float]]] = {}
     rcv_samples: Dict[int, List[Tuple[float, float]]] = {}
-    ball_near_srv: List[Tuple[float, float]] = []
+    ball_near_srv: List[Tuple[int, float, float]] = []
+
+    end_t = sample_time(frames[cluster[-1]], cluster[-1], fps)
+    # When a pre-serve setup lasts > 2.5s (e.g. players walked along the baseline into position
+    # before settling to serve), compute player positions from the settled final 2.5s slice
+    # closest to serve launch so walking-in motion never blurs stacked/unstacked coordinates.
+    pos_cluster = [
+        f for f in cluster
+        if end_t - sample_time(frames[f], f, fps) <= 2.5
+    ]
+    if len(pos_cluster) < max(3, int(round(0.20 * fps))):
+        pos_cluster = cluster
+    pos_set = set(pos_cluster)
 
     for f in cluster:
         row = frames[f]
-        for p in row.get("players", []):
-            if p.get("is_coasting") or not p.get("court_ft") or p.get("id") is None:
-                continue
-            pid = int(p["id"])
-            xy = (float(p["court_ft"][0]), float(p["court_ft"][1]))
-            if (xy[1] >= net) == (team == "A"):
-                srv_samples.setdefault(pid, []).append(xy)
-            else:
-                rcv_samples.setdefault(pid, []).append(xy)
+        if f in pos_set:
+            for p in row.get("players", []):
+                if p.get("is_coasting") or not p.get("court_ft") or p.get("id") is None:
+                    continue
+                pid = int(p["id"])
+                xy = (float(p["court_ft"][0]), float(p["court_ft"][1]))
+                if (xy[1] >= net) == (team == "A"):
+                    srv_samples.setdefault(pid, []).append(xy)
+                else:
+                    rcv_samples.setdefault(pid, []).append(xy)
         ball = row.get("ball") or {}
         if direct(row) is not None and ball.get("court_ft"):
             bxy = (float(ball["court_ft"][0]), float(ball["court_ft"][1]))
             if abs(bxy[1] - srv_base) <= 7.5:
-                ball_near_srv.append(bxy)
+                ball_near_srv.append((f, bxy[0], bxy[1]))
 
     # Keep the 2 most consistently observed IDs on each half
     srv_top = sorted(srv_samples.items(), key=lambda kv: -len(kv[1]))[:2]
@@ -451,9 +568,15 @@ def _summarize_doubles_cluster(
     stacked = len(raw_layout) == 2 and len(set(raw_layout.values())) == 1
     partner_layout = {} if stacked or len(raw_layout) < 2 else dict(raw_layout)
 
+    # Prefer ball observations within the last 4.0s of a long setup (actual pre-serve hold/dribbles)
+    recent_ball = [
+        (bx, by) for f, bx, by in ball_near_srv
+        if end_t - sample_time(frames[f], f, fps) <= 4.0
+    ]
+    ball_pts = recent_ball if recent_ball else [(bx, by) for _, bx, by in ball_near_srv]
     ball_xy = (
-        (float(median(p[0] for p in ball_near_srv)), float(median(p[1] for p in ball_near_srv)))
-        if ball_near_srv else None
+        (float(median(p[0] for p in ball_pts)), float(median(p[1] for p in ball_pts)))
+        if ball_pts else None
     )
 
     server_id: Optional[int] = None
@@ -478,11 +601,13 @@ def _summarize_doubles_cluster(
         inner_id, inner_xy = ranked_mid[0]
         outer_id, outer_xy = ranked_mid[1]
         outer_at_sideline = outer_xy[0] <= 2.5 or outer_xy[0] >= (CourtGeometry.WIDTH_FT - 2.5)
-        inner_in_box = 3.0 <= inner_xy[0] <= (CourtGeometry.WIDTH_FT - 3.0)
-        if outer_at_sideline and inner_in_box and abs(inner_xy[0] - outer_xy[0]) >= 2.0:
+        inner_in_box = 0.5 <= inner_xy[0] <= (CourtGeometry.WIDTH_FT - 0.5)
+        inner_box = _box_for_x(team, inner_xy[0])
+        box_ok = diag_box is None or inner_box is None or inner_box == diag_box
+        if outer_at_sideline and inner_in_box and box_ok and abs(inner_xy[0] - outer_xy[0]) >= 2.0:
             server_id = inner_id
             if service_box is None:
-                service_box = _box_for_x(team, inner_xy[0])
+                service_box = inner_box
 
     # Cross-check with ball at baseline when non-stacked (veto only on clear contradiction)
     if ball_xy is not None and server_id is not None and not stacked:
@@ -783,12 +908,16 @@ def check_between_rally_continuity(
     contacts: Sequence[Dict[str, Any]],
     fps: float,
     *,
-    max_gap_s: float = 25.0,
+    max_gap_s: float = 60.0,
+    setup_start: Optional[int] = None,
 ) -> bool:
     """Validate uninterrupted court coverage between two adjacent rallies.
 
     Allows arbitrary ball blackouts (players holding/collecting the ball between points)
     while rejecting camera cuts, missing-court intervals, or a hidden live cross-net rally.
+    When `setup_start` is supplied, hidden-rally ball/kitchen activity checks stop once
+    players have already settled into the next serve formation, while cut/teleport checks
+    still cover the entire interval through `next_serve_frame`.
     """
     if fps <= 0 or not end_frame < next_serve_frame:
         return False
@@ -800,8 +929,8 @@ def check_between_rally_continuity(
 
     net = CourtGeometry.NET_Y_FT
     prev_t = None
-    last_ball_side: Optional[str] = None
-    crossings: List[float] = []
+    activity_end = min(next_serve_frame, int(setup_start)) if setup_start is not None else next_serve_frame
+    side_events: List[Tuple[float, str]] = []
     active_kitchen_frames = 0
     prev_player_pos: Dict[int, Tuple[float, Tuple[float, float]]] = {}
 
@@ -831,19 +960,31 @@ def check_between_rally_continuity(
         if teleported >= 2:
             return False
 
-        if end_frame < f < next_serve_frame:
+        if end_frame < f < activity_end:
             if direct(row) is not None and (row.get("ball") or {}).get("court_ft"):
                 by = float(row["ball"]["court_ft"][1])
                 if abs(by - net) >= 3.0:
                     side = "A" if by > net else "B"
-                    if last_ball_side is not None and side != last_ball_side:
-                        crossings.append(now)
-                    last_ball_side = side
+                    side_events.append((now, side))
             # Detect sustained 4-player active kitchen play hidden in the gap
             pls = [p for p in row.get("players", []) if p.get("court_ft") and not p.get("is_coasting")]
             if len(pls) == 4 and all(12.0 <= float(p["court_ft"][1]) <= 32.0 for p in pls):
                 if any(float(p.get("speed_mph") or 0.0) >= 6.5 for p in pls):
                     active_kitchen_frames += 1
+
+    # Filter isolated 1-frame detector blips (side flips that bounce back within 0.20s)
+    cleaned: List[Tuple[float, str]] = []
+    for idx_s, (t_s, s_s) in enumerate(side_events):
+        if (0 < idx_s < len(side_events) - 1
+                and side_events[idx_s - 1][1] == side_events[idx_s + 1][1] != s_s
+                and side_events[idx_s + 1][0] - side_events[idx_s - 1][0] <= 0.20):
+            continue
+        cleaned.append((t_s, s_s))
+
+    crossings: List[float] = []
+    for (_, s1), (t2, s2) in zip(cleaned, cleaned[1:]):
+        if s1 != s2:
+            crossings.append(t2)
 
     # Reject if >= 3 clear cross-net ball flights spanning >= 1.5s happened in the gap
     if len(crossings) >= 3 and (crossings[-1] - crossings[0]) >= 1.5:
@@ -983,3 +1124,774 @@ def infer_scoreboard_transition(
         return None
 
     return None
+
+
+def _all_clusters(
+    matched_frames: List[int],
+    frames: Dict[int, Dict[str, Any]],
+    fps: float,
+    *,
+    max_flicker_s: float = 0.35,
+) -> List[List[int]]:
+    """Split sorted frame indices into contiguous clusters across cuts and flicker gaps."""
+    if not matched_frames:
+        return []
+    clusters: List[List[int]] = [[matched_frames[0]]]
+    for f in matched_frames[1:]:
+        prev = clusters[-1][-1]
+        dt = sample_time(frames[f], f, fps) - sample_time(frames[prev], prev, fps)
+        cut_between = any(
+            frames.get(k, {}).get("camera_cut") or frames.get(k, {}).get("court_visible") is False
+            for k in range(prev + 1, f + 1)
+        )
+        if cut_between or dt > max_flicker_s:
+            clusters.append([f])
+        else:
+            clusters[-1].append(f)
+    return clusters
+
+
+def _outside_dist_ft(pt: Sequence[float]) -> float:
+    x, y = float(pt[0]), float(pt[1])
+    return max(-x, x - CourtGeometry.WIDTH_FT, -y, y - CourtGeometry.LENGTH_FT)
+
+
+def _has_play_between(
+    frames: Dict[int, Dict[str, Any]],
+    after_f: int,
+    before_f: int,
+    fps: float,
+    *,
+    serving_team: Optional[str] = None,
+) -> bool:
+    """Confirm genuine rally play occurred between two consecutive serve formations."""
+    if before_f <= after_f or fps <= 0:
+        return False
+    dur = sample_time(frames[before_f], before_f, fps) - sample_time(frames[after_f], after_f, fps)
+    if dur < 0.75:
+        return False
+    net = CourtGeometry.NET_Y_FT
+    rcv_side = _other(serving_team) if serving_team in ("A", "B") else None
+
+    # 1. Ball evidence: crossed into receiving half or visited both halves in play
+    sides_seen = set()
+    rcv_obs = 0
+    for f in range(after_f, before_f + 1):
+        row = frames.get(f)
+        if not row or direct(row) is None:
+            continue
+        b = (row.get("ball") or {}).get("court_ft")
+        if not b:
+            continue
+        by = float(b[1])
+        if abs(by - net) >= 2.5:
+            s = "A" if by > net else "B"
+            sides_seen.add(s)
+            if rcv_side is None or s == rcv_side:
+                rcv_obs += 1
+    if len(sides_seen) >= 2 or (rcv_side is not None and rcv_obs >= 3):
+        return True
+
+    # 2. Player-motion evidence (supports rallies where the ball was completely missed):
+    #    players leave serve formation and engage in mid-court/kitchen active play for >= 1.0s.
+    active_play_frames = 0
+    for f in range(after_f, before_f + 1):
+        row = frames.get(f)
+        if not row or row.get("camera_cut") or row.get("court_visible") is False:
+            continue
+        if _doubles_formation_side(row) is not None:
+            continue
+        pls = [p for p in row.get("players", []) if p.get("court_ft") and not p.get("is_coasting")]
+        mid_court = sum(1 for p in pls if 8.0 <= float(p["court_ft"][1]) <= 36.0)
+        fast = sum(1 for p in pls if float(p.get("speed_mph") or 0.0) >= 5.5)
+        if mid_court >= 3 or (mid_court >= 2 and fast >= 1):
+            active_play_frames += 1
+    return active_play_frames >= max(6, int(round(1.0 * fps)))
+
+
+def find_all_serve_formations(
+    frames: Dict[int, Dict[str, Any]],
+    fps: float,
+    *,
+    min_duration_s: float = 1.15,
+    clip_start_min_s: float = 0.20,
+) -> List[Dict[str, Any]]:
+    """Scan an entire clip chronologically for every distinct serve formation.
+
+    Trims post-serve unstacking using outbound serve crossings, tolerates arbitrary
+    between-rally ball gaps, rejects mid-rally coincidental alignments (e.g. deep lobs),
+    and deduplicates repositioning pauses with no play between them.
+    """
+    if not frames or fps <= 0:
+        return []
+    min_f, max_f = min(frames), max(frames)
+    net = CourtGeometry.NET_Y_FT
+
+    by_side: Dict[str, List[int]] = {"A": [], "B": []}
+    for f in range(min_f, max_f + 1):
+        row = frames.get(f)
+        if not row or row.get("camera_cut") or row.get("court_visible") is False:
+            continue
+        found = _doubles_formation_side(row)
+        if found is not None:
+            by_side[found[0]].append(f)
+
+    raw_setups: List[Dict[str, Any]] = []
+    for side in ("A", "B"):
+        for clust in _all_clusters(by_side[side], frames, fps, max_flicker_s=0.35):
+            if len(clust) < max(3, int(round(0.18 * fps))):
+                continue
+            is_clip_start = (clust[0] <= min_f + int(round(1.0 * fps)))
+            cross_idx, found_launch = _find_outbound_serve_flight(frames, clust, side, fps)
+
+            has_outbound = cross_idx is not None
+            is_tail_only = False
+            if cross_idx is not None:
+                setup_clust = clust[:cross_idx]
+                launch_frame = int(found_launch) if found_launch is not None else int(clust[cross_idx])
+            else:
+                setup_clust = clust
+                launch_frame = int(clust[-1])
+                if clust[-1] >= max_f - 2:
+                    is_tail_only = True
+
+            if len(setup_clust) < max(3, int(round(0.18 * fps))):
+                continue
+            dur = sample_time(frames[setup_clust[-1]], setup_clust[-1], fps) - sample_time(
+                frames[setup_clust[0]], setup_clust[0], fps
+            )
+            req_dur = (
+                clip_start_min_s if is_clip_start
+                else (0.85 if is_tail_only else min_duration_s)
+            )
+            if dur < req_dur:
+                continue
+
+            if is_tail_only:
+                if not _is_settled_doubles_cluster(frames, setup_clust, side, strict_baseline=True):
+                    continue
+            elif not is_clip_start:
+                end_t = sample_time(frames[setup_clust[-1]], setup_clust[-1], fps)
+                settled_slice = [
+                    f for f in setup_clust
+                    if end_t - sample_time(frames[f], f, fps) <= 2.5
+                ] or setup_clust
+                speeds = sorted(
+                    float(p.get("speed_mph") or 0.0)
+                    for f in settled_slice
+                    for p in frames[f].get("players", [])
+                    if not p.get("is_coasting")
+                )
+                if speeds:
+                    p90 = speeds[min(len(speeds) - 1, int(0.90 * len(speeds)))]
+                    if float(median(speeds)) > 4.5 or p90 > 8.5:
+                        continue
+                # Reject mid-rally coincidences where a fast live ball is flying inside mid-court
+                # well before the supposed serve launch.
+                fast_midcourt = sum(
+                    1 for f in settled_slice
+                    if f < launch_frame - max(2, int(round(0.15 * fps)))
+                    and direct(frames[f]) is not None
+                    and (frames[f].get("ball") or {}).get("court_ft")
+                    and abs(float(frames[f]["ball"]["court_ft"][1]) - net) < 16.0
+                    and float((frames[f].get("ball") or {}).get("speed_mph") or 0.0) >= 35.0
+                )
+                if fast_midcourt >= 2:
+                    continue
+                if not has_outbound and not _is_settled_doubles_cluster(
+                    frames, settled_slice, side, strict_baseline=True
+                ):
+                    continue
+
+            summary = _summarize_doubles_cluster(frames, setup_clust, side, fps)
+            if summary is None:
+                continue
+            summary["setup_start"] = int(setup_clust[0])
+            summary["setup_end"] = int(setup_clust[-1])
+            summary["launch_frame"] = int(launch_frame)
+            summary["has_outbound_flight"] = bool(has_outbound)
+            summary["is_tail_only"] = bool(is_tail_only)
+            raw_setups.append(summary)
+
+    # Singles fallback when no doubles setups exist
+    if not raw_setups:
+        singles_frames: List[int] = []
+        singles_boxes: Dict[int, str] = {}
+        for f in range(min_f, max_f + 1):
+            row = frames.get(f)
+            if not row or row.get("camera_cut") or row.get("court_visible") is False:
+                continue
+            sf = _singles_formation_frame(row)
+            if sf is not None:
+                singles_frames.append(f)
+                singles_boxes[f] = sf[2]
+        for clust in _all_clusters(singles_frames, frames, fps, max_flicker_s=0.35):
+            if len(clust) < max(3, int(round(0.20 * fps))):
+                continue
+            dur = sample_time(frames[clust[-1]], clust[-1], fps) - sample_time(frames[clust[0]], clust[0], fps)
+            is_clip_start = (clust[0] <= min_f + int(round(1.0 * fps)))
+            is_tail_only = (clust[-1] >= max_f - 2)
+            req_dur = clip_start_min_s if is_clip_start else (0.85 if is_tail_only else min_duration_s)
+            if dur < req_dur:
+                continue
+            summary = _summarize_singles_cluster(frames, clust, singles_boxes, fps)
+            if summary is None:
+                continue
+            cross_idx, found_launch = _find_outbound_serve_flight(frames, clust, summary["team"], fps)
+            summary["setup_start"] = int(clust[0])
+            summary["setup_end"] = int(clust[cross_idx - 1]) if (cross_idx and cross_idx > 0) else int(clust[-1])
+            summary["launch_frame"] = int(found_launch) if found_launch is not None else int(clust[-1])
+            summary["has_outbound_flight"] = bool(cross_idx is not None)
+            summary["is_tail_only"] = bool(is_tail_only and cross_idx is None)
+            raw_setups.append(summary)
+
+    raw_setups.sort(key=lambda s: (s["setup_start"], s["frame_idx"]))
+
+    # Deduplicate adjacent setups that had NO play between them (e.g., server paused and reset)
+    deduped: List[Dict[str, Any]] = []
+    for setup in raw_setups:
+        if not deduped:
+            deduped.append(setup)
+            continue
+        prev = deduped[-1]
+        cut_between = any(
+            frames.get(k, {}).get("camera_cut") or frames.get(k, {}).get("court_visible") is False
+            for k in range(prev["setup_end"] + 1, setup["setup_start"] + 1)
+        )
+        if not cut_between and not _has_play_between(
+            frames, prev["launch_frame"], setup["setup_start"], fps, serving_team=prev["team"]
+        ):
+            if setup["has_outbound_flight"] or not prev["has_outbound_flight"]:
+                deduped[-1] = setup
+        else:
+            deduped.append(setup)
+
+    return deduped
+
+
+def _image_net_y(
+    frames: Dict[int, Dict[str, Any]],
+    start_f: int,
+    end_f: int,
+    court: Optional[Dict[str, Any]] = None,
+) -> Optional[float]:
+    """Estimate image-space Y coordinate of the net midline for 3D-parallax-safe crossing checks."""
+    corners = (court or {}).get("corners_px")
+    if isinstance(corners, (list, tuple)) and len(corners) == 4:
+        try:
+            src = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 44.0], [0.0, 44.0]], dtype=np.float32)
+            dst = np.array(corners, dtype=np.float32)
+            H = cv2.getPerspectiveTransform(src, dst)
+            v = H @ np.array([10.0, 22.0, 1.0], dtype=np.float64)
+            if abs(float(v[2])) > 1e-6:
+                return float(v[1] / v[2])
+        except Exception:
+            pass
+    net = CourtGeometry.NET_Y_FT
+    far_ys: List[float] = []
+    near_ys: List[float] = []
+    step = max(1, (end_f - start_f) // 30)
+    for f in range(start_f, end_f + 1, step):
+        row = frames.get(f)
+        if not row:
+            continue
+        for p in row.get("players", []):
+            if p.get("is_coasting") or not p.get("court_ft") or not p.get("box") or len(p["box"]) < 4:
+                continue
+            foot_y = float(p["box"][3])
+            if float(p["court_ft"][1]) < net:
+                far_ys.append(foot_y)
+            else:
+                near_ys.append(foot_y)
+    if far_ys and near_ys:
+        return 0.5 * (float(median(far_ys)) + float(median(near_ys)))
+    return None
+
+
+def _image_side_runs(
+    obs: Sequence[Tuple[int, Tuple[float, float], Dict[str, Any]]],
+    y_net_px: Optional[float],
+    frames: Dict[int, Dict[str, Any]],
+    fps: float,
+    margin_px: float = 20.0,
+) -> List[Tuple[str, int, int]]:
+    """Collapse observed ball pixel Y into de-blipped image-space court-half runs ('A'/'B')."""
+    if y_net_px is None:
+        return []
+    pts: List[Tuple[int, str]] = []
+    for f, _, b in obs:
+        px = b.get("pixel")
+        if not px or len(px) < 2:
+            continue
+        py = float(px[1])
+        if abs(py - y_net_px) >= margin_px:
+            pts.append((f, "A" if py > y_net_px else "B"))
+    cleaned: List[Tuple[int, str]] = []
+    for idx_s, (f_s, s_s) in enumerate(pts):
+        if (0 < idx_s < len(pts) - 1
+                and pts[idx_s - 1][1] == pts[idx_s + 1][1] != s_s
+                and sample_time(frames[pts[idx_s + 1][0]], pts[idx_s + 1][0], fps)
+                - sample_time(frames[pts[idx_s - 1][0]], pts[idx_s - 1][0], fps) <= 0.25):
+            continue
+        cleaned.append((f_s, s_s))
+    runs: List[Tuple[str, int, int]] = []
+    for f_s, s_s in cleaned:
+        if runs and runs[-1][0] == s_s:
+            runs[-1] = (s_s, runs[-1][1], f_s)
+        else:
+            runs.append((s_s, f_s, f_s))
+    return runs
+
+
+def _first_disengagement_frame(
+    frames: Dict[int, Dict[str, Any]],
+    lo: int,
+    hi: int,
+    fps: float,
+) -> Optional[int]:
+    """Return the earliest frame in [lo, hi] where sustained post-rally player disengagement begins.
+
+    Detects either:
+      1. Confirmed teammate paddle-tap reach (`teammate_reach`),
+      2. Sustained same-team teammate huddle (`dist <= 2.35 ft` for >= 0.25s), or
+      3. Sustained group reset (`player_states == 'reset'` for >= 0.40s and >= 45% of span).
+    """
+    if hi < lo or fps <= 0:
+        return None
+    if teammate_reach(frames, lo, hi, fps) is not None:
+        return lo
+
+    net = CourtGeometry.NET_Y_FT
+    min_huddle = max(3, int(round(0.25 * fps)))
+    huddle_run = 0
+    huddle_start: Optional[int] = None
+    for f in range(lo, hi + 1):
+        row = frames.get(f) or {}
+        pls = [p["court_ft"] for p in row.get("players", []) if p.get("court_ft") and not p.get("is_coasting")]
+        near = [pt for pt in pls if float(pt[1]) >= net]
+        far = [pt for pt in pls if float(pt[1]) < net]
+        is_huddle = (
+            (len(near) >= 2 and any(dist(near[a], near[b]) <= 2.35 for a in range(len(near)) for b in range(a + 1, len(near))))
+            or (len(far) >= 2 and any(dist(far[a], far[b]) <= 2.35 for a in range(len(far)) for b in range(a + 1, len(far))))
+        )
+        if is_huddle:
+            if huddle_run == 0:
+                huddle_start = f
+            huddle_run += 1
+            if huddle_run >= min_huddle:
+                return huddle_start
+        else:
+            huddle_run = 0
+            huddle_start = None
+
+    pstates = list(player_states(frames, lo, hi, fps))
+    if not pstates:
+        return None
+    reset_frames = [f for f, st in pstates if st == "reset"]
+    min_reset = max(4, int(round(0.40 * fps)))
+    if len(reset_frames) >= min_reset and (len(reset_frames) / float(len(pstates))) >= 0.45:
+        return reset_frames[0]
+    return None
+
+
+def trim_post_rally_dead_ball(
+    frames: Dict[int, Dict[str, Any]],
+    start_f: int,
+    end_f: int,
+    fps: float,
+    contacts: Sequence[Dict[str, Any]] = (),
+    *,
+    followed_by_serve: bool = False,
+    next_serving_team: Optional[str] = None,
+    court: Optional[Dict[str, Any]] = None,
+) -> int:
+    """Trim trailing dead-ball rolling, post-point juggling, or toss-backs from a rally window.
+
+    Rule A (all rallies, including final rally): trims a slow rolling dead ball reappearing
+    after an off-court exit gap while players disengage/paddle-tap/reset.
+    Rule B (only when followed by a verified next serve formation): trims dead-ball handling
+    and single toss-backs back to the next server ONLY after verified player disengagement
+    and NEVER across active back-and-forth play (checked in both 3D court_ft and image space).
+    """
+    if not frames or fps <= 0 or end_f <= start_f:
+        return end_f
+
+    obs: List[Tuple[int, Tuple[float, float], Dict[str, Any]]] = []
+    for f in range(start_f, end_f + 1):
+        row = frames.get(f)
+        if not row or direct(row) is None:
+            continue
+        b = row.get("ball") or {}
+        pt = b.get("court_ft")
+        if pt:
+            obs.append((f, (float(pt[0]), float(pt[1])), b))
+    if len(obs) < 4:
+        return end_f
+
+    net = CourtGeometry.NET_Y_FT
+    y_net_px = _image_net_y(frames, start_f, end_f, court=court)
+    paddle_hits = [
+        int(c["frame_idx"]) for c in contacts
+        if c.get("kind") in ("paddle_hit", "paddle_contact")
+        and c.get("verified") is not False
+        and start_f <= int(c.get("frame_idx", -1)) <= end_f
+    ]
+    eff_end = end_f
+
+    def _tail_has_active_exchange(tail_obs: Sequence[Tuple[int, Tuple[float, float], Dict[str, Any]]], lo_f: int, hi_f: int) -> bool:
+        # 1. Two-team verified paddle hits in the tail => live rally exchange
+        hit_teams = {
+            c.get("team") for c in contacts
+            if c.get("kind") in ("paddle_hit", "paddle_contact")
+            and c.get("verified") is not False
+            and lo_f <= int(c.get("frame_idx", -1)) <= hi_f
+            and c.get("team") in ("A", "B")
+        }
+        if len(hit_teams) >= 2:
+            return True
+        # 2. >1 net crossing in court_ft => back-and-forth exchange
+        c_sides = ["A" if pt[1] >= net else "B" for _, pt, _ in tail_obs if abs(pt[1] - net) >= 2.5]
+        if sum(1 for a, b in zip(c_sides, c_sides[1:]) if a != b) > 1:
+            return True
+        # 3. >1 net crossing in image-space pixel Y => immune to 3D ballistic lift drift!
+        img_runs = _image_side_runs(tail_obs, y_net_px, frames, fps)
+        if len(img_runs) >= 3:
+            return True
+        return False
+
+    # --- Rule A: Post-rally slow dead-ball roll after an off-court exit gap ---
+    for i in range(len(obs) - 1, 0, -1):
+        f_prev, _, b_prev = obs[i - 1]
+        f_next, _, b_next = obs[i]
+        gap_s = sample_time(frames[f_next], f_next, fps) - sample_time(frames[f_prev], f_prev, fps)
+        if gap_s < 0.40:
+            continue
+        if sample_time(frames[f_prev], f_prev, fps) - sample_time(frames[start_f], start_f, fps) < 0.60:
+            break
+        pre_exit = any(_outside_dist_ft(pt) >= 1.5 for _, pt, _ in obs[max(0, i - 3):i])
+        if not pre_exit:
+            continue
+        tail = [o for o in obs[i:] if o[0] <= eff_end]
+        if not tail:
+            continue
+        same_tid = (
+            b_prev.get("track_id") is not None
+            and b_next.get("track_id") is not None
+            and b_prev.get("track_id") == b_next.get("track_id")
+        )
+        if same_tid and gap_s < 0.55:
+            continue
+        tail_sides = {"A" if pt[1] >= net else "B" for _, pt, _ in tail if abs(pt[1] - net) >= 2.0}
+        if len(tail_sides) >= 2:
+            continue
+        if any(f_next <= hf <= eff_end for hf in paddle_hits):
+            continue
+        tail_speeds = [float(b["speed_mph"]) for _, _, b in tail if b.get("speed_mph") is not None]
+        if tail_speeds and float(median(tail_speeds)) > 12.5:
+            continue
+        pstates = list(player_states(frames, f_prev, eff_end, fps))
+        reset_cnt = sum(1 for _, st in pstates if st == "reset")
+        has_tap = teammate_reach(frames, f_prev, eff_end, fps) is not None
+        if has_tap or reset_cnt >= max(8, int(round(0.65 * fps))):
+            eff_end = f_prev
+            obs = [o for o in obs if o[0] <= eff_end]
+            break
+
+    if not followed_by_serve or len(obs) < 4:
+        return eff_end
+
+    # --- Rule B1: Trailing dead-ball pickup/pause gap (>= 0.35s) + optional single toss-back ---
+    for i in range(len(obs) - 1, 0, -1):
+        f_prev = obs[i - 1][0]
+        f_next = obs[i][0]
+        gap_s = sample_time(frames[f_next], f_next, fps) - sample_time(frames[f_prev], f_prev, fps)
+        if gap_s < 0.35:
+            continue
+        if sample_time(frames[f_prev], f_prev, fps) - sample_time(frames[start_f], start_f, fps) < 0.60:
+            break
+        tail = [o for o in obs[i:] if o[0] <= eff_end]
+        if not tail:
+            continue
+        if _tail_has_active_exchange(tail, f_next, eff_end):
+            break
+        # Require verified player disengagement either across the tail or spanning the pause gap
+        dis_tail = _first_disengagement_frame(frames, f_next, eff_end, fps)
+        pause_lo = max(start_f, f_prev - int(round(0.55 * fps)))
+        pause_hi = min(eff_end, f_next + int(round(0.85 * fps)))
+        dis_pause = _first_disengagement_frame(frames, pause_lo, pause_hi, fps)
+        if dis_tail is None and dis_pause is None:
+            continue
+        # For shorter gaps (< 0.55s), require the ball right before the gap was already slowing/dead
+        # or players were already huddling/resetting before the gap, so fast mid-rally dropouts are never trimmed.
+        if gap_s < 0.55:
+            pre_lo = max(start_f, f_prev - int(round(0.50 * fps)))
+            pre_spds = [
+                float(b["speed_mph"]) for f_o, _, b in obs[:i]
+                if f_o >= pre_lo and b.get("speed_mph") is not None
+            ]
+            pre_slow = bool(pre_spds) and float(median(pre_spds)) <= 18.0
+            pre_dis = _first_disengagement_frame(frames, pre_lo, f_prev, fps) is not None
+            if not (pre_slow or pre_dis):
+                continue
+        eff_end = f_prev
+        obs = [o for o in obs if o[0] <= eff_end]
+
+    if len(obs) < 4:
+        return eff_end
+
+    # --- Rule B2: Sustained slow single-side dead-ball hold (>= 1.5s) WITH player disengagement ---
+    # Never trims active fast volleys or 3D-parallax-drifted dink exchanges.
+    side_pts = [(f, "A" if pt[1] >= net else "B") for f, pt, _ in obs if abs(pt[1] - net) >= 2.0]
+    cleaned_sides: List[Tuple[int, str]] = []
+    for idx_s, (f_s, s_s) in enumerate(side_pts):
+        if (0 < idx_s < len(side_pts) - 1
+                and side_pts[idx_s - 1][1] == side_pts[idx_s + 1][1] != s_s
+                and sample_time(frames[side_pts[idx_s + 1][0]], side_pts[idx_s + 1][0], fps)
+                - sample_time(frames[side_pts[idx_s - 1][0]], side_pts[idx_s - 1][0], fps) <= 0.25):
+            continue
+        cleaned_sides.append((f_s, s_s))
+
+    runs: List[Tuple[str, int, int]] = []
+    for f_s, s_s in cleaned_sides:
+        if runs and runs[-1][0] == s_s:
+            runs[-1] = (s_s, runs[-1][1], f_s)
+        else:
+            runs.append((s_s, f_s, f_s))
+
+    if len(runs) >= 2:
+        hold_idx = None
+        last_side, last_lo, last_hi = runs[-1]
+        last_dur = sample_time(frames[last_hi], last_hi, fps) - sample_time(frames[last_lo], last_lo, fps)
+        if last_dur >= 1.5 and len(runs) >= 2:
+            hold_idx = len(runs) - 1
+        elif len(runs) >= 3 and (next_serving_team is None or last_side == next_serving_team):
+            prev_side, prev_lo, prev_hi = runs[-2]
+            prev_dur = sample_time(frames[prev_hi], prev_hi, fps) - sample_time(frames[prev_lo], prev_lo, fps)
+            if prev_dur >= 1.5 and last_dur <= 3.0:
+                hold_idx = len(runs) - 2
+
+        if hold_idx is not None and hold_idx >= 1:
+            _, hold_lo, hold_hi = runs[hold_idx]
+            if sample_time(frames[hold_lo], hold_lo, fps) - sample_time(frames[start_f], start_f, fps) >= 0.75:
+                hold_obs = [o for o in obs if hold_lo <= o[0] <= hold_hi]
+                tail_obs = [o for o in obs if o[0] >= hold_lo]
+                # Veto if image-space pixel Y shows active cross-net play during the supposed hold/tail!
+                img_hold_runs = _image_side_runs(hold_obs, y_net_px, frames, fps)
+                hold_speeds = [float(b["speed_mph"]) for _, _, b in hold_obs if b.get("speed_mph") is not None]
+                hold_slow = (not hold_speeds) or (float(median(hold_speeds)) <= 18.0)
+                dis_f = _first_disengagement_frame(frames, hold_lo, eff_end, fps)
+                if (len(img_hold_runs) <= 1 and hold_slow and dis_f is not None
+                        and not _tail_has_active_exchange(tail_obs, hold_lo + int(round(0.35 * fps)), eff_end)):
+                    # Never trim earlier than verified player disengagement
+                    cap_f = min(eff_end, max(hold_lo + int(round(0.45 * fps)), dis_f))
+                    last_live = max((f for f, _, _ in obs if f <= cap_f), default=cap_f)
+                    if last_live > start_f:
+                        eff_end = last_live
+
+    return eff_end
+
+
+def _is_inter_rally_dead_ball_window(
+    window: Tuple[int, int],
+    next_setup: Dict[str, Any],
+    frames: Dict[int, Dict[str, Any]],
+    fps: float,
+    contacts: Sequence[Dict[str, Any]],
+) -> bool:
+    """Return True when `window` is purely dead-ball handling / toss-back right before `next_setup`."""
+    ws, we = window
+    setup_start = int(next_setup["setup_start"])
+    launch_f = int(next_setup["launch_frame"])
+    # Must end before/at the next serve launch and overlap or sit close before the setup
+    if we > launch_f + int(round(0.25 * fps)):
+        return False
+    gap_to_setup = sample_time(frames[setup_start], setup_start, fps) - sample_time(frames[we], we, fps) if we < setup_start else 0.0
+    if gap_to_setup > 3.0:
+        return False
+    dur = sample_time(frames[we], we, fps) - sample_time(frames[ws], ws, fps)
+    if dur > 4.5:
+        return False
+
+    net = CourtGeometry.NET_Y_FT
+    sides = [
+        "A" if float(frames[f]["ball"]["court_ft"][1]) >= net else "B"
+        for f in range(ws, we + 1)
+        if direct(frames.get(f, {})) is not None
+        and (frames[f].get("ball") or {}).get("court_ft")
+        and abs(float(frames[f]["ball"]["court_ft"][1]) - net) >= 2.5
+    ]
+    crossings = sum(1 for a, b in zip(sides, sides[1:]) if a != b)
+    if crossings > 1:
+        return False
+    hit_teams = {
+        c.get("team") for c in contacts
+        if c.get("kind") in ("paddle_hit", "paddle_contact")
+        and c.get("verified") is not False
+        and ws <= int(c.get("frame_idx", -1)) <= we
+        and c.get("team") in ("A", "B")
+    }
+    if len(hit_teams) >= 2:
+        return False
+
+    # Confirm players are resetting or already entering the next serve setup during this fragment
+    pstates = list(player_states(frames, ws, we, fps))
+    reset_frac = (sum(1 for _, st in pstates if st == "reset") / float(len(pstates))) if pstates else 0.0
+    overlaps_setup = we >= setup_start
+    return reset_frac >= 0.50 or (overlaps_setup and crossings == 0)
+
+
+def reconcile_formation_rallies(
+    windows: List[Tuple[int, int]],
+    starts: Dict[int, str],
+    observed_serves: set,
+    frames: Dict[int, Dict[str, Any]],
+    fps: float,
+    *,
+    contacts: Sequence[Dict[str, Any]] = (),
+    service_links: Optional[Dict[Tuple[int, int], Dict[str, Any]]] = None,
+    court: Optional[Dict[str, Any]] = None,
+) -> Tuple[List[Tuple[int, int]], Dict[int, str], set, Dict[Tuple[int, int], Dict[str, Any]]]:
+    """Incrementally refine rally windows using detected serve formations without discarding
+    already-separated real rallies.
+
+    1. Splits merged windows when a settled mid-clip serve formation occurs inside a window.
+    2. Drops pure inter-rally dead-ball fragments sitting inside a reset before a serve setup.
+    3. Synthesizes a rally window when players clearly played a completely ball-less rally
+       between two consecutive serve formations.
+    4. Trims confirmed post-exit rolling dead balls at the tail of the final rally.
+    """
+    if not frames or fps <= 0:
+        return windows, starts, observed_serves, {}
+
+    all_setups = find_all_serve_formations(frames, fps)
+    playable = [s for s in all_setups if not s.get("is_tail_only")]
+    tail_setup = all_setups[-1] if (all_setups and all_setups[-1].get("is_tail_only")) else None
+
+    min_f = min(frames)
+    work = list(windows)
+    new_starts = dict(starts)
+    new_observed = set(observed_serves)
+
+    # 1. Split any merged window that contains a settled mid-clip serve formation strictly inside it
+    mid_setups = [s for s in playable if s["setup_start"] > min_f + int(round(1.0 * fps))]
+    for setup in mid_setups:
+        s_start = int(setup["setup_start"])
+        s_launch = int(setup["launch_frame"])
+        next_work: List[Tuple[int, int]] = []
+        for ws, we in work:
+            if (ws + int(round(0.75 * fps)) < s_start
+                    and s_launch < we - int(round(0.35 * fps))):
+                # Split merged window into [ws, prev_end] and [launch_start, we]
+                prev_raw_end = max(
+                    (f for f in range(ws, s_start)
+                     if direct(frames.get(f, {})) is not None and (frames[f].get("ball") or {}).get("court_ft")),
+                    default=s_start - 1,
+                )
+                prev_end = trim_post_rally_dead_ball(
+                    frames, ws, prev_raw_end, fps, contacts,
+                    followed_by_serve=True, next_serving_team=setup["team"], court=court,
+                )
+                prev_end = max(ws + 1, min(s_start - 1, prev_end))
+
+                launch_start = s_launch
+                if direct(frames.get(launch_start, {})) is None:
+                    first_ball = next(
+                        (f for f in range(launch_start, min(we, launch_start + int(round(0.6 * fps))) + 1)
+                         if direct(frames.get(f, {})) is not None and (frames[f].get("ball") or {}).get("court_ft")),
+                        None,
+                    )
+                    if first_ball is not None:
+                        launch_start = first_ball
+
+                next_work.append((ws, prev_end))
+                if launch_start < we:
+                    next_work.append((launch_start, we))
+                    new_starts[launch_start] = setup["team"]
+                if service_links and (ws, we) in service_links:
+                    service_links.pop((ws, we), None)
+            else:
+                next_work.append((ws, we))
+        work = next_work
+
+    # 2. Drop pure inter-rally dead-ball fragments sitting right before a detected serve formation
+    if mid_setups and len(work) >= 2:
+        filtered: List[Tuple[int, int]] = []
+        for idx_w, w in enumerate(work):
+            ws, we = w
+            if ws in new_starts or ws == min_f or idx_w == 0:
+                filtered.append(w)
+                continue
+            following_setup = next(
+                (s for s in mid_setups if s["launch_frame"] >= we - int(round(0.25 * fps))),
+                None,
+            )
+            if (following_setup is not None
+                    and _is_inter_rally_dead_ball_window(w, following_setup, frames, fps, contacts)):
+                if service_links and w in service_links:
+                    service_links.pop(w, None)
+                continue
+            filtered.append(w)
+        work = filtered
+
+    # 3. Synthesize a window for any completely ball-less rally between two consecutive serve setups
+    if len(playable) >= 2:
+        for s_curr, s_next in zip(playable, playable[1:]):
+            lo = int(s_curr["launch_frame"])
+            hi = int(s_next["setup_start"]) - 1
+            if hi <= lo:
+                continue
+            covered = any(
+                not (we < lo - int(round(0.5 * fps)) or ws > hi)
+                for ws, we in work
+            )
+            if not covered and _has_play_between(frames, lo, hi, fps, serving_team=s_curr["team"]):
+                win = (lo, hi)
+                work.append(win)
+                new_starts[lo] = s_curr["team"]
+        work.sort(key=lambda item: item[0])
+
+    # 4. Trim confirmed post-exit rolling dead balls on the final window (Rule A)
+    if work:
+        w0, w1 = work[-1]
+        trimmed_end = trim_post_rally_dead_ball(
+            frames, w0, w1, fps, contacts,
+            followed_by_serve=False,
+            next_serving_team=(tail_setup["team"] if tail_setup else None),
+            court=court,
+        )
+        if w0 < trimmed_end < w1:
+            work[-1] = (w0, trimmed_end)
+            if service_links and (w0, w1) in service_links:
+                service_links[(w0, trimmed_end)] = service_links.pop((w0, w1))
+
+    # 5. Associate each detected serve formation with its corresponding rally window
+    setups_by_window: Dict[Tuple[int, int], Dict[str, Any]] = {}
+    used_setups = set()
+    for idx_w, w in enumerate(work):
+        ws, we = w
+        prev_end = work[idx_w - 1][1] if idx_w > 0 else (min_f - 1)
+        best_idx = None
+        for idx_s, s in enumerate(playable):
+            if idx_s in used_setups:
+                continue
+            s_start, s_launch = int(s["setup_start"]), int(s["launch_frame"])
+            if s_launch < prev_end or s_start > we:
+                continue
+            # Setup precedes/starts this window cleanly. At clip start (ws == min_f), only
+            # pre-bind a formation with an observed outbound serve flight so a mid-rally clip
+            # opening doesn't override the opening team inferred from ball flight.
+            if ws == min_f and not s.get("has_outbound_flight"):
+                continue
+            if (s_start <= ws + int(round(1.0 * fps))
+                    and s_launch >= ws - int(round(1.0 * fps))
+                    and s_launch <= we):
+                best_idx = idx_s
+                break
+        if best_idx is not None:
+            used_setups.add(best_idx)
+            matched_setup = playable[best_idx]
+            setups_by_window[w] = matched_setup
+            if ws > min_f and ws not in new_starts and matched_setup.get("has_outbound_flight"):
+                new_starts[ws] = matched_setup["team"]
+
+    return work, new_starts, new_observed, setups_by_window

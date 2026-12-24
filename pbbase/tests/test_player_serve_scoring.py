@@ -17,7 +17,10 @@ from pbbase.rules.player_serve_scoring import (
     check_between_rally_continuity,
     detect_serve_formation_window,
     detect_window_serve_formation,
+    find_all_serve_formations,
     infer_scoreboard_transition,
+    reconcile_formation_rallies,
+    trim_post_rally_dead_ball,
     verify_player_continuity,
 )
 from pbbase.rules.score_timeline import apply_score_timeline
@@ -431,3 +434,435 @@ def test_option_a_conflict_override_and_manual_protection_and_clip_lab_roundtrip
     )
     assert audit_manual[0]["winner_team"] == "A"
     assert audit_manual[0]["after"] == {"score": [1, 0], "serving_team": "A", "server_number": 2}
+
+
+def _interp_players(a: List[Dict], b: List[Dict], t: float, *, speed_mph: float = 3.0, walking: bool = False) -> List[Dict]:
+    """Smoothly move all 4 players from pose `a` to pose `b` without teleports or teammate collisions."""
+    by_a = {p["id"]: p for p in a}
+    by_b = {p["id"]: p for p in b}
+    out = []
+    for pid in sorted(by_a):
+        pa, pb = by_a[pid], by_b[pid]
+        x = pa["court_ft"][0] * (1.0 - t) + pb["court_ft"][0] * t
+        y = pa["court_ft"][1] * (1.0 - t) + pb["court_ft"][1] * t
+        # Offset partners slightly in Y during transition so teammates never collide within 2.2 ft
+        if pid in (1, 3):
+            y += 3.0 * float(np.sin(np.pi * t))
+        else:
+            y -= 3.0 * float(np.sin(np.pi * t))
+        rec = {**pa, "court_ft": [float(x), float(y)], "speed_mph": speed_mph}
+        if walking:
+            rec["walking"] = True
+        out.append(rec)
+    return out
+
+
+def test_reconcile_formation_rallies_splits_merged_window_drops_dead_ball_and_scores():
+    """Merged continuous rallies + inter-rally dead-ball toss fragment cleanly split and score."""
+    fps = 24
+    s1 = _doubles_players("B", "even", swapped=False, stacked=False)  # P4 even, P3 odd
+    s2 = _doubles_players("B", "odd", swapped=False, stacked=True)    # P4 inner odd, P3 sideline
+    s3 = _doubles_players("B", "even", swapped=True, stacked=True)    # P3 inner even, P4 sideline
+
+    active_kitchen = [
+        {"id": 1, "court_ft": [5.0, 30.0], "is_coasting": False, "speed_mph": 6.0, "box": [100, 300, 150, 400]},
+        {"id": 2, "court_ft": [15.0, 30.0], "is_coasting": False, "speed_mph": 6.0, "box": [300, 300, 350, 400]},
+        {"id": 3, "court_ft": [15.0, 14.0], "is_coasting": False, "speed_mph": 6.0, "box": [300, 100, 350, 200]},
+        {"id": 4, "court_ft": [5.0, 14.0], "is_coasting": False, "speed_mph": 6.0, "box": [100, 100, 150, 200]},
+    ]
+    reset_walk = [
+        {"id": 1, "court_ft": [7.0, 36.0], "is_coasting": False, "speed_mph": 2.0, "walking": True, "box": [140, 340, 190, 440]},
+        {"id": 2, "court_ft": [13.0, 36.0], "is_coasting": False, "speed_mph": 2.0, "walking": True, "box": [260, 340, 310, 440]},
+        {"id": 3, "court_ft": [13.0, 8.0], "is_coasting": False, "speed_mph": 2.0, "walking": True, "box": [260, 80, 310, 180]},
+        {"id": 4, "court_ft": [7.0, 8.0], "is_coasting": False, "speed_mph": 2.0, "walking": True, "box": [140, 80, 190, 180]},
+    ]
+
+    frames: Dict[int, Dict] = {}
+    for f in range(0, 720):
+        if f <= 35:
+            pls = [dict(p) for p in s1]
+        elif f < 65:
+            pls = _interp_players(s1, active_kitchen, (f - 35) / 30.0, speed_mph=5.5)
+        elif f <= 165:
+            pls = [dict(p) for p in active_kitchen]
+        elif f < 210:
+            pls = _interp_players(active_kitchen, reset_walk, (f - 165) / 45.0, speed_mph=2.5, walking=True)
+        elif f < 260:
+            pls = _interp_players(reset_walk, s2, (f - 210) / 50.0, speed_mph=2.5, walking=True)
+        elif f <= 355:
+            pls = [dict(p) for p in s2]
+        elif f < 385:
+            pls = _interp_players(s2, active_kitchen, (f - 355) / 30.0, speed_mph=5.5)
+        elif f <= 485:
+            pls = [dict(p) for p in active_kitchen]
+        elif f < 525:
+            pls = _interp_players(active_kitchen, reset_walk, (f - 485) / 40.0, speed_mph=2.5, walking=True)
+        elif f < 570:
+            pls = _interp_players(reset_walk, s3, (f - 525) / 45.0, speed_mph=2.5, walking=True)
+        elif f <= 665:
+            pls = [dict(p) for p in s3]
+        else:
+            pls = _interp_players(s3, active_kitchen, min(1.0, (f - 665) / 30.0), speed_mph=5.5)
+
+        ball = None
+        if f <= 20:
+            ball = {"court_ft": [5.0, 1.0], "pixel": [150, 100], "interpolated": False, "speed_mph": 5.0}
+        elif 26 <= f <= 165:
+            cy = 34.0 if ((f - 26) // 18) % 2 == 0 else 10.0
+            ball = {"court_ft": [10.0, cy], "pixel": [220, 200], "interpolated": False, "speed_mph": 30.0}
+        elif 166 <= f <= 235:
+            ball = {"court_ft": [10.0, 36.0], "pixel": [220, 320], "interpolated": False, "speed_mph": 6.0}
+        elif 236 <= f <= 255:
+            ball = {"court_ft": [10.0, 34.0 - 1.5 * (f - 236)], "pixel": [220, 200], "interpolated": False, "speed_mph": 12.0}
+        elif 290 <= f <= 325:
+            ball = {"court_ft": [14.0, 0.5], "pixel": [300, 90], "interpolated": False, "speed_mph": 5.0}
+        elif 345 <= f <= 485:
+            if f <= 360:
+                ball = {"court_ft": [10.0, 24.0 + 1.1 * (f - 345)], "pixel": [220, 300], "interpolated": False, "speed_mph": 35.0}
+            else:
+                cy = 10.0 if ((f - 360) // 18) % 2 == 0 else 34.0
+                ball = {"court_ft": [10.0, cy], "pixel": [220, 200], "interpolated": False, "speed_mph": 30.0}
+        elif 525 <= f <= 555:
+            # Dead-ball reset toss fragment while players walk into Serve 3 setup (f.570)
+            ball = {"court_ft": [22.0, 32.0], "pixel": [400, 300], "interpolated": False, "speed_mph": 10.0}
+        elif 600 <= f <= 630:
+            ball = {"court_ft": [6.0, 0.5], "pixel": [150, 90], "interpolated": False, "speed_mph": 5.0}
+        elif 655 <= f <= 719:
+            if f <= 670:
+                ball = {"court_ft": [10.0, 24.0 + 1.1 * (f - 655)], "pixel": [220, 300], "interpolated": False, "speed_mph": 35.0}
+            else:
+                cy = 10.0 if ((f - 670) // 18) % 2 == 0 else 34.0
+                ball = {"court_ft": [10.0, cy], "pixel": [220, 200], "interpolated": False, "speed_mph": 30.0}
+
+        frames[f] = {"frame_idx": f, "timestamp_s": f / float(fps), "players": pls, "ball": ball}
+
+    raw_windows = [(0, 485), (525, 555), (655, 719)]
+    new_windows, new_starts, _, setups_map = reconcile_formation_rallies(raw_windows, {}, set(), frames, fps)
+
+    assert len(new_windows) == 3
+    assert new_windows[0][0] == 0 and new_windows[0][1] < 230
+    assert 340 <= new_windows[1][0] <= 355 and new_windows[1][1] == 485
+    assert new_windows[2] == (655, 719)
+
+    rows = [
+        {"rally_window": w, "frame_idx": w[1], "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW"}
+        for w in new_windows
+    ]
+    link_formation_service_changes(
+        rows, new_windows, new_starts, set(), "B", frames, [], fps, precomputed_setups=setups_map
+    )
+    rule_frames = [{"frame_idx": f} for f in range(720)]
+    audit = apply_score_timeline(
+        rule_frames, [0, 0], "B", 1, "doubles", inferred_timeline_events(rows),
+        allow_server_calibration=False, use_serve_positions=True,
+    )
+    assert audit[0]["state"] == "RALLY_ENDED_POINT"
+    assert audit[0]["after"] == {"score": [0, 1], "serving_team": "B", "server_number": 1}
+    assert audit[1]["state"] == "RALLY_ENDED_SECOND_SERVER"
+    assert audit[1]["after"] == {"score": [0, 1], "serving_team": "B", "server_number": 2}
+
+
+def test_reconcile_formation_rallies_synthesizes_completely_ball_less_rally():
+    """Even with ZERO ball detections during Rally 1, active play between two serves creates & scores Rally 1."""
+    fps = 30
+    s1 = _doubles_players("A", "even", swapped=False)
+    s2 = _doubles_players("B", "even", swapped=False)
+    active = [
+        {"id": 1, "court_ft": [6.0, 29.0], "is_coasting": False, "speed_mph": 7.0, "box": [120, 280, 170, 380]},
+        {"id": 2, "court_ft": [14.0, 29.0], "is_coasting": False, "speed_mph": 7.0, "box": [280, 280, 330, 380]},
+        {"id": 3, "court_ft": [14.0, 15.0], "is_coasting": False, "speed_mph": 7.0, "box": [280, 120, 330, 220]},
+        {"id": 4, "court_ft": [6.0, 15.0], "is_coasting": False, "speed_mph": 7.0, "box": [120, 120, 170, 220]},
+    ]
+    frames: Dict[int, Dict] = {}
+    for f in range(0, 420):
+        if f < 45:
+            pls = [dict(p) for p in s1]
+        elif f < 85:
+            pls = _interp_players(s1, active, (f - 45) / 40.0, speed_mph=6.0)
+        elif f < 165:
+            pls = [dict(p) for p in active]  # Active play with ZERO ball detections!
+        elif f < 215:
+            pls = _interp_players(active, s2, (f - 165) / 50.0, speed_mph=3.0, walking=True)
+        elif f < 290:
+            pls = [dict(p) for p in s2]      # 2.5s settled Team B serve formation
+        else:
+            pls = _interp_players(s2, active, min(1.0, (f - 290) / 40.0), speed_mph=6.0)
+        ball = None
+        if f >= 290:
+            ball = {"court_ft": [10.0, 24.0 + (f - 290) * 0.2], "pixel": [220, 300], "interpolated": False}
+        frames[f] = {"frame_idx": f, "timestamp_s": f / float(fps), "players": pls, "ball": ball}
+
+    # Only Rally 2 had ball detections!
+    new_windows, new_starts, _, setups_map = reconcile_formation_rallies([(290, 419)], {}, set(), frames, fps)
+    assert len(new_windows) == 2
+    assert new_windows[0][0] < 165 and new_windows[1] == (290, 419)
+
+    rows = [
+        {"rally_window": w, "frame_idx": w[1], "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW"}
+        for w in new_windows
+    ]
+    link_formation_service_changes(
+        rows, new_windows, new_starts, set(), "A", frames, [], fps, precomputed_setups=setups_map
+    )
+    rule_frames = [{"frame_idx": f} for f in range(420)]
+    audit = apply_score_timeline(
+        rule_frames, [0, 0], "A", 2, "doubles", inferred_timeline_events(rows),
+        allow_server_calibration=False, use_serve_positions=True,
+    )
+    assert audit[0]["state"] == "RALLY_ENDED_SIDE_OUT"
+    assert audit[0]["winner_team"] == "B"
+    assert audit[0]["after"] == {"score": [0, 0], "serving_team": "B", "server_number": 1}
+
+
+def test_mid_rally_lob_coincidence_does_not_split_rally():
+    """Fast mid-court lob with sprinting receiver briefly resembling serve geometry must not split."""
+    fps = 30
+    s1 = _doubles_players("B", "even")
+    frames: Dict[int, Dict] = {}
+    for f in range(0, 220):
+        if f < 25:
+            pls = [dict(p) for p in s1]
+            ball = {"court_ft": [5.0, 1.0], "pixel": [150, 90], "interpolated": False, "speed_mph": 5.0}
+        elif 100 <= f <= 125:
+            # 0.83s lob coincidence: fast 55 mph ball in mid-court + receiver sprinting at 14 mph!
+            pls = [dict(p, speed_mph=(14.0 if p["id"] == 2 else 3.0)) for p in s1]
+            ball = {"court_ft": [15.0, 10.0], "pixel": [300, 180], "interpolated": False, "speed_mph": 55.0}
+        else:
+            pls = [
+                {"id": 1, "court_ft": [6.0, 30.0], "is_coasting": False, "speed_mph": 5.0},
+                {"id": 2, "court_ft": [14.0, 30.0], "is_coasting": False, "speed_mph": 5.0},
+                {"id": 3, "court_ft": [14.0, 14.0], "is_coasting": False, "speed_mph": 5.0},
+                {"id": 4, "court_ft": [6.0, 14.0], "is_coasting": False, "speed_mph": 5.0},
+            ]
+            ball = {"court_ft": [10.0, 30.0 if f % 20 < 10 else 12.0], "pixel": [220, 220], "interpolated": False, "speed_mph": 35.0}
+        frames[f] = {"frame_idx": f, "timestamp_s": f / float(fps), "players": pls, "ball": ball}
+
+    setups = find_all_serve_formations(frames, fps)
+    assert len(setups) == 1
+    new_windows, _, _, _ = reconcile_formation_rallies([(0, 219)], {}, set(), frames, fps)
+    assert new_windows == [(0, 219)]
+
+
+def test_final_rally_rolling_dead_ball_trim_and_no_false_walking_tail():
+    """Trailing slow rolling dead ball after off-court exit trims cleanly, and post-point walk is not a tail serve."""
+    fps = 24
+    frames: Dict[int, Dict] = {}
+    for f in range(0, 150):
+        ball = None
+        if f <= 80:
+            # Live rally ending with ball flying past near baseline (y=54 ft, track_id=10)
+            y = 25.0 + max(0, f - 65) * 2.0 if f >= 65 else (32.0 if (f // 15) % 2 == 0 else 10.0)
+            ball = {"court_ft": [12.0, y], "pixel": [300, 500], "interpolated": False, "speed_mph": 42.0, "track_id": 10}
+        elif f >= 96:
+            # Slow rolling dead ball (5 mph, new track_id=12) returning onto near half after 0.67s gap
+            ball = {"court_ft": [15.0, 46.0 - 0.25 * (f - 96)], "pixel": [350, 450], "interpolated": False, "speed_mph": 5.0, "track_id": 12}
+
+        if f < 90:
+            pls = [
+                {"id": 1, "court_ft": [6.0, 31.0], "is_coasting": False, "speed_mph": 4.0},
+                {"id": 2, "court_ft": [14.0, 31.0], "is_coasting": False, "speed_mph": 4.0},
+                {"id": 3, "court_ft": [14.0, 12.0], "is_coasting": False, "speed_mph": 4.0},
+                {"id": 4, "court_ft": [6.0, 12.0], "is_coasting": False, "speed_mph": 4.0},
+            ]
+        else:
+            # Players walking away from net in reset state (mid-walk at y=37..40, NOT settled at baseline!)
+            step = (f - 90) * 0.12
+            pls = [
+                {"id": 1, "court_ft": [8.0, 34.0 + step * 0.5], "is_coasting": False, "speed_mph": 2.5, "walking": True},
+                {"id": 2, "court_ft": [14.0, 35.0 + step * 0.8], "is_coasting": False, "speed_mph": 2.5, "walking": True},
+                {"id": 3, "court_ft": [12.0, 12.0], "is_coasting": False, "speed_mph": 2.5, "walking": True},
+                {"id": 4, "court_ft": [6.0, max(2.0, 10.0 - step)], "is_coasting": False, "speed_mph": 2.5, "walking": True},
+            ]
+        frames[f] = {"frame_idx": f, "timestamp_s": f / float(fps), "players": pls, "ball": ball}
+
+    trimmed = trim_post_rally_dead_ball(frames, 0, 149, fps)
+    assert trimmed == 80
+    # Walking away at clip end must not produce a settled tail formation
+    tail = detect_serve_formation_window(frames, 81, 149, fps, min_duration_s=0.85, require_settled=True)
+    assert tail is None
+
+
+def test_clip_lab_configured_scoring_auto_overrides_without_changing_entered_server_number():
+    """Clip Lab configured scoring auto-overrides disagreeing ball guesses via next serve,
+    strictly respects entered starting server number, and survives review/reopen round-trips."""
+    frames, windows = _make_two_rally_stream(
+        gap_frames=180, s1_team="B", s1_box="even", s1_swapped=False,
+        s2_team="B", s2_box="odd", s2_swapped=True,
+    )
+    # Ball heuristic guessed Team A won Rally 1, but verified next serve proves Team B scored (+1 Point)
+    rows = [
+        {"rally_window": windows[0], "frame_idx": windows[0][1], "winner_team": "A",
+         "fault_type": "OUT_OF_BOUNDS", "reason": "OUT_OF_BOUNDS"},
+        {"rally_window": windows[1], "frame_idx": windows[1][1], "winner_team": None,
+         "fault_type": "REVIEW", "reason": "REVIEW"},
+    ]
+    link_formation_service_changes(rows, windows, {}, set(), "B", frames, [], 30)
+    rule_frames = [{"frame_idx": f} for f in range(windows[-1][1] + 1)]
+    events = inferred_timeline_events(rows)
+
+    # Clip Lab mode: allow_server_calibration=False, use_serve_positions=True
+    audit = apply_score_timeline(
+        rule_frames, [3, 8], "B", 1, "doubles", events,
+        allow_server_calibration=False, use_serve_positions=True,
+    )
+    assert audit[0]["winner_team"] == "B"
+    assert audit[0]["overridden_by_next_serve"] is True
+    assert audit[0]["previous_inferred_winner"] == "A"
+    assert audit[0]["after"] == {"score": [3, 9], "serving_team": "B", "server_number": 1}
+
+    # Preview score and Clip Lab reopen round-trip preserve the exact auto-override
+    state = {"starting_score": [3, 8], "starting_serving_team": "B",
+             "starting_server_number": 1, "score_format": "doubles"}
+    saved = json.loads(json.dumps({"events": audit}))
+    reopened = lab.normalize_events(lab.editable_events(saved), saved, 0, windows[-1][1])
+    prev = lab.preview_score(state, reopened, windows[-1][1])
+    assert prev["score_call"] == "9-3-1"
+
+    # Entered server_number=1 must NOT be silently recalibrated to 2 on a conflicting side-out
+    frames_so, windows_so = _make_two_rally_stream(
+        gap_frames=180, s1_team="B", s1_box="even", s2_team="A", s2_box="even",
+    )
+    rows_so = [
+        {"rally_window": w, "frame_idx": w[1], "winner_team": None, "fault_type": "REVIEW", "reason": "REVIEW"}
+        for w in windows_so
+    ]
+    link_formation_service_changes(rows_so, windows_so, {}, set(), "B", frames_so, [], 30)
+    rf_so = [{"frame_idx": f} for f in range(windows_so[-1][1] + 1)]
+    audit_so = apply_score_timeline(
+        rf_so, [3, 8], "B", 1, "doubles", inferred_timeline_events(rows_so),
+        allow_server_calibration=False, use_serve_positions=True,
+    )
+    assert audit_so[0]["winner_team"] is None
+    assert rf_so[-1]["score_call"] == "8-3-1"
+
+
+def test_continuity_allows_40s_break_and_ignores_post_setup_noise():
+    """Between-rally continuity permits long 40s ball retrieval walks and ignores ball noise
+    occurring after players have already lined up in the next serve setup."""
+    fps = 24
+    gap_frames = 40 * fps  # 40-second walk between points
+    frames, windows = _make_two_rally_stream(fps=fps, gap_frames=gap_frames)
+    end_f = windows[0][1]
+    setup_start = windows[1][0] - 45
+    next_mid = windows[1][0] - 20
+
+    # Inject noisy opposite-side ball samples AFTER setup_start (while players are already in serve setup)
+    for k, by in [(setup_start + 5, 36.0), (setup_start + 10, 6.0), (setup_start + 15, 36.0), (setup_start + 20, 6.0)]:
+        frames[k] = {**frames[k], "ball": {"court_ft": [10.0, by], "pixel": [200, 200], "interpolated": False}}
+
+    assert check_between_rally_continuity(frames, end_f, next_mid, [], fps, setup_start=setup_start) is True
+    # Camera cut during the 40s walk still strictly vetoes
+    frames[end_f + 300] = {**frames[end_f + 300], "camera_cut": True}
+    assert check_between_rally_continuity(frames, end_f, next_mid, [], fps, setup_start=setup_start) is False
+
+
+def test_trim_never_cuts_active_kitchen_exchange_with_3d_parallax_drift():
+    """Active kitchen dinking with 3D-drifted court_ft must NEVER be prematurely trimmed;
+    trimming must wait until players actually disengage (paddle-tap/reset) and ball slows."""
+    fps = 24
+    frames = {}
+    court = {"corners_px": [[437.0, 192.0], [891.0, 192.0], [1088.0, 646.0], [243.0, 646.0]]}
+    # f.0..70: normal cross-net rally
+    # f.71..155: active kitchen exchange where court_ft[1] drifts onto Side A (32..44 ft),
+    #            while pixel[1] oscillates across the net (500 -> 220 -> 520 -> 260) and speed is 35..60 mph
+    # f.156..175: dead ball slows on near side (<= 10 mph) while far teammates (P3/P4) huddle/paddle-tap (dist=1.5 ft)
+    # f.176..185: 0.42s pickup gap (10 frames)
+    # f.186..215: single dead-ball toss-back across the net toward next server (Team B)
+    for f in range(216):
+        if f <= 70:
+            by = 6.0 if (f // 15) % 2 == 0 else 36.0
+            py = 220.0 if by < 22.0 else 480.0
+            spd = 42.0
+            pls = [
+                {"id": 1, "court_ft": [6.0, 35.0], "box": [450, 340, 520, 480], "is_coasting": False, "speed_mph": 3.0},
+                {"id": 2, "court_ft": [14.0, 36.0], "box": [720, 340, 790, 480], "is_coasting": False, "speed_mph": 3.0},
+                {"id": 3, "court_ft": [13.0, 12.0], "box": [700, 140, 750, 250], "is_coasting": False, "speed_mph": 3.0},
+                {"id": 4, "court_ft": [4.0, 12.0], "box": [450, 140, 500, 250], "is_coasting": False, "speed_mph": 3.0},
+            ]
+            ball = {"court_ft": [10.0, by], "pixel": [680.0, py], "speed_mph": spd, "interpolated": False}
+        elif f <= 155:
+            # Active kitchen dinks: court_ft[1] stuck on Side A, but pixel[1] clearly crosses net 3+ times!
+            phase = (f - 71) % 36
+            py = 500.0 - 280.0 * (phase / 18.0) if phase < 18 else 220.0 + 280.0 * ((phase - 18) / 18.0)
+            pls = [
+                {"id": 1, "court_ft": [6.0, 36.0], "box": [450, 340, 520, 480], "is_coasting": False, "speed_mph": 2.5},
+                {"id": 2, "court_ft": [13.0, 40.0], "box": [720, 340, 790, 480], "is_coasting": False, "speed_mph": 4.0},
+                {"id": 3, "court_ft": [12.5, 13.0], "box": [700, 140, 750, 250], "is_coasting": False, "speed_mph": 6.0},
+                {"id": 4, "court_ft": [4.0, 12.2], "box": [450, 140, 500, 250], "is_coasting": False, "speed_mph": 2.0},
+            ]
+            ball = {"court_ft": [12.0, 34.0 + (f - 71) * 0.12], "pixel": [740.0, py], "speed_mph": 45.0, "interpolated": False}
+        elif f <= 175:
+            # Rally over: ball drops slow on near side; P3 & P4 walk together and paddle-tap (huddle dist=1.5 ft)
+            pls = [
+                {"id": 1, "court_ft": [5.5, 35.0], "box": [450, 340, 520, 480], "is_coasting": False, "speed_mph": 1.0},
+                {"id": 2, "court_ft": [12.5, 40.0], "box": [720, 340, 790, 480], "is_coasting": False, "speed_mph": 1.5},
+                {"id": 3, "court_ft": [4.5, 12.2], "box": [490, 140, 540, 250], "is_coasting": False, "speed_mph": 1.5},
+                {"id": 4, "court_ft": [3.0, 12.0], "box": [450, 140, 500, 250], "is_coasting": False, "speed_mph": 1.5},
+            ]
+            ball = {"court_ft": [6.5, 43.0], "pixel": [530.0, 395.0], "speed_mph": 6.0, "interpolated": False}
+        elif f <= 185:
+            # 0.42s dead-ball pickup gap
+            pls = [
+                {"id": 1, "court_ft": [5.2, 34.0], "box": [450, 340, 520, 480], "is_coasting": False, "speed_mph": 1.0},
+                {"id": 2, "court_ft": [12.0, 39.0], "box": [720, 340, 790, 480], "is_coasting": False, "speed_mph": 2.0},
+                {"id": 3, "court_ft": [4.4, 12.1], "box": [490, 140, 540, 250], "is_coasting": False, "speed_mph": 1.0},
+                {"id": 4, "court_ft": [3.2, 11.6], "box": [450, 140, 500, 250], "is_coasting": False, "speed_mph": 1.0},
+            ]
+            ball = None
+        else:
+            # Single dead-ball toss-back from near side to Team B (far side)
+            frac = (f - 186) / 29.0
+            by = 34.0 - frac * 28.0
+            py = 400.0 - frac * 210.0
+            pls = [
+                {"id": 1, "court_ft": [5.0, 33.5], "box": [450, 340, 520, 480], "is_coasting": False, "speed_mph": 1.0},
+                {"id": 2, "court_ft": [10.0, 38.0], "box": [680, 340, 750, 480], "is_coasting": False, "speed_mph": 2.0},
+                {"id": 3, "court_ft": [5.0, 11.0], "box": [500, 140, 550, 250], "is_coasting": False, "speed_mph": 2.0},
+            ]
+            ball = {"court_ft": [8.0, by], "pixel": [600.0, py], "speed_mph": 28.0, "interpolated": False}
+        frames[f] = {"frame_idx": f, "timestamp_s": f / float(fps), "players": pls, "ball": ball}
+
+    # 1. With NO disengagement yet (truncated at f=155 during active play), MUST NOT trim!
+    assert trim_post_rally_dead_ball(frames, 0, 155, fps, followed_by_serve=True, next_serving_team="B", court=court) == 155
+    # 2. Full interval through dead-ball toss-back trims cleanly at f=175 (after live play + paddle-tap, before toss-back)
+    trimmed = trim_post_rally_dead_ball(frames, 0, 215, fps, followed_by_serve=True, next_serving_team="B", court=court)
+    assert trimmed == 175
+
+
+def test_sync_multi_rally_two_bounce_tracks_r1_ignores_dead_ball_and_keeps_review_end():
+    """sync_multi_rally_two_bounce counts Rally 1 when serve_frame is known, ignores inter-rally
+    dead-ball bounces before Rally 2 starts, and keeps 2-bounce verified on a REVIEW ending frame."""
+    from pbbase.rules.score_timeline import sync_multi_rally_two_bounce
+
+    frame_rules = [{"frame_idx": f, "two_bounce_count": 0, "two_bounce_verified": False} for f in range(250)]
+    events = [
+        {"frame_idx": 70, "winner_team": "B", "source": "inferred", "reason": "NET_FAULT", "serve_frame": 10},
+        {"frame_idx": 160, "winner_team": "A", "source": "inferred", "reason": "2nd server", "serve_frame": 110},
+        {"frame_idx": 230, "winner_team": None, "source": "inferred", "reason": "REVIEW", "serve_frame": 190},
+    ]
+    audit = apply_score_timeline(frame_rules, [0, 0], "B", 1, "doubles", events, allow_server_calibration=False)
+    bounces = [
+        {"frame_idx": 25, "court_ft": [12.0, 38.0], "is_ground_bounce": True},   # R1 serve bounce (Side A)
+        {"frame_idx": 45, "court_ft": [8.0, 6.0], "is_ground_bounce": True},     # R1 return bounce (Side B)
+        {"frame_idx": 90, "court_ft": [10.0, 35.0], "is_ground_bounce": True},   # Dead-ball bounce between R1 & R2!
+        {"frame_idx": 130, "court_ft": [10.0, 36.0], "is_ground_bounce": True},  # R2 serve bounce (Side A)
+        {"frame_idx": 205, "court_ft": [14.0, 38.0], "is_ground_bounce": True},  # R3 serve bounce (Side A)
+        {"frame_idx": 215, "court_ft": [5.0, 5.0], "is_ground_bounce": True},    # R3 return bounce (Side B)
+    ]
+    sync_multi_rally_two_bounce(frame_rules, bounces, audit)
+
+    # Rally 1 progresses 0 -> 1 -> 2 and is verified
+    assert (frame_rules[20]["two_bounce_count"], frame_rules[20]["two_bounce_verified"]) == (0, True)
+    assert (frame_rules[25]["two_bounce_count"], frame_rules[25]["two_bounce_verified"]) == (1, True)
+    assert (frame_rules[45]["two_bounce_count"], frame_rules[45]["two_bounce_verified"]) == (2, True)
+    # Inter-rally dead-ball bounce at f=90 MUST NOT advance Rally 2 before serve_frame=110
+    assert frame_rules[95]["two_bounce_count"] == 0
+    assert frame_rules[115]["two_bounce_count"] == 0
+    assert frame_rules[130]["two_bounce_count"] == 1
+    # Rally 3 reaches 2 and stays verified ON its REVIEW ending frame (f=230), then unverified after
+    assert (frame_rules[215]["two_bounce_count"], frame_rules[215]["two_bounce_verified"]) == (2, True)
+    assert (frame_rules[230]["two_bounce_count"], frame_rules[230]["two_bounce_verified"]) == (2, True)
+    assert (frame_rules[240]["two_bounce_count"], frame_rules[240]["two_bounce_verified"]) == (0, False)
+    # Non-live play states suppress dead-ball and pre-serve bounce overlays without suppressing live play
+    assert {"DEAD_BALL", "BALL_COLLECTION", "NEXT_RALLY_PREPARATION"} <= lab._NON_LIVE_PLAY_STATES
+    assert not ({"ACTIVE_RALLY", "GROUND_BOUNCE", "POSSIBLE_RALLY_ENDING", "CONFIRMED_RALLY_ENDING"} & lab._NON_LIVE_PLAY_STATES)

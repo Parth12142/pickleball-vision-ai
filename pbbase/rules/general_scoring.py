@@ -749,10 +749,12 @@ def rally_contact_timelines(telemetry, decisions):
             by_frame = {c["frame_idx"]: c for c in contacts}
             by_frame.update({c["frame_idx"]: c for c in updates})
             sequence = [by_frame[f] for f in sorted(by_frame)]
+        replay_frames = {b["frame_idx"] for b in replay.get("landings", ())}
         for event in sequence:
             f = event["frame_idx"]
             if (not start <= f <= end or (f == launch and event["kind"] == "paddle_hit")
-                    or (f == replay.get("serve_launch_frame") and event["kind"] == "ground_bounce")):
+                    or (event["kind"] == "ground_bounce"
+                        and (f in replay_frames or f == replay.get("serve_launch_frame")))):
                 continue
             if (event["kind"] == "paddle_hit" and events
                     and events[-1]["kind"] in ("paddle_hit", "volley", "serve")

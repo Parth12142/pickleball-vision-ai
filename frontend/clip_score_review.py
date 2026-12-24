@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 
 import cv2
 
@@ -13,10 +14,12 @@ from pbbase.court.broadcast_fx import BroadcastAnimator
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264, has_variable_timing, presentation_time
 from pbbase.rules import MatchScoreTracker
+from pbbase.rules.dead_ball_watchdog import detect_dead_ball_stall, resolve_dead_ball_outcome
 from pbbase.rules.general_scoring import (
     GROUPED_REVIEW_PREFIX, OUT_MARGIN_FT, PENDING_SERVE_REASON, court_team, inferred_timeline_events, net_end_signals,
     no_rally_detected, outside_distance, report_score_decisions, score_decisions, serve_landing_reviews,
 )
+from pbbase.rules.net_recovery import net_projection
 from pbbase.rules.rally_restart import allow_fallback
 from pbbase.rules.score_timeline import (
     NO_RALLY_LABEL, UNKNOWN_START_REASON, apply_score_timeline, sync_multi_rally_two_bounce, visible_score_call,
@@ -476,6 +479,8 @@ def predict_rally_calls(telem, decisions):
     hypotheses = {d["frame_idx"]: d.get("hypotheses", []) for d in evidence}
     by_window = {tuple(d["rally_window"]): d.get("hypotheses", []) for d in evidence if d.get("rally_window")}
     net_guesses = unverified_net_suggestions(telem, pending)
+    contacts = observed_contacts(telem)
+    projection = net_projection(telem)
     calls = []
     for i, row in enumerate(decisions):
         frame = row["frame_idx"]
@@ -532,6 +537,7 @@ def predict_rally_calls(telem, decisions):
         candidates = [h for h in options if h.get("actionable", True)
                       and h.get("winner_team") in ("A", "B") and h.get("reason") in REASONS]
         fallback = None
+        dead_info = None
         only_unverified_net_gap = (
             len(candidates) == 1
             and candidates[0]["reason"] == "NET_FAULT"
@@ -551,14 +557,38 @@ def predict_rally_calls(telem, decisions):
             if supported is None and row.get("serve_team"):
                 supported = True
             fallback = _fallback_rally_prediction(telem, window, stream, fps, opening_supported=supported)
+            dead_info = None
+            if fallback is None:
+                dead_info = detect_dead_ball_stall(
+                    telem, window, stream, contacts, fps, projection=projection
+                )
+                if dead_info is not None:
+                    fallback = resolve_dead_ball_outcome(
+                        telem, window, stream, contacts, fps,
+                        dead_info=dead_info, projection=projection,
+                    )
             if fallback:
                 if (not candidates
                         or fallback["reason"] == "OUT_OF_BOUNDS"
+                        or fallback.get("dead_ball_watchdog")
                         or (only_unverified_net_gap and fallback["reason"] == "NET_FAULT"
                             and fallback["winner_team"] == candidates[0]["winner_team"])):
                     candidates = [fallback]
         if len(candidates) != 1:
-            calls.append(row)
+            if (not replay and dead_info is not None
+                    and dead_info.get("mode") == "in_frame_stall"
+                    and row.get("rally_window") and not row.get("tracking_window")
+                    and window[0] < dead_info["dead_start"] < window[1]):
+                dead_at = int(dead_info["dead_start"])
+                calls.append({
+                    **row,
+                    "frame_idx": dead_at,
+                    "tracking_window": tuple(window),
+                    "rally_window": (window[0], dead_at),
+                    "dead_ball_start": dead_at,
+                })
+            else:
+                calls.append(row)
             continue
         choice = candidates[0]
         at = choice.get("frame_idx")
@@ -568,14 +598,20 @@ def predict_rally_calls(telem, decisions):
             continue
         # Do not turn a gap during play into the end of a rally or
         # displace a different call in the score timeline.
-        tail_margin = round(2.2 * fps) if (fallback and choice["reason"] == "OUT_OF_BOUNDS") else round(0.5 * fps)
+        if choice.get("dead_ball_watchdog"):
+            tail_margin = round(4.0 * fps)
+        elif fallback and choice["reason"] == "OUT_OF_BOUNDS":
+            tail_margin = round(2.2 * fps)
+        else:
+            tail_margin = round(0.5 * fps)
         if (type(at) is not int or at not in stream or not window[0] <= at <= window[1] + 1
                 or (calls and calls[-1]["frame_idx"] >= at)
                 or (i + 1 < len(decisions) and decisions[i+1]["frame_idx"] <= at)
                 or (not replay and choice["reason"] != "SERVE_FAULT" and at < window[1] - tail_margin)):
             calls.append(row)
             continue
-        if choice["reason"] == "NET_FAULT" and not replay and not choice.get("mesh_drop_stop"):
+        if (choice["reason"] == "NET_FAULT" and not replay
+                and not choice.get("mesh_drop_stop") and not choice.get("dead_ball_watchdog")):
             span = choice.get("evidence_span") or _measured_gap_span(at, row, ev_match, net_guesses, stream)
             if span:
                 start, end = span
@@ -590,6 +626,15 @@ def predict_rally_calls(telem, decisions):
                     "fault_type": choice["reason"], "reason": choice["reason"],
                     "prediction_basis": choice.get("basis") or row.get("reason")}
         playback_end = at
+        if choice.get("dead_ball_watchdog"):
+            promoted["dead_ball_watchdog"] = True
+            if choice.get("dead_ball_start") is not None:
+                promoted["dead_ball_start"] = int(choice["dead_ball_start"])
+                if choice["reason"] == "NET_FAULT" and int(choice["dead_ball_start"]) > at:
+                    promoted["net_drop_frame"] = int(choice["dead_ball_start"])
+                    playback_end = int(choice["dead_ball_start"])
+            if choice.get("best_guess"):
+                promoted["dead_ball_best_guess"] = True
         if replay:
             promoted.pop("review_prediction")
             proof = replay["review_replay"]
@@ -607,7 +652,8 @@ def predict_rally_calls(telem, decisions):
                 promoted["observed_in_bounds"] = True
         if (row.get("rally_window") and not row.get("tracking_window")
                 and window[0] <= at < window[1]
-                and (replay or choice["reason"] in ("OUT_OF_BOUNDS", "DOUBLE_BOUNCE", "UNRETURNED_WINNER"))):
+                and (replay or choice.get("dead_ball_watchdog")
+                     or choice["reason"] in ("OUT_OF_BOUNDS", "DOUBLE_BOUNCE", "UNRETURNED_WINNER"))):
             promoted["tracking_window"] = tuple(window)
             promoted["rally_window"] = (window[0], playback_end)
         calls.append(promoted)
@@ -698,7 +744,7 @@ def normalize_events(entries, saved, first, last):
     return [events[frame] for frame in sorted(events)]
 
 
-def review_frames(telem, state, events, *, allow_server_calibration=False):
+def review_frames(telem, state, events, *, allow_server_calibration=False, use_serve_positions=True):
     opening_serve_ok = any(
         not r.get("debug_only") and (r.get("serve_landing") or {}).get("opening_supported")
         for r in serve_landing_reviews(telem)
@@ -719,7 +765,7 @@ def review_frames(telem, state, events, *, allow_server_calibration=False):
         frames, score, state["starting_serving_team"], state["starting_server_number"],
         state["score_format"], events, highlight_frames=max(1, round(float(telem.get("fps") or 30) * 2)),
         no_rally=not events and no_rally_detected(telem),
-        allow_server_calibration=allow_server_calibration, use_serve_positions=allow_server_calibration,
+        allow_server_calibration=allow_server_calibration, use_serve_positions=use_serve_positions,
     )
     sync_multi_rally_two_bounce(frames, telem.get("bounces", []), audit)
     return frames, audit
@@ -735,7 +781,7 @@ def preview_score(state, events, last):
         frames.append({"frame_idx": last})
     apply_score_timeline(frames, state["starting_score"], state["starting_serving_team"],
                          state["starting_server_number"], state["score_format"], events,
-                         allow_server_calibration=False, use_serve_positions=False)
+                         allow_server_calibration=False, use_serve_positions=True)
     return frames[-1]
 
 
@@ -759,18 +805,24 @@ def with_replayed_bounces(telem, saved):
     for row in saved.get("suggested_outcomes") or ():
         proof = row.get("contact_replay") or {}
         updates = (row.get("review_replay") or {}).get("contacts") or []
-        drive = proof.get("kind") == "passing_drive" and proof.get("landings")
-        if ((not drive and not updates)
+        verified_landings = proof.get("landings") if proof.get("kind") in ("passing_drive", "in_then_out") else None
+        if ((not verified_landings and not updates)
                 or (row["frame_idx"], row.get("winner_team"), row.get("reason")) not in calls):
             continue
         if markers is None:
             markers = {b["frame_idx"]: b for b in telem.get("bounces", ()) if b.get("is_ground_bounce", True)}
         for contact in updates:
             markers.pop(contact["frame_idx"], None)
-        if drive:
+        if verified_landings:
             markers.pop(proof.get("serve_launch_frame"), None)
-            markers.update({b["frame_idx"]: b for b in proof["landings"]})
+            markers.update({b["frame_idx"]: b for b in verified_landings})
     return telem if markers is None else {**telem, "bounces": [markers[k] for k in sorted(markers)]}
+
+
+_NON_LIVE_PLAY_STATES = frozenset({
+    "DEAD_BALL", "BALL_COLLECTION", "WAITING_FOR_SERVE",
+    "SERVE_PREPARATION", "NEXT_RALLY_PREPARATION",
+})
 
 
 def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=None, on_source_frame=None):
@@ -796,7 +848,8 @@ def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=No
             bounces = {int(b["frame_idx"]): b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)}
             animator = BroadcastAnimator(calibrator=calibrator, trail_len=20, total_frames=len(stream),
                                          fps=float(telem.get("effective_fps") or telem.get("fps") or fps),
-                                         clip_name=Path(source).stem, clip_lab=True)
+                                         clip_name=Path(source).stem, clip_lab=True,
+                                         minimap_depth_calibrated=telem.get("court", {}).get("pose_calibrated"))
             source_frame = -1
             source_time = None
             frame_times = []
@@ -811,9 +864,11 @@ def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=No
                 frame_times.append(source_time)
                 if on_source_frame:
                     on_source_frame(target, frame)
+                # Suppress dead-ball toss-back and pre-serve dribble bounce overlays outside live play.
+                bounce_ev = None if rule.get("play_state") in _NON_LIVE_PLAY_STATES else bounces.get(target)
                 writer.write(animator.render_frame(
                     frame=frame, frame_idx=target, players=rec.get("players", []),
-                    ball=rec.get("ball"), bounce_event=bounces.get(target), rule_frame=rule,
+                    ball=rec.get("ball"), bounce_event=bounce_ev, rule_frame=rule,
                     timestamp_s=rec.get("timestamp_s", source_time),
                 ))
                 if on_progress:
@@ -836,6 +891,137 @@ def _spoken_call(state):
     first, second = (a, b) if state["serving_team"] == "A" else (b, a)
     number = state.get("server_number")
     return f"{first}-{second}" + (f"-{number}" if number is not None else "")
+
+
+def build_processing_timing(telem, saved):
+    """Build total output time and per-feature breakdown from saved timing or telemetry."""
+    stored = saved.get("processing_timing") if isinstance(saved, dict) else None
+    stored = stored if isinstance(stored, dict) else None
+    bench = telem.get("benchmark_summary") if isinstance(telem, dict) else None
+    bench = bench if isinstance(bench, dict) else {}
+    stream = telem.get("telemetry_stream") if isinstance(telem, dict) else []
+    n_frames = int(telem.get("total_frames_processed") or len(stream or []))
+    fps = float(telem.get("effective_fps") or telem.get("fps") or 0)
+    clip_dur = None
+    if stored and stored.get("clip_duration_s") is not None:
+        clip_dur = round(float(stored["clip_duration_s"]), 2)
+    elif stream and stream[-1].get("timestamp_s") is not None:
+        last_ts = float(stream[-1]["timestamp_s"])
+        clip_dur = round(last_ts + (1.0 / fps if fps > 0 else 0.0), 2)
+    elif n_frames > 0 and fps > 0:
+        clip_dur = round(n_frames / fps, 2)
+
+    stages = stored.get("stages") if stored and isinstance(stored.get("stages"), dict) else None
+    ms_map = stored.get("ms_per_frame") if stored and isinstance(stored.get("ms_per_frame"), dict) else {}
+    partial = False
+
+    if stages:
+        total_s = float(stored.get("total_s") or 0.0)
+        raw_items = [
+            ("ball", "Ball detection & tracking", float(stages.get("ball_s") or 0.0), ms_map.get("ball")),
+            ("players", "Player detection & tracking", float(stages.get("players_s") or 0.0), ms_map.get("players")),
+            ("bounce_3d", "Bounce & 3D trajectory", float(stages.get("bounce_3d_s") or 0.0), None),
+            ("scoring", "Rally scoring & rules", float(stages.get("scoring_s") or 0.0), None),
+            ("render", "Broadcast video render", float(stages.get("render_s") or 0.0), None),
+            ("court", "Court calibration", float(stages.get("court_s") or 0.0), ms_map.get("court")),
+            ("init", "Model initialization", float(stages.get("model_init_s") or 0.0), None),
+        ]
+    else:
+        elapsed_s = telem.get("elapsed_s") if isinstance(telem, dict) else None
+        stage_totals = bench.get("stage_totals_s") if isinstance(bench.get("stage_totals_s"), dict) else {}
+        stage_ms = bench.get("stage_latencies_ms") if isinstance(bench.get("stage_latencies_ms"), dict) else {}
+        if elapsed_s is None and not stage_totals and not stage_ms:
+            if stored and stored.get("last_rerender_s") is not None:
+                return {
+                    "total_s": None,
+                    "completed_at": stored.get("last_rerender_at"),
+                    "clip_duration_s": clip_dur,
+                    "processing_fps": None,
+                    "inference_device": saved.get("inference_device") or telem.get("inference_device"),
+                    "last_rerender_s": round(float(stored["last_rerender_s"]), 2),
+                    "last_rerender_at": stored.get("last_rerender_at"),
+                    "partial": True,
+                    "features": [],
+                }
+            return None
+        partial = True
+        scale = max(1, n_frames) / 1000.0
+        players_s = float(stage_totals.get("players_s") if "players_s" in stage_totals else float(stage_ms.get("player_ms") or 0.0) * scale)
+        ball_s = (
+            float(stage_totals.get("ball_s", 0.0)) + float(stage_totals.get("continuity_s", 0.0))
+            if "ball_s" in stage_totals
+            else float(stage_ms.get("ball_ms") or 0.0) * scale
+        )
+        court_s = float(stage_totals.get("court_s") if "court_s" in stage_totals else float(stage_ms.get("court_ms") or 0.0) * scale)
+        bounce_3d_s = (
+            float(stage_totals.get("bounce_s", 0.0)) + float(stage_totals.get("reconstruction_3d_s", 0.0))
+            if "reconstruction_3d_s" in stage_totals
+            else float(stage_ms.get("bounce_ms") or 0.0) * scale + float(bench.get("ball_3d_reconstruction_ms") or 0.0) / 1000.0
+        )
+        render_s = float(stage_totals.get("render_s") if "render_s" in stage_totals else float(stage_ms.get("render_ms") or 0.0) * scale)
+        parts_sum = players_s + ball_s + bounce_3d_s + court_s + render_s
+        total_s = float(elapsed_s) if elapsed_s is not None else parts_sum
+        raw_items = [
+            ("ball", "Ball detection & tracking", ball_s, stage_ms.get("ball_ms")),
+            ("players", "Player detection & tracking", players_s, stage_ms.get("player_ms")),
+            ("bounce_3d", "Bounce & 3D trajectory", bounce_3d_s, None),
+            ("court", "Court calibration", court_s, stage_ms.get("court_ms")),
+        ]
+        if render_s > 0.01:
+            raw_items.append(("render", "Broadcast video render", render_s, stage_ms.get("render_ms")))
+
+    if total_s <= 0:
+        total_s = sum(sec for _, _, sec, _ in raw_items)
+    if total_s <= 0:
+        return None
+
+    summed = sum(sec for _, _, sec, _ in raw_items)
+    overhead_s = max(0.0, total_s - summed)
+    if overhead_s >= 0.4 and (overhead_s / total_s) >= 0.015:
+        raw_items.append(("other", "Video decode & track recovery", overhead_s, None))
+
+    denom = max(total_s, sum(sec for _, _, sec, _ in raw_items), 0.001)
+    features = []
+    for key, label, seconds, ms_val in raw_items:
+        if seconds <= 0 and key in ("init", "other"):
+            continue
+        pct = round((seconds / denom) * 100.0, 1)
+        features.append({
+            "key": key,
+            "label": label,
+            "seconds": round(seconds, 2),
+            "pct": pct,
+            **({"ms_per_frame": round(float(ms_val), 1)} if ms_val is not None and float(ms_val) > 0 else {}),
+        })
+
+    return {
+        "total_s": round(total_s, 2),
+        "completed_at": (stored.get("completed_at") if stored else None) or telem.get("timestamp"),
+        "clip_duration_s": clip_dur,
+        "processing_fps": (
+            round(float(stored["processing_fps"]), 2)
+            if stored and stored.get("processing_fps") is not None
+            else (round(n_frames / max(0.001, total_s), 2) if n_frames > 0 else telem.get("processing_fps"))
+        ),
+        "inference_device": (
+            (stored.get("inference_device") if stored else None)
+            or saved.get("inference_device")
+            or telem.get("inference_device")
+        ),
+        "last_rerender_s": (
+            round(float(stored["last_rerender_s"]), 2)
+            if stored and stored.get("last_rerender_s") is not None
+            else None
+        ),
+        "last_rerender_at": stored.get("last_rerender_at") if stored else None,
+        "reused_review_s": (
+            round(float(stored["reused_review_s"]), 2)
+            if stored and stored.get("reused_review_s") is not None
+            else None
+        ),
+        "partial": partial,
+        "features": features,
+    }
 
 
 def result_for(root, clip, telem, saved, revision, frames=None):
@@ -916,7 +1102,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
     for event in saved.get("suggested_outcomes") or []:
         if event.get("review_replay"):
             review_details.setdefault(event["frame_idx"], {})["review_replay"] = event["review_replay"]
-        if (event.get("contact_replay") or {}).get("kind") == "passing_drive":
+        if (event.get("contact_replay") or {}).get("kind") in ("passing_drive", "in_then_out"):
             review_details.setdefault(event["frame_idx"], {})["contact_replay"] = event["contact_replay"]
         if event.get("net_replay"):
             review_details.setdefault(event["frame_idx"], {})["net_replay"] = event["net_replay"]
@@ -963,6 +1149,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                                 for b in with_replayed_bounces(telem, saved).get("bounces", [])),
         "score_call": score_call,
         "score_pending_review": bool(final.get("score_pending_review")),
+        "processing_timing": build_processing_timing(telem, saved),
         "rally_contacts": saved.get("rally_contacts", []),
         "suggested_outcomes": events, "preview_url": f"/outputs/{video.name}" if video.is_file() else f"/clips/{source.name}",
         "telemetry_url": f"/output-JSON/{telemetry.name}", "score_review_url": f"/output-JSON/{report.name}",
@@ -991,8 +1178,16 @@ def rerender_review(root, clip, telem, saved, state, frames, audit, *, on_progre
           CorrectionExport(root, source, telem, changes) as batch):
         rendered = Path(tmp_video) / video.name
         updated = Path(tmp_report) / report.name
+        t_rerender = time.perf_counter()
         render_telemetry_video(source, rendered, with_replayed_bounces(telem, revised), frames, on_progress=on_progress,
                                on_source_frame=batch.capture if changes else None)
+        rerender_s = round(time.perf_counter() - t_rerender, 2)
+        prior_timing = revised.get("processing_timing")
+        revised["processing_timing"] = {
+            **(prior_timing if isinstance(prior_timing, dict) else {}),
+            "last_rerender_s": rerender_s,
+            "last_rerender_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
         raw = (json.dumps(revised, indent=2) + "\n").encode()
         updated.write_bytes(raw)
         os.replace(rendered, video)

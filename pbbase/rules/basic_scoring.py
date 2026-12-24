@@ -31,6 +31,7 @@ from pbbase.rules.match_consistency import (
     link_formation_service_changes,
     link_service_changes,
 )
+from pbbase.rules.player_serve_scoring import reconcile_formation_rallies
 from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.near_pass import replay_near_pass
 from pbbase.rules.net_dead_ball import far_mesh_runout, far_side_net_fault, low_block_fault, straight_on_net_fault
@@ -48,6 +49,7 @@ from pbbase.rules.rally_restart import (
 )
 from pbbase.rules.score_timeline import UNKNOWN_START_REASON
 from pbbase.rules.ending_evidence import resolve_endings
+from pbbase.rules.out_rebound import reconcile_out_rebounds
 from pbbase.rules.out_touch import reconcile_out_touches
 from pbbase.rules.service_sequence import link_unresolved_serves, mark_service_resets, reconcile_serves
 from pbbase.rules.simple_rally import reconcile_simple, resolve_simple
@@ -938,7 +940,7 @@ def _attach_next_serve_evidence(decisions, windows, starts, observed_serves, fps
             continue
         event = events[0]
         landing = event.get("serve_landing")
-        if event["winner_team"] is None and not event.get("hypotheses") and (
+        if event["winner_team"] is None and not event.get("hypotheses") and not event.get("next_serve") and (
             landing is None or landing["status"] == "legal"
         ):
             event["serve_team"] = starts[start]
@@ -1501,15 +1503,19 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, st
         reconcile_simple(final, proposals, supported, fps)
         resolve_endings(final, frames, telemetry, fps, video_path)
         reconcile_out_touches(final, frames, telemetry, contacts, fps)
-        # With a supplied opening, only a measured next serve may help
-        # resolve a missing outcome. Partner positions alone cannot change it.
+        reconcile_out_rebounds(final, frames, telemetry, contacts, fps, video_path, net_projection(telemetry))
+        # Attach verified player/serve-formation transitions for both automatic and configured
+        # (Clip Lab) scoring so consecutive verified serves resolve ambiguous rallies and
+        # automatically override disagreeing inferred ball-fault estimates.
+        effective_serving = starting_serving_team or serving
         if not starting_serving_team:
-            link_service_changes(final, windows, starts, observed_serves, serving, frames, contacts, fps, check_calls=True)
-            link_formation_service_changes(
-                final, windows, starts, observed_serves, serving, frames, contacts, fps,
-                video_path=video_path, allow_tail_formation=True,
-            )
-        elif automatic_doubles:
+            link_service_changes(final, windows, starts, observed_serves, effective_serving, frames, contacts, fps, check_calls=True)
+        link_formation_service_changes(
+            final, windows, starts, observed_serves, effective_serving, frames, contacts, fps,
+            video_path=video_path, allow_tail_formation=True,
+            precomputed_setups=formation_setups,
+        )
+        if starting_serving_team and automatic_doubles:
             _attach_next_serve_evidence(final, windows, starts, observed_serves, fps, frames, contacts)
         link_unresolved_serves(final, service_links)
         mark_service_resets(final, service_links)
@@ -1524,6 +1530,10 @@ def score_clip_rallies(telemetry, *, automatic_doubles, starting_state_known, st
     )
     windows, handoffs = separate_handoffs(windows, starts, observed_serves, frames, contacts, fps)
     service_links.update(handoffs)
+    windows, starts, observed_serves, formation_setups = reconcile_formation_rallies(
+        windows, starts, observed_serves, frames, fps, contacts=contacts, service_links=service_links,
+        court=telemetry.get("court"),
+    )
     if starting_serving_team and windows:
         first = windows[0][0]
         # An explicit team resolves ownership, but does not prove a serve

@@ -317,16 +317,20 @@ def sync_multi_rally_two_bounce(
 ) -> None:
     """Reset and replay 2-Bounce progress pips cleanly across every rally in multi-rally clips.
 
-    Leaves single-rally clips untouched; in multi-rally clips, resets pips to 0
-    after each rally ending and increments 0 -> 1 -> 2 on the receiving-side serve
-    bounce followed by the serving-side return bounce of the next rally.
+    Leaves single-rally clips untouched; in multi-rally clips, ignores inter-rally dead-ball
+    bounces before each rally's serve start, resets pips to 0 after each rally ending, and
+    increments 0 -> 1 -> 2 on the receiving-side serve bounce followed by the serving-side
+    return bounce of each rally.
     """
-    end_frames = sorted({
-        int(ev["frame_idx"])
-        for ev in audit
-        if ev.get("winner_team") is not None or ev.get("state") == "RALLY_REVIEW"
-    })
-    if len(end_frames) < 2 or not frame_rules:
+    rally_events = sorted(
+        (
+            ev for ev in audit
+            if ev.get("winner_team") is not None
+            or ev.get("state") in ("RALLY_REVIEW", "RALLY_REPLAY_LET")
+        ),
+        key=lambda ev: int(ev["frame_idx"]),
+    )
+    if len(rally_events) < 2 or not frame_rules:
         return
 
     in_bounces = sorted(
@@ -341,25 +345,76 @@ def sync_multi_rally_two_bounce(
         key=lambda item: item[0],
     )
 
-    first_end = end_frames[0]
-    b_idx = 0
-    while b_idx < len(in_bounces) and in_bounces[b_idx][0] <= first_end:
-        b_idx += 1
+    first_fi = int(frame_rules[0]["frame_idx"])
+    # Build (start_frame, end_frame, sync_this_rally) for each rally in chronological order
+    spans: List[tuple] = []
+    for idx_r, ev in enumerate(rally_events):
+        end_f = int(ev["frame_idx"])
+        prev_end = int(rally_events[idx_r - 1]["frame_idx"]) if idx_r > 0 else (first_fi - 1)
+        srv_f = ev.get("serve_frame")
+        rw = ev.get("rally_window")
+        if idx_r == 0:
+            has_r0_serve = (
+                srv_f is not None
+                or bool((ev.get("serve_formation") or {}).get("current"))
+            )
+            start_f = int(srv_f) if (isinstance(srv_f, int) and first_fi <= srv_f <= end_f) else first_fi
+            spans.append((start_f, end_f, has_r0_serve))
+        else:
+            start_f = prev_end + 1
+            if isinstance(srv_f, int) and prev_end < srv_f <= end_f:
+                start_f = srv_f
+            elif isinstance(rw, (list, tuple)) and len(rw) == 2 and prev_end < int(rw[0]) <= end_f:
+                start_f = int(rw[0])
+            spans.append((start_f, end_f, True))
 
-    end_ptr = 0
+    span_ptr = 0
+    b_idx = 0
     tb_count = 0
-    rally_active = False
+    rally_verified = False
+    rally_initialized = False
+
     for rule in frame_rules:
         fi = int(rule["frame_idx"])
-        if fi <= first_end:
-            continue
-        while end_ptr < len(end_frames) and fi > end_frames[end_ptr]:
+        # Advance past completed rallies
+        while span_ptr < len(spans) and fi > spans[span_ptr][1]:
+            span_ptr += 1
             tb_count = 0
-            rally_active = True
-            end_ptr += 1
-        if not rally_active:
+            rally_initialized = False
+            rally_verified = False
+
+        if span_ptr >= len(spans):
+            # Post-final-rally dead-ball tail
+            rule["two_bounce_count"] = 0
+            rule["two_bounce_verified"] = not bool(rule.get("score_unverified"))
             continue
-        srv_team = rule.get("serving_team")
+
+        start_f, end_f, should_sync = spans[span_ptr]
+        if not should_sync:
+            continue
+
+        if not rally_initialized:
+            rally_initialized = True
+            # Serving team for this rally is verified if the timeline wasn't already unverified entering it
+            rally_verified = not bool(rule.get("score_unverified"))
+            # Advance bounce pointer past any inter-rally dead-ball bounces preceding this rally's serve
+            while b_idx < len(in_bounces) and in_bounces[b_idx][0] < start_f:
+                b_idx += 1
+
+        if fi < start_f:
+            rule["two_bounce_count"] = 0
+            if rally_verified:
+                rule["two_bounce_verified"] = True
+            continue
+
+        # On the exact rally ending frame, serving_team may already have advanced to the next rally's
+        # server; use before-state serving team when available so the ending frame keeps accurate state.
+        ev_curr = rally_events[span_ptr]
+        srv_team = (
+            (ev_curr.get("before") or {}).get("serving_team")
+            if fi == end_f and isinstance(ev_curr.get("before"), dict)
+            else rule.get("serving_team")
+        ) or rule.get("serving_team")
         recv_team = "B" if srv_team == "A" else "A"
         while b_idx < len(in_bounces) and in_bounces[b_idx][0] <= fi:
             _, b_side = in_bounces[b_idx]
@@ -368,6 +423,7 @@ def sync_multi_rally_two_bounce(
             elif tb_count == 1 and b_side == srv_team:
                 tb_count = 2
             b_idx += 1
+
         rule["two_bounce_count"] = tb_count
-        if not rule.get("score_unverified"):
+        if rally_verified:
             rule["two_bounce_verified"] = True

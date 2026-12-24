@@ -615,6 +615,8 @@ def run_pipeline_worker(
             status=f"Stage 2/4: Tracking players and ball · {count} frames",
         )
 
+    t_pipeline_start = time.perf_counter()
+
     _update_job_status(
         base,
         running=True,
@@ -639,6 +641,12 @@ def run_pipeline_worker(
                 except (OSError, AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
                     print(f"[Clip Lab] Could not reuse score review for {reviewed_clip}: {error}")
                 else:
+                    reused_s = round(time.perf_counter() - t_pipeline_start, 2)
+                    if isinstance(result.get("processing_timing"), dict):
+                        result["processing_timing"] = {
+                            **result["processing_timing"],
+                            "reused_review_s": reused_s,
+                        }
                     index_upload(ROOT_DIR, base, completed=True)
                     _update_job_status(
                         base,
@@ -654,6 +662,7 @@ def run_pipeline_worker(
                     )
                     return
 
+        t_init_start = time.perf_counter()
         meta = get_clip_metadata(clip_path)
         saved_corners = CourtCalibrator.load_calibration_for_clip(base)
         pipeline = BasePerceptionPipeline(
@@ -664,8 +673,11 @@ def run_pipeline_worker(
             ),
             multiscale=multiscale,
             device=os.environ.get("PICKVIZ_DEVICE", "auto"),
+            ball_backend=os.environ.get("PICKVIZ_BALL_BACKEND", "pytorch"),
+            player_backend=os.environ.get("PICKVIZ_PLAYER_BACKEND", "pytorch"),
             render_minimap=True,
         )
+        t_init_s = time.perf_counter() - t_init_start
 
         _update_job_status(
             base,
@@ -690,6 +702,7 @@ def run_pipeline_worker(
             status="Stage 3/4 · Checking rallies and updating the score…",
         )
 
+        t_scoring_start = time.perf_counter()
         with open(out_json, "r", encoding="utf-8") as f:
             telem = json.load(f)
         rule_res = MatchScoreTracker().analyze_clip_telemetry(
@@ -736,9 +749,70 @@ def run_pipeline_worker(
             events,
             highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
             no_rally=not events and no_rally_detected(telem),
-            allow_server_calibration=False, use_serve_positions=False,
+            allow_server_calibration=False, use_serve_positions=True,
         )
         sync_multi_rally_two_bounce(frame_rules, telem.get("bounces", []), audit)
+
+        # Keep the 12-state lifecycle timeline aligned with rallies resolved via next-serve
+        # formation transitions so resolved points transition cleanly to DEAD_BALL instead of CHECK.
+        from pbbase.rules.rally_state_machine import build_rally_state_timeline
+        resolved_by_frame = {
+            int(ev["frame_idx"]): ev for ev in audit
+            if ev.get("winner_team") in ("A", "B") or ev.get("state") == "RALLY_REPLAY_LET"
+        }
+        state_decisions = [
+            ({**d, "winner_team": resolved_by_frame[int(d["frame_idx"])].get("winner_team") or d.get("winner_team")}
+             if int(d.get("frame_idx", -1)) in resolved_by_frame else d)
+            for d in decisions
+        ]
+        rally_state_transitions = build_rally_state_timeline(
+            telem, state_decisions, fps=float(telem.get("effective_fps") or telem.get("fps") or 30.0)
+        )["transitions"]
+        rally_contacts = rally_contact_timelines(telem, decisions)
+        t_scoring_s = time.perf_counter() - t_scoring_start
+
+        _update_job_status(
+            base,
+            progress_pct=82,
+            status="Stage 4/4: Rendering broadcast scoreboard, 2D minimap & bounce FX...",
+        )
+
+        t_render_start = time.perf_counter()
+        clip_score_review.apply_play_states(frame_rules, rally_state_transitions)
+        display = clip_score_review.with_replayed_bounces(telem, {"events": audit, "suggested_outcomes": suggestions})
+        clip_score_review.render_telemetry_video(clip_path, out_video, display, frame_rules,
+                                                 on_progress=_render_progress(base, 82))
+        t_render_s = time.perf_counter() - t_render_start
+        t_total_s = time.perf_counter() - t_pipeline_start
+
+        bench = summary.get("benchmark_summary") or {}
+        stage_totals = bench.get("stage_totals_s") or {}
+        stage_ms = bench.get("stage_latencies_ms") or {}
+        frames_done = int(summary.get("total_frames_processed") or len(telem.get("telemetry_stream") or []))
+        ball_total_s = float(stage_totals.get("ball_s", 0.0)) + float(stage_totals.get("continuity_s", 0.0))
+        bounce_3d_s = float(stage_totals.get("bounce_s", 0.0)) + float(stage_totals.get("reconstruction_3d_s", 0.0))
+        processing_timing = {
+            "total_s": round(t_total_s, 2),
+            "completed_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "clip_duration_s": round(float(meta["duration_s"]), 2) if meta and meta.get("duration_s") else None,
+            "frames_processed": frames_done,
+            "processing_fps": round(frames_done / max(0.001, t_total_s), 2),
+            "inference_device": summary.get("inference_device"),
+            "stages": {
+                "model_init_s": round(t_init_s, 2),
+                "court_s": round(float(stage_totals.get("court_s", 0.0)), 2),
+                "players_s": round(float(stage_totals.get("players_s", 0.0)), 2),
+                "ball_s": round(ball_total_s, 2),
+                "bounce_3d_s": round(bounce_3d_s, 2),
+                "scoring_s": round(t_scoring_s, 2),
+                "render_s": round(t_render_s, 2),
+            },
+            "ms_per_frame": {
+                "players": stage_ms.get("player_ms"),
+                "ball": stage_ms.get("ball_ms"),
+                "court": stage_ms.get("court_ms"),
+            },
+        }
 
         with open(score_report_path, "w", encoding="utf-8") as dst:
             json.dump({
@@ -755,22 +829,13 @@ def run_pipeline_worker(
                 "truncated": summary["truncated"],
                 "suggested_outcome": suggestions[0] if suggestions else None,
                 "suggested_outcomes": suggestions,
-                "rally_contacts": rally_contact_timelines(telem, decisions),
-                "rally_state_transitions": multipass["rally_state_timeline"]["transitions"],
+                "rally_contacts": rally_contacts,
+                "rally_state_transitions": rally_state_transitions,
                 "multipass_diagnostics": multipass["diagnostics"],
                 "inference_device": summary.get("inference_device"),
+                "processing_timing": processing_timing,
             }, dst, indent=2)
 
-        _update_job_status(
-            base,
-            progress_pct=82,
-            status="Stage 4/4: Rendering broadcast scoreboard, 2D minimap & bounce FX...",
-        )
-
-        clip_score_review.apply_play_states(frame_rules, multipass["rally_state_timeline"]["transitions"])
-        display = clip_score_review.with_replayed_bounces(telem, {"events": audit, "suggested_outcomes": suggestions})
-        clip_score_review.render_telemetry_video(clip_path, out_video, display, frame_rules,
-                                                 on_progress=_render_progress(base, 82))
         index_upload(ROOT_DIR, base, completed=True)
 
         nvz_sum = rule_res.get("nvz_summary", {})
