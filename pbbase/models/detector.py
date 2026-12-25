@@ -2,6 +2,7 @@
 detector.py - Neural Model Inference Wrappers for Players and Ball.
 Provides pure spatial perception without scoring or foul rules.
 """
+from functools import lru_cache
 import os
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
@@ -11,6 +12,35 @@ from ultralytics import YOLO
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+
+def is_cuda_device(device) -> bool:
+    """Return True when the resolved inference device targets CUDA."""
+    return str(device or "").strip().lower().startswith("cuda")
+
+
+def use_cuda_half(device) -> bool:
+    """Enable FP16 inference on CUDA unless explicitly disabled via PICKVIZ_CUDA_HALF=0."""
+    if not is_cuda_device(device):
+        return False
+    flag = os.environ.get("PICKVIZ_CUDA_HALF", "1").strip().lower()
+    return flag not in ("0", "false", "no", "off")
+
+
+@lru_cache(maxsize=8)
+def _load_cached_yolo(checkpoint_str: str, mtime_ns: int, size: int, device_key: str, half: bool) -> YOLO:
+    """Cache loaded YOLO weights across Clip Lab jobs to avoid disk/GPU reloads."""
+    return YOLO(checkpoint_str)
+
+
+def load_yolo_model(model_path: str, *, device=None, half: bool = False) -> YOLO:
+    """Load a YOLO checkpoint with process-wide caching keyed on file identity and device."""
+    checkpoint = Path(model_path).resolve()
+    try:
+        stat = checkpoint.stat()
+        return _load_cached_yolo(str(checkpoint), stat.st_mtime_ns, stat.st_size, str(device), bool(half))
+    except OSError:
+        return YOLO(model_path)
 
 
 def inference_device(requested="auto"):
@@ -71,8 +101,9 @@ class PlayerDetector:
         self.model_path = resolved_path
         self.device = device
         self.backend = backend
+        self.half = use_cuda_half(device) if backend == "pytorch" else False
         self._predictor = _detector_predictor(backend, device, resolved_path, imgsz)
-        self.model = YOLO(resolved_path)
+        self.model = load_yolo_model(resolved_path, device=device, half=self.half)
         self.conf_thresh = conf_thresh
 
     def detect(self, frame: np.ndarray, imgsz: int = 640) -> List[Dict[str, Any]]:
@@ -80,15 +111,17 @@ class PlayerDetector:
         Runs person detection (class 0).
         Returns list of dicts: {"box": [x1, y1, x2, y2], "conf": float, "foot_px": (cx, y2)}
         """
-        results = self.model.predict(
-            frame,
-            predictor=self._predictor,
-            classes=[0],  # class 0 = person in COCO / player
-            conf=self.conf_thresh,
-            imgsz=imgsz,
-            device=self.device,
-            verbose=False,
-        )[0]
+        predict_kwargs: Dict[str, Any] = {
+            "predictor": self._predictor,
+            "classes": [0],  # class 0 = person in COCO / player
+            "conf": self.conf_thresh,
+            "imgsz": imgsz,
+            "device": self.device,
+            "verbose": False,
+        }
+        if getattr(self, "half", False):
+            predict_kwargs["half"] = True
+        results = self.model.predict(frame, **predict_kwargs)[0]
 
         detections = []
         for box, conf in zip(results.boxes.xyxy.tolist(), results.boxes.conf.tolist()):
@@ -199,7 +232,7 @@ class BallDetector:
 
     def __init__(
         self,
-        model_path: str = "weights/ball_yolo26_tuned.pt",
+        model_path: str = "weights/ball_yolo26s_best.pt",
         conf_thresh: float = 0.15,
         imgsz: int = 1280,
         multiscale: bool = False,
@@ -214,6 +247,8 @@ class BallDetector:
         candidates = [
             model_path,
             os.path.join(REPO_ROOT, model_path) if model_path and not os.path.isabs(model_path) else None,
+            "weights/ball_yolo26s_best.pt",
+            os.path.join(REPO_ROOT, "weights/ball_yolo26s_best.pt"),
             "weights/ball_yolo26_tuned.pt",
             os.path.join(REPO_ROOT, "weights/ball_yolo26_tuned.pt"),
             "weights/ball_yolo26_best.pt",
@@ -231,8 +266,9 @@ class BallDetector:
             raise FileNotFoundError(f"Ball model weights not found at: {model_path}")
         self.device = device
         self.backend = backend
+        self.half = use_cuda_half(device) if backend == "pytorch" else False
         self._predictor = _detector_predictor(backend, device, resolved_path, imgsz)
-        self.model = YOLO(resolved_path)
+        self.model = load_yolo_model(resolved_path, device=device, half=self.half)
         self.conf_thresh = conf_thresh
         self.imgsz = imgsz
         self.multiscale = multiscale
@@ -246,25 +282,15 @@ class BallDetector:
         ball_ids = [k for k, v in self.model.names.items() if str(v).lower() == "ball"]
         self.ball_class_id = ball_ids[0] if ball_ids else 0
 
-    def _predict_frame(self, img: np.ndarray, imgsz: int, conf_thresh: float) -> List[Dict[str, Any]]:
-        """Internal runner for single frame/patch prediction with resolution-adaptive physical filtering."""
-        ih, iw = img.shape[:2]
+    @staticmethod
+    def _filter_ball_result(result, img_shape: Tuple[int, ...]) -> List[Dict[str, Any]]:
+        ih, iw = img_shape[:2]
         max_span = float(max(iw, ih))
         max_ball_px = max(34.0, min(110.0, 0.052 * max_span))
         min_ball_px = 1.4 if max_span < 800.0 else 2.0
 
-        results = self.model.predict(
-            img,
-            predictor=self._predictor,
-            classes=[self.ball_class_id],
-            conf=conf_thresh,
-            imgsz=imgsz,
-            device=self.device,
-            verbose=False,
-        )[0]
-
         candidates = []
-        for box, conf in zip(results.boxes.xyxy.tolist(), results.boxes.conf.tolist()):
+        for box, conf in zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist()):
             x1, y1, x2, y2 = box
             bw = x2 - x1
             bh = y2 - y1
@@ -281,6 +307,43 @@ class BallDetector:
                 "center_px": (float((x1 + x2) / 2.0), float((y1 + y2) / 2.0)),
             })
         return candidates
+
+    def _predict_frame(self, img: np.ndarray, imgsz: int, conf_thresh: float) -> List[Dict[str, Any]]:
+        """Internal runner for single frame/patch prediction with resolution-adaptive physical filtering."""
+        predict_kwargs: Dict[str, Any] = {
+            "predictor": self._predictor,
+            "classes": [self.ball_class_id],
+            "conf": conf_thresh,
+            "imgsz": imgsz,
+            "device": self.device,
+            "verbose": False,
+        }
+        if getattr(self, "half", False):
+            predict_kwargs["half"] = True
+        results = self.model.predict(img, **predict_kwargs)[0]
+        return self._filter_ball_result(results, img.shape)
+
+    def _predict_batch(
+        self, imgs: List[np.ndarray], imgsz: int, conf_thresh: float
+    ) -> List[List[Dict[str, Any]]]:
+        """Batched GPU forward pass for multiple tile crops of the same frame."""
+        if not imgs:
+            return []
+        predict_kwargs: Dict[str, Any] = {
+            "predictor": self._predictor,
+            "classes": [self.ball_class_id],
+            "conf": conf_thresh,
+            "imgsz": imgsz,
+            "device": self.device,
+            "verbose": False,
+        }
+        if getattr(self, "half", False):
+            predict_kwargs["half"] = True
+        results = self.model.predict(imgs, **predict_kwargs)
+        return [
+            self._filter_ball_result(res, img.shape)
+            for res, img in zip(results, imgs)
+        ]
 
     def detect_patch(self, patch: np.ndarray, conf: float) -> List[Dict[str, Any]]:
         """Detect candidates in a small crop, with crop-relative coordinates."""
@@ -310,7 +373,7 @@ class BallDetector:
         eff_conf = float(conf_thresh) if conf_thresh is not None else min(self.patch_conf_thresh, self.conf_thresh)
         eff_imgsz = int(imgsz) if imgsz is not None else min(960, max(640, self.patch_imgsz))
 
-        fused: List[Dict[str, Any]] = []
+        valid_tiles: List[Tuple[int, int, str, np.ndarray]] = []
         for x0, y0, x1, y1, tile_name in tile_boxes:
             px1 = max(0, min(w - 1, int(x0)))
             py1 = max(0, min(h - 1, int(y0)))
@@ -319,7 +382,32 @@ class BallDetector:
             crop = frame[py1:py2, px1:px2]
             if crop.size == 0 or crop.shape[0] < 16 or crop.shape[1] < 16:
                 continue
-            raw_tile = self._predict_frame(crop, imgsz=eff_imgsz, conf_thresh=eff_conf)
+            valid_tiles.append((px1, py1, tile_name, crop))
+
+        if not valid_tiles:
+            return []
+
+        use_batched_cuda = (
+            len(valid_tiles) > 1
+            and is_cuda_device(getattr(self, "device", None))
+            and getattr(self, "model", None) is not None
+            and getattr(self, "_predictor", None) is None
+            and "_predict_frame" not in self.__dict__
+        )
+        if use_batched_cuda:
+            raw_tiles = self._predict_batch(
+                [crop for _, _, _, crop in valid_tiles],
+                imgsz=eff_imgsz,
+                conf_thresh=eff_conf,
+            )
+        else:
+            raw_tiles = [
+                self._predict_frame(crop, imgsz=eff_imgsz, conf_thresh=eff_conf)
+                for _, _, _, crop in valid_tiles
+            ]
+
+        fused: List[Dict[str, Any]] = []
+        for (px1, py1, tile_name, _), raw_tile in zip(valid_tiles, raw_tiles):
             mapped: List[Dict[str, Any]] = []
             for c in raw_tile:
                 bx1, by1, bx2, by2 = c["box"]

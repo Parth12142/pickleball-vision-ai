@@ -486,7 +486,23 @@ def reconcile_simple(rows, proposals, supported, fps):
             measured = set(row.get("redetected_ball_frames") or ())
             measured.update((row.get("contact_replay") or {}).get("measured_frames", ()))
             lost = [k for k in call["missing_contacts"] if k <= row["frame_idx"] and k not in measured]
-            if lost and not row.get("rule_review_required"):
+            # Preserve a directly-observed NET_FAULT when the only missing contact occurred
+            # strictly earlier than the net impact itself (either with explicit net-mesh proof
+            # or a pose/reversal-corroborated prior stroke > 0.25s before the net fault).
+            touch = row.get("last_touch") or {}
+            earlier_stroke_proof = (
+                row.get("fault_type") == "NET_FAULT"
+                and row.get("winner_team") in ("A", "B")
+                and bool(lost)
+                and (
+                    (row.get("net_mesh_contact") and row.get("net_rebound")
+                     and all(k < row["frame_idx"] - max(2, round(0.15 * fps)) for k in lost))
+                    or (all(k < row["frame_idx"] - max(3, round(0.25 * fps)) for k in lost)
+                        and (float(touch.get("pose_swing_score") or 0.0) >= 0.7
+                             or bool(touch.get("upward_reversal"))))
+                )
+            )
+            if lost and not row.get("rule_review_required") and not earlier_stroke_proof:
                 row["missing_contact_frames"] = lost
                 _review(row, f"Missing direct ball observation at contact {lost[0]}.")
             continue

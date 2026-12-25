@@ -406,3 +406,84 @@ def test_high_lob_over_top_of_frame_landing_past_far_baseline_is_out(case):
 
     result = observed_far_lob_out(track, bounces, frames, court, projection, fps)
     assert result == ((bounce_f, "B", "OUT_OF_BOUNDS") if case in (None, "mirror") else None)
+
+
+@pytest.mark.parametrize("case", ["ok", "close_receiver", "too_many_interp", "in_bounds"])
+def test_observed_near_out_rebound_confirms_clear_parabolic_out_after_brief_occlusion(case):
+    from pbbase.rules.baseline_recovery import observed_near_out_rebound
+
+    fps = 24.0
+    court = {"calibrated": True, "reprojection_rmse_ft": 0.0,
+             "corners_px": [(430, 195), (890, 195), (1100, 610), (220, 610)]}
+    projection = ([(340, 373), (994, 370)], [(337, 283), (996, 279)])
+    # Pre-bounce descent from Team B (frames 10..15), 3 interpolated frames (16..18),
+    # direct out rebound at frame 19 and 6 post-bounce frames (20..25).
+    pre = [
+        (10, (740, 137), (12.5, 13.6), False),
+        (11, (808, 209), (14.1, 18.2), False),
+        (12, (843, 247), (15.4, 21.3), False),
+        (13, (877, 286), (16.4, 23.6), False),
+        (14, (915, 332), (17.2, 25.6), False),
+        (15, (951, 375), (17.9, 27.4), False),
+        (16, (987, 412), (19.2, 26.9), True),
+        (17, (1023, 448), (19.8, 30.6), True),
+        (18, (1059, 483), (20.3, 34.0), True),
+    ]
+    if case == "too_many_interp":
+        pre[5] = (15, (951, 375), (17.9, 27.4), True)
+    post = [
+        (19, (1095, 517), (19.1, 46.8), False),
+        (20, (1124, 516), (19.6, 48.1), False),
+        (21, (1158, 519), (20.0, 49.3), False),
+        (22, (1189, 525), (20.4, 50.6), False),
+        (23, (1223, 531), (20.9, 51.8), False),
+        (24, (1259, 542), (21.3, 53.0), False),
+        (25, (1295, 557), (21.7, 54.2), False),
+    ]
+    if case == "in_bounds":
+        post[0] = (19, (900, 517), (15.0, 37.0), False)
+    near_players = [{"court_ft": [8.0, 32.0]}, {"court_ft": [12.0, 33.0]}]
+    if case == "close_receiver":
+        near_players[1] = {"court_ft": [19.0, 45.0]}
+    frames, track = {}, []
+    for f, px, ft, interp in pre + post:
+        frames[f] = {"frame_idx": f, "players": near_players,
+                     "ball": {"pixel": list(px), "court_ft": list(ft), "track_id": 17, "interpolated": interp}}
+        if not interp:
+            track.append((f, list(ft)))
+    result = observed_near_out_rebound(track, [], frames, court, projection, fps)
+    assert result == ((19, "A", "OUT_OF_BOUNDS") if case == "ok" else None)
+
+
+@pytest.mark.parametrize("case", ["ok", "recrossed", "no_bounce_in", "close_to_line"])
+def test_observed_far_sideline_winner_confirms_in_bounds_bounce_exiting_sideline(case):
+    from pbbase.rules.baseline_recovery import observed_far_sideline_winner
+
+    fps = 24.0
+    court = {"calibrated": True, "reprojection_rmse_ft": 0.0,
+             "corners_px": [(430, 195), (890, 195), (1100, 610), (220, 610)]}
+    projection = ([(367, 350), (958, 350)], [(363, 269), (962, 269)])
+    # Landing cleanly inside far-left court at f10, rebounding high and exiting left sideline.
+    bounce_px = (435, 232) if case == "close_to_line" else (485, 232)
+    tail_pts = [
+        (10, bounce_px, (2.8, 7.4)),
+        (11, (478, 227), (2.6, 7.9)),
+        (12, (472, 208), (2.3, 7.9)),
+        (13, (461, 177), (2.0, 7.4)),
+        (14, (452, 152), (1.6, 7.4)),
+        (15, (440, 127), (1.2, 7.3)),
+        (16, (427, 111), (0.7, 8.0)),
+        (17, (415, 115), (-0.1, 7.7)),
+        (18, (393, 130), (-0.6, 7.7)),
+    ]
+    if case == "recrossed":
+        tail_pts[-1] = (18, (393, 130), (-0.6, 20.0))
+    frames, track = {}, []
+    for f, px, ft in tail_pts:
+        frames[f] = {"frame_idx": f, "players": [], "ball": {"pixel": list(px), "court_ft": list(ft), "track_id": 2}}
+        track.append((f, list(ft)))
+    bounces = [] if case == "no_bounce_in" else [{"frame_idx": 10, "court_ft": [2.8, 7.4], "is_ground_bounce": True}]
+    result = observed_far_sideline_winner(
+        track, bounces, frames, court, projection, fps, crossed_fn=lambda *args: True,
+    )
+    assert result == ((18, "A", "UNRETURNED_WINNER") if case == "ok" else None)

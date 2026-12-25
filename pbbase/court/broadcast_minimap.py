@@ -95,7 +95,9 @@ class BroadcastMinimap:
                     return False
                 self._restart_track()
         self.pending = None
-        self.previous, self.latest = self.latest, sample
+        # At paddle contact the old point still guards against jumps, but its motion ends here.
+        self.previous = last if self.trail else None
+        self.latest = sample
         self.trail.append(sample)
         return True
 

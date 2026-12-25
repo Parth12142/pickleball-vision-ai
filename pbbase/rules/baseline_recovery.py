@@ -732,3 +732,146 @@ def observed_deep_winner(track, bounces, frames, court, projection, fps):
         if _past_both_receivers(samples[i:], frames, calibrator):
             return end, "B", "UNRETURNED_WINNER"
     return None
+
+
+def observed_near_out_rebound(track, bounces, frames, court, projection, fps):
+    """Confirm a clear near-court out-of-bounds parabolic rebound even after a brief <=3f occlusion.
+
+    Runs only after normal bounce/out rules abstain. Requires direct pre-bounce descent
+    from Team B, a sharp vertical velocity drop into a parabolic post-bounce arc on at least
+    6 consecutive direct frames, clear out-of-bounds floor projection continuing further out,
+    and all Team A receivers strictly clear (> 4.5 ft) of the ball.
+    """
+    if not track or projection is None or len(court.get("corners_px") or []) != 4 or fps <= 0:
+        return None
+    corners = court["corners_px"]
+    scale = dist(corners[2], corners[3])
+    if scale <= 0:
+        return None
+    end = track[-1][0]
+    end_ball = frames[end].get("ball") or {}
+    tid = end_ball.get("track_id")
+    if tid is None:
+        return None
+    seg = []
+    lo = max(track[0][0], end - round(1.5 * fps))
+    for f in range(end, lo - 1, -1):
+        ball = (frames.get(f) or {}).get("ball") or {}
+        if ball.get("track_id") != tid or not ball.get("pixel") or not ball.get("court_ft") or ball.get("gap_redetected"):
+            break
+        seg.append((f, ball["pixel"], ball["court_ft"], bool(ball.get("interpolated"))))
+    seg.reverse()
+    if len(seg) < 12 or any(frames.get(f, {}).get("camera_cut") for f, _, _, _ in seg):
+        return None
+    if any(seg[0][0] <= int(b["frame_idx"]) <= end for b in bounces):
+        return None
+    cal = CourtCalibrator(corners)
+    for idx in range(5, len(seg) - 5):
+        f, pixel, _, interp = seg[idx]
+        if interp:
+            continue
+        post = seg[idx:]
+        if len(post) < 6 or any(item[3] for item in post[:6]):
+            continue
+        pre_direct = []
+        interp_gap = 0
+        for k in range(idx - 1, -1, -1):
+            if seg[k][3]:
+                if pre_direct:
+                    break
+                interp_gap += 1
+                if interp_gap > 3:
+                    break
+            else:
+                pre_direct.append(seg[k])
+        pre_direct.reverse()
+        if interp_gap > 3 or len(pre_direct) < 4:
+            continue
+        if pre_direct[0][2][1] >= CourtGeometry.NET_Y_FT - 2.0:
+            continue
+        dy_pre = [q[1][1] - p[1][1] for p, q in zip(pre_direct[-4:], pre_direct[-3:])]
+        if min(dy_pre) < 0.03 * scale:
+            continue
+        med_dy_in = float(np.median(dy_pre))
+        if post[1][1][1] - pixel[1] > 0.15 * med_dy_in:
+            continue
+        post_dys = [post[k + 1][1][1] - post[k][1][1] for k in range(5)]
+        if post_dys[-1] <= post_dys[0] + 0.01 * scale:
+            continue
+        landing = _landing_projection(court, pixel)
+        if landing is None:
+            continue
+        xy, margin, _ = landing
+        out_d = outside_distance(xy)
+        if xy[1] <= CourtGeometry.NET_Y_FT + 5.0 or out_d <= max(0.65, 1.25 * margin):
+            continue
+        end_xy = cal.pixel_to_court_ft(*post[-1][1])
+        if outside_distance(end_xy) <= out_d + 2.5:
+            continue
+        near_clear = True
+        for kf, _, kpt, _ in seg[max(0, idx - 3):]:
+            receivers = [
+                p["court_ft"] for p in frames[kf].get("players", [])
+                if p.get("court_ft") and not p.get("is_coasting") and p["court_ft"][1] >= CourtGeometry.NET_Y_FT
+            ]
+            if not receivers or any(dist(pos, kpt) <= 4.5 for pos in receivers):
+                near_clear = False
+                break
+        if near_clear:
+            return f, "A", "OUT_OF_BOUNDS"
+    return None
+
+
+def observed_far_sideline_winner(track, bounces, frames, court, projection, fps, *, crossed_fn):
+    """Confirm a clean far-court in-bounds bounce that rebounds past the sideline unreturned."""
+    if not track or not bounces or projection is None or len(court.get("corners_px") or []) != 4 or fps <= 0:
+        return None
+    ((left, bottom), (right, _)), ((_, top), (_, _)) = projection
+    height = bottom - top
+    if right <= left or height <= 0:
+        return None
+    bounce = bounces[-1]
+    bf = int(bounce["frame_idx"])
+    b_ball = (frames.get(bf) or {}).get("ball") or {}
+    tid = b_ball.get("track_id")
+    if tid is None or b_ball.get("interpolated") or not b_ball.get("pixel"):
+        return None
+    landing = _landing_projection(court, b_ball["pixel"])
+    if landing is None:
+        return None
+    xy, margin, _ = landing
+    if xy[1] >= CourtGeometry.NET_Y_FT - 3.0 or outside_distance(xy) > -max(1.0, 2.0 * margin):
+        return None
+    previous = int(bounces[-2]["frame_idx"]) if len(bounces) > 1 else track[0][0] - 1
+    if not crossed_fn(track, bf, bounce["court_ft"], previous, fps):
+        return None
+    tail = []
+    for f, pt in track:
+        if f < bf:
+            continue
+        ball = (frames.get(f) or {}).get("ball") or {}
+        if ball.get("track_id") != tid or ball.get("interpolated") or not ball.get("pixel") or ball.get("gap_redetected"):
+            if f > bf:
+                break
+            continue
+        tail.append((f, ball["pixel"], pt))
+    if len(tail) < 7 or tail[-1][0] - bf > round(1.0 * fps):
+        return None
+    if any(frames.get(f, {}).get("camera_cut") for f, _, _ in tail):
+        return None
+    if any(pt[1] >= CourtGeometry.NET_Y_FT - 4.0 for _, _, pt in tail):
+        return None
+    by = tail[0][1][1]
+    apex_y = min(px[1] for _, px, _ in tail[1:])
+    if by - apex_y < 0.35 * height:
+        return None
+    dx_total = tail[-1][2][0] - xy[0]
+    if abs(dx_total) < 2.0:
+        return None
+    direction = 1 if dx_total > 0 else -1
+    edge = CourtGeometry.WIDTH_FT if direction > 0 else 0.0
+    if (tail[-1][2][0] - edge) * direction < 0.45:
+        return None
+    if any((q[1][0] - p[1][0]) * direction < -2.0 for p, q in zip(tail, tail[1:])):
+        return None
+    return tail[-1][0], "A", "UNRETURNED_WINNER"

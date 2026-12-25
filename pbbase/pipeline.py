@@ -70,16 +70,10 @@ def has_variable_timing(timestamps, fps):
 
 
 def _default_ball_weights() -> str:
-    tuned_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "weights", "ball_yolo26_tuned.pt")
-    )
-    if os.path.exists(tuned_path):
-        return "weights/ball_yolo26_tuned.pt"
-    best_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "weights", "ball_yolo26_best.pt")
-    )
-    if os.path.exists(best_path):
-        return "weights/ball_yolo26_best.pt"
+    weights_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "weights"))
+    for name in ("ball_yolo26s_best.pt", "ball_yolo26_tuned.pt", "ball_yolo26_best.pt"):
+        if os.path.exists(os.path.join(weights_dir, name)):
+            return f"weights/{name}"
     return "weights/ball_colab_dukcv.pt"
 
 
@@ -95,7 +89,7 @@ def clip_lab_model_options(root, width, height=None):
         "player_weights": weights("player_yolo26_best.pt", "yolo26n.pt"),
         "player_conf": 0.18,
         "player_imgsz": 1280,
-        "ball_weights": weights("ball_yolo26_tuned.pt", "ball_yolo26_best.pt", "ball_colab_dukcv.pt"),
+        "ball_weights": weights("ball_yolo26s_best.pt", "ball_yolo26_tuned.pt", "ball_yolo26_best.pt", "ball_colab_dukcv.pt"),
         "ball_imgsz": 640 if long_edge is not None and long_edge <= 800 else 1312,
         "ball_max_coast": 3,
     }

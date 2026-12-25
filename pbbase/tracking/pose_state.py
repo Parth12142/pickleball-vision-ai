@@ -150,6 +150,7 @@ class PlayerPoseEnricher:
         self.imgsz = int(imgsz)
         self.conf = float(conf)
         self.device = device
+        self._half = False
         self._model = None
         self._load_failed = False
         self._last_cues: Dict[int, Tuple[int, Dict[str, Any]]] = {}
@@ -167,8 +168,9 @@ class PlayerPoseEnricher:
         if not self.available:
             return False
         try:
-            from ultralytics import YOLO
-            self._model = YOLO(self.weights_path)
+            from pbbase.models.detector import load_yolo_model, use_cuda_half
+            self._half = use_cuda_half(self.device)
+            self._model = load_yolo_model(self.weights_path, device=self.device, half=self._half)
             return True
         except Exception:
             self._load_failed = True
@@ -193,6 +195,8 @@ class PlayerPoseEnricher:
                 }
                 if self.device:
                     kwargs["device"] = self.device
+                if self._half:
+                    kwargs["half"] = True
                 res = self._model.predict(frame, **kwargs)[0]
                 pose_dets: List[Tuple[List[float], List[List[float]]]] = []
                 if res.boxes is not None and res.keypoints is not None and res.keypoints.conf is not None:
@@ -275,6 +279,8 @@ class PlayerPoseEnricher:
             kwargs: Dict[str, Any] = {"imgsz": max(256, min(self.imgsz, 384)), "conf": self.conf, "verbose": False}
             if self.device:
                 kwargs["device"] = self.device
+            if self._half:
+                kwargs["half"] = True
             res = self._model.predict(inp, **kwargs)[0]
             if res.boxes is None or res.keypoints is None or res.keypoints.conf is None:
                 return {}

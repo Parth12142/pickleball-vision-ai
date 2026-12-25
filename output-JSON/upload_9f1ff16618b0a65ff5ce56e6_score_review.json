@@ -1,0 +1,402 @@
+{
+  "video_path": "/home/pce118/Desktop/pickleball-vision-ai/clips/upload_9f1ff16618b0a65ff5ce56e6.mp4",
+  "score_format": "doubles",
+  "starting_score": [
+    0,
+    0
+  ],
+  "starting_serving_team": "B",
+  "starting_server_number": 1,
+  "events": [
+    {
+      "frame_idx": 46,
+      "winner_team": null,
+      "source": "inferred",
+      "reason": "REVIEW: The service landing overlaps the 3D line margin.",
+      "serve_frame": 21,
+      "serve_team": "B",
+      "rule_checks": [
+        {
+          "rule": "serve_box",
+          "status": "review",
+          "receiving_team": "A",
+          "service_box": "RIGHT",
+          "court_xy_ft": [
+            13.42,
+            40.48
+          ],
+          "uncertainty_ft": 8.0,
+          "line_margin_ft": 16.0,
+          "boundary": "long",
+          "signed_distance_ft": 3.52,
+          "inside_box": true,
+          "frame_idx": 46,
+          "t_land": 1.9546,
+          "allow_source_replay": true
+        }
+      ],
+      "rule_review_required": true,
+      "before": {
+        "score": [
+          0,
+          0
+        ],
+        "serving_team": "B",
+        "server_number": 1
+      },
+      "after": null,
+      "state": "RALLY_REVIEW",
+      "provisional": false
+    }
+  ],
+  "score_source": "rally_events",
+  "score_review_version": 2,
+  "timeline_frames": 196,
+  "max_frames": null,
+  "truncated": false,
+  "suggested_outcome": {
+    "frame_idx": 46,
+    "winner_team": null,
+    "fault_type": "REVIEW",
+    "reason": "REVIEW: The service landing overlaps the 3D line margin.",
+    "serve_frame": 21,
+    "serve_team": "B",
+    "rally_window": [
+      21,
+      145
+    ],
+    "rule_checks": [
+      {
+        "rule": "serve_box",
+        "status": "review",
+        "receiving_team": "A",
+        "service_box": "RIGHT",
+        "court_xy_ft": [
+          13.42,
+          40.48
+        ],
+        "uncertainty_ft": 8.0,
+        "line_margin_ft": 16.0,
+        "boundary": "long",
+        "signed_distance_ft": 3.52,
+        "inside_box": true,
+        "frame_idx": 46,
+        "t_land": 1.9546,
+        "allow_source_replay": true
+      }
+    ],
+    "rule_review_required": true,
+    "confidence": 0.0,
+    "supporting_evidence": {
+      "trajectory": 0.0,
+      "bounce": 0.0,
+      "contact": 0.0,
+      "geometry": 0.0,
+      "continuation": 0.0,
+      "dead_ball_confirmed": false,
+      "summary": "REVIEW: The service landing overlaps the 3D line margin."
+    },
+    "hypothesis_scores": {
+      "NET_FAULT": 0.0,
+      "OUT_OF_BOUNDS": 0.0,
+      "UNRETURNED_WINNER": 0.487,
+      "DOUBLE_BOUNCE": 0.0,
+      "STILL_LIVE": 0.53
+    },
+    "physics_3d": {
+      "available": true,
+      "frame_idx": 46,
+      "n_samples": 5,
+      "start_height_prior_ft": null,
+      "estimated_height_ft": 0.79,
+      "estimated_court_xy_ft": [
+        13.18,
+        39.85
+      ],
+      "vz_ft_s": -20.39,
+      "reproj_rmse_free_px": 1.52,
+      "reproj_rmse_ground_px": 1.52,
+      "ground_vs_free_error_ratio": 1.0,
+      "is_clearly_airborne": false,
+      "is_ground_contact_supported": true,
+      "landing_3d": {
+        "t_land": 1.9546,
+        "extrap_s": 0.038,
+        "court_xy_ft": [
+          13.42,
+          40.48
+        ],
+        "in_bounds": true,
+        "out_margin_ft": -3.52,
+        "vz_land_ft_s": -21.38,
+        "speed_mph": 18.9,
+        "uncertainty_ft": 8.0,
+        "reproj_rmse_px": 1.52
+      },
+      "net_crossing_3d": null
+    },
+    "review_notes": [
+      "The service landing overlaps the 3D line margin."
+    ]
+  },
+  "suggested_outcomes": [
+    {
+      "frame_idx": 46,
+      "winner_team": null,
+      "fault_type": "REVIEW",
+      "reason": "REVIEW: The service landing overlaps the 3D line margin.",
+      "serve_frame": 21,
+      "serve_team": "B",
+      "rally_window": [
+        21,
+        145
+      ],
+      "rule_checks": [
+        {
+          "rule": "serve_box",
+          "status": "review",
+          "receiving_team": "A",
+          "service_box": "RIGHT",
+          "court_xy_ft": [
+            13.42,
+            40.48
+          ],
+          "uncertainty_ft": 8.0,
+          "line_margin_ft": 16.0,
+          "boundary": "long",
+          "signed_distance_ft": 3.52,
+          "inside_box": true,
+          "frame_idx": 46,
+          "t_land": 1.9546,
+          "allow_source_replay": true
+        }
+      ],
+      "rule_review_required": true,
+      "confidence": 0.0,
+      "supporting_evidence": {
+        "trajectory": 0.0,
+        "bounce": 0.0,
+        "contact": 0.0,
+        "geometry": 0.0,
+        "continuation": 0.0,
+        "dead_ball_confirmed": false,
+        "summary": "REVIEW: The service landing overlaps the 3D line margin."
+      },
+      "hypothesis_scores": {
+        "NET_FAULT": 0.0,
+        "OUT_OF_BOUNDS": 0.0,
+        "UNRETURNED_WINNER": 0.487,
+        "DOUBLE_BOUNCE": 0.0,
+        "STILL_LIVE": 0.53
+      },
+      "physics_3d": {
+        "available": true,
+        "frame_idx": 46,
+        "n_samples": 5,
+        "start_height_prior_ft": null,
+        "estimated_height_ft": 0.79,
+        "estimated_court_xy_ft": [
+          13.18,
+          39.85
+        ],
+        "vz_ft_s": -20.39,
+        "reproj_rmse_free_px": 1.52,
+        "reproj_rmse_ground_px": 1.52,
+        "ground_vs_free_error_ratio": 1.0,
+        "is_clearly_airborne": false,
+        "is_ground_contact_supported": true,
+        "landing_3d": {
+          "t_land": 1.9546,
+          "extrap_s": 0.038,
+          "court_xy_ft": [
+            13.42,
+            40.48
+          ],
+          "in_bounds": true,
+          "out_margin_ft": -3.52,
+          "vz_land_ft_s": -21.38,
+          "speed_mph": 18.9,
+          "uncertainty_ft": 8.0,
+          "reproj_rmse_px": 1.52
+        },
+        "net_crossing_3d": null
+      },
+      "review_notes": [
+        "The service landing overlaps the 3D line margin."
+      ]
+    }
+  ],
+  "rally_contacts": [
+    {
+      "rally_window": [
+        21,
+        145
+      ],
+      "events": [
+        {
+          "kind": "serve",
+          "team": "B",
+          "frame_idx": 21,
+          "timestamp_s": 0.875
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 46,
+          "timestamp_s": 1.9167,
+          "court_ft": [
+            13.3,
+            38.12
+          ],
+          "pixel": [
+            786.1,
+            542.4
+          ]
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 82,
+          "timestamp_s": 3.4121,
+          "court_ft": [
+            4.34,
+            0.49
+          ],
+          "pixel": [
+            530.79,
+            192.72
+          ]
+        },
+        {
+          "frame_idx": 89,
+          "timestamp_s": 3.708333,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 4,
+          "track_id": 1,
+          "pixel": [
+            524.2,
+            124.5
+          ],
+          "upward_reversal": false,
+          "impulse": 2.15,
+          "pose_swing_score": 0.0
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 102,
+          "timestamp_s": 4.25,
+          "court_ft": [
+            10.55,
+            9.55
+          ],
+          "pixel": [
+            673.9,
+            248.7
+          ]
+        },
+        {
+          "frame_idx": 115,
+          "timestamp_s": 4.791667,
+          "kind": "paddle_hit",
+          "team": "B",
+          "player_id": 3,
+          "track_id": 1,
+          "pixel": [
+            766.7,
+            188.2
+          ],
+          "upward_reversal": false,
+          "impulse": 2.567,
+          "pose_swing_score": 0.0
+        },
+        {
+          "kind": "ground_bounce",
+          "frame_idx": 137,
+          "timestamp_s": 5.7108,
+          "court_ft": [
+            4.57,
+            20.47
+          ],
+          "pixel": [
+            503.09,
+            334.26
+          ]
+        }
+      ]
+    }
+  ],
+  "rally_state_transitions": [
+    {
+      "frame_idx": 0,
+      "timestamp_s": 0.0,
+      "state": "SERVE_PREPARATION"
+    },
+    {
+      "frame_idx": 21,
+      "timestamp_s": 0.875,
+      "state": "SERVE_CONTACT"
+    },
+    {
+      "frame_idx": 22,
+      "timestamp_s": 0.917,
+      "state": "ACTIVE_RALLY"
+    },
+    {
+      "frame_idx": 42,
+      "timestamp_s": 1.75,
+      "state": "POSSIBLE_RALLY_ENDING"
+    },
+    {
+      "frame_idx": 146,
+      "timestamp_s": 6.083,
+      "state": "DEAD_BALL"
+    },
+    {
+      "frame_idx": 189,
+      "timestamp_s": 7.875,
+      "state": "BALL_COLLECTION"
+    }
+  ],
+  "multipass_diagnostics": {
+    "passes_executed": [
+      "Pass 1: perception_telemetry_reused",
+      "Pass 2: candidate_window_and_uncertainty_scan",
+      "Pass 3: targeted_highres_roi_replay",
+      "Pass 4: forward_backward_trajectory_physics",
+      "Pass 5: rule_and_evidence_validation",
+      "Pass 6: rally_timeline_and_state_machine"
+    ],
+    "scoring_time_s": 0.5892,
+    "physics_3d_time_s": 0.5955,
+    "state_machine_time_s": 0.0023,
+    "total_analysis_time_s": 1.1985,
+    "peak_rss_mb": 2171.9,
+    "replay_cache": {
+      "hits": 0,
+      "misses": 0,
+      "cached_frames": 0
+    }
+  },
+  "inference_device": "cpu",
+  "processing_timing": {
+    "total_s": 67.58,
+    "completed_at": "2026-12-24 17:44:20",
+    "clip_duration_s": 8.17,
+    "frames_processed": 196,
+    "processing_fps": 2.9,
+    "inference_device": "cpu",
+    "stages": {
+      "model_init_s": 0.08,
+      "court_s": 0.04,
+      "players_s": 18.61,
+      "ball_s": 38.56,
+      "bounce_3d_s": 4.32,
+      "scoring_s": 1.23,
+      "render_s": 3.34
+    },
+    "ms_per_frame": {
+      "players": 94.9,
+      "ball": 185.4,
+      "court": 0.18
+    }
+  }
+}

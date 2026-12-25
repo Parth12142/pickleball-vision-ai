@@ -6,14 +6,14 @@ clip: "clips/match1.mp4"
 
 models:
   players:
-    weights: "weights/player_yolo26_best.pt"  # Auto-falls back to weights/yolo26n.pt if not downloaded
+    weights: "weights/player_yolo26_best.pt"  # Auto-falls back to weights/yolo26n.pt (kept over player_yolo26s_best.pt for cropped fence-camera players)
     conf: 0.18
     imgsz: 1280
     max_players: 4
     filter_spectators: true
 
   ball:
-    weights: "weights/ball_yolo26_tuned.pt"
+    weights: "weights/ball_yolo26s_best.pt"  # YOLO26s @ 1312px (auto-falls back to ball_yolo26_tuned.pt)
     imgsz: 1312
     conf: 0.15
     trail_length: 12

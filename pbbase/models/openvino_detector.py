@@ -1,13 +1,15 @@
 """Optional FP32 OpenVINO forward pass for the existing YOLO detector predictors."""
 
 from functools import lru_cache
+from hashlib import file_digest, sha256
 import os
 from pathlib import Path
-from shutil import copyfile
+from shutil import copyfile, rmtree
 from tempfile import TemporaryDirectory
 
 import numpy as np
 import torch
+import ultralytics
 from ultralytics import YOLO
 from ultralytics.models.yolo.detect import DetectionPredictor
 
@@ -40,6 +42,64 @@ class _StaticShapeModels:
         return self.dynamic_model.create_infer_request()
 
 
+def _read_detector_graph(core, checkpoint, imgsz, end2end, openvino_version):
+    def export(workdir):
+        local_weights = Path(workdir) / checkpoint.name
+        copyfile(checkpoint, local_weights)
+        source = YOLO(str(local_weights))
+        # Export the same detection head and allow the existing rectangular inputs.
+        out = source.export(
+            format="openvino",
+            device="cpu",
+            imgsz=imgsz,
+            dynamic=True,
+            end2end=end2end,
+        )
+        return next(Path(out).glob("*.xml")), local_weights
+
+    cache_path = os.environ.get("PICKVIZ_OPENVINO_EXPORT_CACHE")
+    if cache_path:
+        # This cache is enabled by the local Linux Clip Lab launcher.
+        from fcntl import LOCK_EX, flock
+
+        root = Path(cache_path)
+        with checkpoint.open("rb") as stream:
+            weights_sha = file_digest(stream, "sha256").hexdigest()
+        settings = (1, weights_sha, imgsz, end2end, openvino_version, ultralytics.__version__, torch.__version__)
+        key = sha256(repr(settings).encode()).hexdigest()
+        entry = root / key
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            with (root / f"{key}.lock").open("a") as lock:
+                flock(lock, LOCK_EX)
+                if entry.is_dir():
+                    graph_path = next(entry.glob("*.xml"), None)
+                    if graph_path is not None:
+                        try:
+                            graph = core.read_model(str(graph_path))
+                        except RuntimeError:
+                            pass
+                        else:
+                            print(f"[OpenVINO] Reusing exported graph for {checkpoint.name}.", flush=True)
+                            return graph
+                    rmtree(entry)
+
+                with TemporaryDirectory(prefix=".export-", dir=root) as workdir:
+                    graph_path, local_weights = export(workdir)
+                    graph = core.read_model(str(graph_path))
+                    # Publish the complete XML/BIN directory together, for the exact weights exported.
+                    with local_weights.open("rb") as stream:
+                        if file_digest(stream, "sha256").hexdigest() == weights_sha:
+                            graph_path.parent.rename(entry)
+                    return graph
+        except OSError as exc:
+            print(f"[OpenVINO] Export cache unavailable for {checkpoint.name}: {exc}", flush=True)
+
+    with TemporaryDirectory(prefix="pickviz-detector-export-") as workdir:
+        graph_path, _ = export(workdir)
+        return core.read_model(str(graph_path))
+
+
 @lru_cache(maxsize=4)
 def _compile_detector(
     checkpoint: Path, imgsz: int, _revision: tuple[int, int], end2end: bool, static_shapes: bool = False,
@@ -50,24 +110,12 @@ def _compile_detector(
     except ImportError as exc:
         raise RuntimeError("Install the optional openvino package for CPU detection.") from exc
 
-    with TemporaryDirectory(prefix="pickviz-detector-export-") as export_dir:
-        local_weights = Path(export_dir) / checkpoint.name
-        copyfile(checkpoint, local_weights)
-        source = YOLO(str(local_weights))
-        # Export the head selected by the reference predictor and allow its existing input shapes.
-        out = source.export(
-            format="openvino",
-            device="cpu",
-            imgsz=imgsz,
-            dynamic=True,
-            end2end=end2end,
-        )
-        graph_path = str(next(Path(out).glob("*.xml")))
-        core = ov.Core()
-        config = {"PERFORMANCE_HINT": "LATENCY", "INFERENCE_PRECISION_HINT": ov.Type.f32}
-        compiled = _compile_fp32(core, graph_path, config)
-        if static_shapes:
-            return _StaticShapeModels(core, core.read_model(graph_path), config, compiled)
+    core = ov.Core()
+    graph = _read_detector_graph(core, checkpoint, imgsz, end2end, ov.__version__)
+    config = {"PERFORMANCE_HINT": "LATENCY", "INFERENCE_PRECISION_HINT": ov.Type.f32}
+    compiled = _compile_fp32(core, graph, config)
+    if static_shapes:
+        return _StaticShapeModels(core, graph, config, compiled)
     return compiled
 
 
@@ -118,3 +166,36 @@ def openvino_predictor(checkpoint: Path, imgsz: int, revision: tuple[int, int]):
             return self._shape_requests.get(shape, self._request)
 
     return FP32DetectionPredictor
+
+
+def warm_clip_lab_openvino(model_options, *, ball: bool, players: bool):
+    """Prime the same compiled graph cache used by subsequent Clip Lab jobs."""
+    profiles = []
+    if players:
+        size = model_options["player_imgsz"]
+        profiles.append((model_options["player_weights"], size, ((1, 3, 736, size),)))
+    if ball:
+        size = model_options["ball_imgsz"]
+        profiles.append((model_options["ball_weights"], size, (
+            (1, 3, 736, size), (1, 3, 672, 960), (1, 3, 288, 960), (1, 3, 640, 640),
+        )))
+
+    for weights, imgsz, shapes in profiles:
+        checkpoint = Path(weights).resolve()
+        try:
+            stat = checkpoint.stat()
+            predictor = openvino_predictor(checkpoint, imgsz, (stat.st_mtime_ns, stat.st_size))
+            model = YOLO(str(checkpoint))
+            # The public prediction call sets up the configured detection head before returning
+            # a lazy stream. Closing it without iteration avoids running a synthetic frame.
+            pending = model.predict(
+                np.zeros((32, 32, 3), dtype=np.uint8), predictor=predictor, device="cpu",
+                imgsz=imgsz, verbose=False, stream=True,
+            )
+            pending.close()
+            if hasattr(model.predictor, "_specialize"):
+                for shape in shapes:
+                    model.predictor._specialize(shape)
+            print(f"[OpenVINO] Prepared common input shapes for {checkpoint.name}.", flush=True)
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"[OpenVINO] Startup preparation for {checkpoint.name} failed: {exc}", flush=True)

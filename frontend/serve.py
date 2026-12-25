@@ -1694,6 +1694,14 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     with ReusableTCPServer(("", PORT), TournamentUIRequestHandler) as httpd:
+        if os.environ.get("PICKVIZ_OPENVINO_WARMUP") == "1":
+            from pbbase.models.openvino_detector import warm_clip_lab_openvino
+
+            warm_clip_lab_openvino(
+                clip_lab_model_options(ROOT_DIR, None),
+                ball=os.environ.get("PICKVIZ_BALL_BACKEND") == "openvino",
+                players=os.environ.get("PICKVIZ_PLAYER_BACKEND") == "openvino",
+            )
         print("=" * 72)
         print(" 🏓 PICKVIZ // SAAS & TOURNAMENT UI SERVER")
         print("=" * 72)

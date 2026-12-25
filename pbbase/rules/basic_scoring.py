@@ -13,7 +13,8 @@ from pbbase.tracking.pose_state import PlayerPoseEnricher
 from pbbase.feedback_store import feedback_for_clip
 from pbbase.rules.ball_gap_recovery import recover_ball_gaps, recover_out_bounces
 from pbbase.rules.baseline_recovery import (
-    near_baseline_rebound, observed_deep_winner, observed_far_lob_out, observed_far_out, observed_passing_winner,
+    near_baseline_rebound, observed_deep_winner, observed_far_lob_out, observed_far_out,
+    observed_far_sideline_winner, observed_near_out_rebound, observed_passing_winner,
     replay_far_out, replay_passing_winner,
 )
 from pbbase.rules.double_bounce import detect_double_bounce, detect_unreturned_winner, observed_floor_turns
@@ -658,8 +659,15 @@ def _recover_ending(track, bounces, frames, court, projection, fps, video_path, 
                 and not _returned_after_bounce(track, landing["frame_idx"], landing["court_ft"], fps)):
             return (landing["frame_idx"], "A", "OUT_OF_BOUNDS"), {"confirmed_out_landing": True}
 
+    near_out = observed_near_out_rebound(track, bounces, frames, court, projection, fps)
+    if near_out is not None:
+        return near_out, {"confirmed_out_landing": True}
+
     winner = (observed_deep_winner(track, bounces, frames, court, projection, fps)
-              or observed_passing_winner(track, frames, court, projection, fps))
+              or observed_passing_winner(track, frames, court, projection, fps)
+              or observed_far_sideline_winner(
+                  track, bounces, frames, court, projection, fps, crossed_fn=_flight_to_bounce,
+              ))
     if winner is not None:
         return winner, {"observed_in_bounds": True}
 

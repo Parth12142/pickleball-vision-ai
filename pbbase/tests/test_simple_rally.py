@@ -253,3 +253,23 @@ def test_missing_ball_during_service_interval_cannot_hide_an_extra_rally():
     for k in range(40, 101):
         frames[k]["ball"] = None
     assert not continuous_service_interval(frames, 10, 40, 100, [], 30)
+
+
+@pytest.mark.parametrize("case", ["earlier_pose_hit", "near_impact_missing", "non_net_fault"])
+def test_reconcile_simple_preserves_verified_net_fault_when_only_earlier_stroke_lacked_direct_ball(case):
+    fps = 24.0
+    window = (0, 220)
+    row = {
+        "rally_window": window,
+        "frame_idx": 198,
+        "fault_type": "OUT_OF_BOUNDS" if case == "non_net_fault" else "NET_FAULT",
+        "winner_team": "B",
+        "reason": "OUT_OF_BOUNDS" if case == "non_net_fault" else "NET_FAULT",
+        "last_touch": {"frame_idx": 176, "pose_swing_score": 1.0, "upward_reversal": True},
+    }
+    missing = [196] if case == "near_impact_missing" else [176]
+    reconcile_simple([row], {window: {"missing_contacts": missing}}, [dict(row)], fps)
+    if case == "earlier_pose_hit":
+        assert row["winner_team"] == "B" and row["fault_type"] == "NET_FAULT"
+    else:
+        assert row["winner_team"] is None and row["fault_type"] == "REVIEW"

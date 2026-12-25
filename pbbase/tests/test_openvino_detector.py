@@ -58,3 +58,46 @@ def test_openvino_reuses_a_static_request_only_after_a_shape_repeats(monkeypatch
     assert predictor._request_for_shape(shape) is fixed
     assert predictor._request_for_shape(shape) is fixed
     assert compiled_shapes == [shape]
+
+
+def test_disk_export_is_reused_and_invalidated_by_checkpoint_contents(tmp_path, monkeypatch):
+    checkpoint = tmp_path / "ball.pt"
+    checkpoint.write_bytes(b"first weights")
+    cache = tmp_path / "exports"
+    monkeypatch.setenv("PICKVIZ_OPENVINO_EXPORT_CACHE", str(cache))
+    exports = []
+
+    class FakeYolo:
+        def __init__(self, weights):
+            self.weights = Path(weights)
+
+        def export(self, **kwargs):
+            exports.append(kwargs)
+            folder = self.weights.parent / "openvino_model"
+            folder.mkdir()
+            (folder / "model.xml").write_text("fake graph")
+            (folder / "model.bin").write_bytes(self.weights.read_bytes())
+            return folder
+
+    def read_graph(path):
+        weights = Path(path).with_suffix(".bin")
+        if not weights.exists():
+            raise RuntimeError("Missing graph weights")
+        return weights.read_bytes()
+
+    monkeypatch.setattr(openvino_detector, "YOLO", FakeYolo)
+    core = SimpleNamespace(read_model=read_graph)
+
+    def load():
+        return openvino_detector._read_detector_graph(core, checkpoint, 1312, False, "test")
+
+    assert load() == b"first weights"
+    assert load() == b"first weights"
+    assert len(exports) == 1 and not exports[0]["end2end"]
+    next(cache.glob("*/model.bin")).unlink()
+    assert load() == b"first weights"
+    assert len(exports) == 2
+
+    checkpoint.write_bytes(b"second weights")
+    assert load() == b"second weights"
+    assert len(exports) == 3

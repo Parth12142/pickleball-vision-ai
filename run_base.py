@@ -495,7 +495,11 @@ def main():
     player_weights = resolve_path(args.player_weights or cfg_players.get("weights"), os.path.join(PROJECT_ROOT, "weights/player_yolo26_best.pt"))
     player_conf = float(cfg_players.get("conf", 0.18))
     player_imgsz = int(cfg_players.get("imgsz", 1280))
-    default_ball = "weights/ball_yolo26_tuned.pt" if os.path.exists(os.path.join(PROJECT_ROOT, "weights/ball_yolo26_tuned.pt")) else "weights/ball_yolo26_best.pt"
+    default_ball = next(
+        (f"weights/{name}" for name in ("ball_yolo26s_best.pt", "ball_yolo26_tuned.pt", "ball_yolo26_best.pt")
+         if os.path.exists(os.path.join(PROJECT_ROOT, "weights", name))),
+        "weights/ball_colab_dukcv.pt",
+    )
     ball_weights = resolve_path(args.ball_weights or cfg_ball.get("weights"), os.path.join(PROJECT_ROOT, default_ball))
     ball_imgsz = args.ball_imgsz or cfg_ball.get("imgsz") or 1312
     ball_max_coast = cfg_ball.get("max_coast_frames", 3) or 3
@@ -601,6 +605,9 @@ def main():
         ball_imgsz=ball_imgsz,
         multiscale=multiscale,
         ball_max_coast=ball_max_coast,
+        device=os.environ.get("PICKVIZ_DEVICE", "auto"),
+        ball_backend=os.environ.get("PICKVIZ_BALL_BACKEND", "pytorch"),
+        player_backend=os.environ.get("PICKVIZ_PLAYER_BACKEND", "pytorch"),
         render_minimap=render_minimap,
     )
     dt_s1 = time.time() - t_s1
