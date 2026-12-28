@@ -1,26 +1,26 @@
 # 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
-> **Last Updated**: `2026-12-04 12:41:07`  
-> **Total Pipeline Runs Recorded**: `116`  
+> **Last Updated**: `2026-12-28 15:35:13`  
+> **Total Pipeline Runs Recorded**: `119`  
 > **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
 
 ---
 
-## 🎯 Latest Execution Summary (`match1.mp4`)
+## 🎯 Latest Execution Summary (`5_sec_input.mp4`)
 
 | Metric | Result | Benchmark Target | Status |
 | :--- | :--- | :--- | :--- |
-| **Clip Name** | `match1.mp4` | — | — |
-| **Resolution & Video FPS** | `1302x740` @ `30.0 FPS` | — | — |
-| **Frames Processed** | `289` frames | Full Rally | ✅ Analyzed |
-| **Inference Throughput** | **`3.25 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
-| **Ball Detection Rate** | **`93.8%`** (271 frames) | >= 85% Sustained | ✅ Target Met |
+| **Clip Name** | `5_sec_input.mp4` | — | — |
+| **Resolution & Video FPS** | `1336x746` @ `24.0 FPS` | — | — |
+| **Frames Processed** | `131` frames | Full Rally | ✅ Analyzed |
+| **Inference Throughput** | **`3.33 FPS`** | >= 30 FPS (Real-Time) | ⚠️ Offline (< 30 FPS) |
+| **Ball Detection Rate** | **`100.0%`** (131 frames) | >= 85% Sustained | ✅ Target Met |
 | **Active Players Tracked** | **`4.0 / 4.0`** | 4.0 Players (Doubles) | ✅ Locked (4/4) |
 | **4-Corner Homography Fit Residual** | **`0.0000 ft`** | < 0.05 ft Corner Fit | ✅ 4-Corner Fit Converged |
 
 ### Generated Outputs for Latest Run:
-- 📊 **Structured JSON Telemetry**: [`output-JSON/match1_base_telemetry.json`](output-JSON/match1_base_telemetry.json)
-- 🎥 **Visual Overlay MP4**: [`outputs/match1.mp4`](outputs/match1.mp4)
+- 📊 **Structured JSON Telemetry**: [`output-JSON/5_sec_base_telemetry.json`](output-JSON/5_sec_base_telemetry.json)
+- 🎥 **Visual Overlay MP4**: [`outputs/5_sec.mp4`](outputs/5_sec.mp4)
 
 ---
 
@@ -28,6 +28,9 @@
 
 | Run | Timestamp | Clip Name | Res | Frames | Ball Detect % | Players / 4 | 4-Corner Fit Residual (ft) | FPS | Outputs |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| #119 | `2026-12-28 15:35:13` | **5_sec_input.mp4** | 1336x746 | 131 | **100.0%** (131f) | 4.0 / 4.0 | ✅ 0.0000 | 3.3 | [JSON](output-JSON/5_sec_base_telemetry.json) | [MP4](outputs/5_sec.mp4) |
+| #118 | `2026-12-28 15:34:08` | **5_sec_input.mp4** | 1336x746 | 131 | **100.0%** (131f) | 4.0 / 4.0 | ✅ 0.0000 | 3.5 | [JSON](output-JSON/5_sec_base_telemetry.json) | [MP4](outputs/5_sec.mp4) |
+| #117 | `2026-12-28 15:15:28` | **5_sec.webm** | 1336x746 | 126 | **99.2%** (125f) | 4.0 / 4.0 | ✅ 0.0000 | 3.2 | [JSON](output-JSON/5_sec_base_telemetry.json) | [MP4](outputs/terminal-5_sec-JqWDSq/5_sec.mp4) |
 | #116 | `2026-12-04 12:41:07` | **match1.mp4** | 1302x740 | 289 | **93.8%** (271f) | 4.0 / 4.0 | ✅ 0.0000 | 3.2 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |
 | #115 | `2026-12-03 11:32:00` | **clip1.mp4** | 1338x756 | 264 | **81.8%** (216f) | 4.0 / 4.0 | ✅ 0.0000 | 4.2 | [JSON](output-JSON/clip1_base_telemetry.json) | [MP4](outputs/clip1.mp4) |
 | #114 | `2026-12-03 11:30:38` | **match1.mp4** | 1302x740 | 289 | **93.8%** (271f) | 4.0 / 4.0 | ✅ 0.0000 | 4.2 | [JSON](output-JSON/match1_base_telemetry.json) | [MP4](outputs/match1.mp4) |

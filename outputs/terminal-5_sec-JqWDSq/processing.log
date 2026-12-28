@@ -1,0 +1,58 @@
+[Config] Loaded pipeline settings from: /dev/fd/63
+[Warning] Player weights '/home/pce118/Desktop/pickleball-vision-ai/weights/player_yolo26_best.pt' not found. Falling back to baseline: /home/pce118/Desktop/pickleball-vision-ai/weights/yolo26n.pt
+================================================================================
+ 🏓 PICKLEBALL VISION AI — UNIFIED RUNNER (Start: 2026-12-28 15:14:45)
+================================================================================
+  • Input Video        : /home/pce118/Videos/Screencasts/5_sec.webm
+  • Player Weights     : /home/pce118/Desktop/pickleball-vision-ai/weights/yolo26n.pt
+  • Ball Weights       : /home/pce118/Desktop/pickleball-vision-ai/weights/ball_yolo26s_best.pt (imgsz=1312)
+  • Multi-Scale Mode   : Disabled (Single Full-Frame Pass)
+  • Occlusion Coasting : 3 frames ballistic interpolation
+  • Output Telemetry   : /home/pce118/Desktop/pickleball-vision-ai/output-JSON/5_sec_base_telemetry.json
+  • Output Video       : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-JqWDSq/5_sec.mp4 (Scoreboard + Minimap + Bounce FX)
+  • Timing Log (CSV)   : /home/pce118/Desktop/pickleball-vision-ai/outputs/timing_log.csv
+================================================================================
+[15:14:45] Stage 1/4: Initializing models & pipeline...
+[BasePerceptionPipeline] Loading Player Model: /home/pce118/Desktop/pickleball-vision-ai/weights/yolo26n.pt (imgsz=960, conf=0.18)
+[BasePerceptionPipeline] Loading Ball Model  : /home/pce118/Desktop/pickleball-vision-ai/weights/ball_yolo26s_best.pt (imgsz=1312, multiscale=False)
+[15:14:46] Stage 2/4: Pass 1 — Running perception pass (court, players, ball, bounces)...
+[BasePerceptionPipeline] Processing Pass 1 (Perception): /home/pce118/Videos/Screencasts/5_sec.webm (1336x746 @ 30.3 FPS, 165 frames)
+[OpenVINO] Reusing exported graph for yolo26n.pt.
+[OpenVINO] Reusing exported graph for ball_yolo26s_best.pt.
+  Processed 30/165 frames (2.7 FPS)...
+  Processed 60/165 frames (3.2 FPS)...
+  Processed 90/165 frames (3.5 FPS)...
+  Processed 120/165 frames (3.7 FPS)...
+[BasePerceptionPipeline] Saved structured perception JSON to: /home/pce118/Desktop/pickleball-vision-ai/output-JSON/5_sec_base_telemetry.json
+[15:15:25] Stage 3/4: Pass 1 Rules + Pass 2 Self-Check Verification & Refinement...
+[15:15:26] Stage 4/4: Rendering single unified video with Scoreboard -> /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-JqWDSq/5_sec.mp4...
+
+================================================================================
+ ✅ EXECUTION COMPLETED SUCCESSFULLY (End: 2026-12-28 15:15:28)
+================================================================================
+ ⏱️  STAGE TIMING BREAKDOWN:
+  • [15:14:45] Stage 1 (Model & Pipeline Init)      :   0.26s
+  • [15:14:46] Stage 2 (Perception + 3D + Bounces)  :  39.31s  (Players: 64.0ms | Ball: 203.4ms | Bounce: 0.1ms | Court: 0.8ms)
+  • [15:15:25] Stage 3 (Rules + Pass-2 Self-Check)   :   0.96s  (Outliers: -0 | Demoted: -0 | Consistent: True)
+  • [15:15:26] Stage 4 (Broadcast Render + H.264)   :   2.20s  (17.5ms/frame)
+  • 🏁 TOTAL WALL TIME                           :  42.73s  (Overall: 2.95 FPS for 126 frames)
+--------------------------------------------------------------------------------
+ 📊 PERCEPTION & RULES SUMMARY:
+  • Clip               : 5_sec.webm (1336x746 @ 30.3 FPS)
+  • Court Calibrated   : True (Reprojection RMSE: 0.0 ft)
+  • Players Tracked    : 4.0 / 4.0
+  • Ball Detection     : 99.2% (125 / 126 frames)
+  • Scoreboard Call    : 0-0-2 (provisional score, review pending)
+  • Score Review       : /home/pce118/Desktop/pickleball-vision-ai/output-JSON/5_sec_score_review.json
+  • Two-Bounce Rule    : MID_RALLY_OPEN (Serve Bounce: f.None | Return Bounce: f.None)
+  • Kitchen (NVZ)      : OK (No Fault)
+  • Ground Bounces (1):
+      #1: Frame  43 ( 1.89s) | Pos: (15.89,  3.33) ft [IN] | Conf: 93.1%
+--------------------------------------------------------------------------------
+ 📁 GENERATED OUTPUTS:
+  • 🎥 Video (with Scoreboard) : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-JqWDSq/5_sec.mp4
+  • 📊 Telemetry JSON          : /home/pce118/Desktop/pickleball-vision-ai/output-JSON/5_sec_base_telemetry.json
+  • 📈 Run Accuracy Report     : /home/pce118/Desktop/pickleball-vision-ai/RUN_ACCURACY_REPORT.md (Updated)
+  • ⏱️  Feature Timing Log      : /home/pce118/Desktop/pickleball-vision-ai/outputs/timing_log.csv (Appended)
+================================================================================
+Full command elapsed: 45.54 seconds

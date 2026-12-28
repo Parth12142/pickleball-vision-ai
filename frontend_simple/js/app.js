@@ -784,6 +784,7 @@ async function runAnalysis(savePins) {
       throw new Error('Place four distinct corners in order (P1, P2, P3, P4) without crossing lines.');
     }
     busy = true;
+    window.pickvizSetServiceStatus?.('busy', 'Analyzing clip…');
     showStep('step-progress');
     startElapsedTimer();
     setProgress(savePins ? 'Saving court corners…' : 'Starting analysis…', 2, { stage: 'Queued', queued: true });
@@ -807,8 +808,31 @@ async function runAnalysis(savePins) {
     showError(err.message || 'Something went wrong. Please try again.');
   } finally {
     busy = false;
+    window.pickvizSetServiceStatus?.('ok', 'Services ready');
   }
 }
+
+async function openSavedReviewByName(name) {
+  if (busy || !name) return;
+  busy = true;
+  showError();
+  clearElapsedTimer();
+  try {
+    const result = await getSavedReview(name);
+    clip = result.clip;
+    opening.reset();
+    frame = null;
+    points = [];
+    saved = false;
+    showResult(result, { preserveElapsed: true });
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    busy = false;
+  }
+}
+
+window.pickvizOpenSavedReview = openSavedReviewByName;
 
 // Saved score review loader
 $('clip-open-review').addEventListener('toggle', async () => {
@@ -822,24 +846,8 @@ $('clip-open-review').addEventListener('toggle', async () => {
   }
 });
 
-$('clip-load-review').addEventListener('click', async () => {
-  if (busy || !$('clip-review-library').value) return;
-  busy = true;
-  showError();
-  clearElapsedTimer();
-  try {
-    const result = await getSavedReview($('clip-review-library').value);
-    clip = result.clip;
-    opening.reset();
-    frame = null;
-    points = [];
-    saved = false;
-    showResult(result, { preserveElapsed: true });
-  } catch (err) {
-    showError(err.message);
-  } finally {
-    busy = false;
-  }
+$('clip-load-review').addEventListener('click', () => {
+  openSavedReviewByName($('clip-review-library').value);
 });
 
 // Upload events

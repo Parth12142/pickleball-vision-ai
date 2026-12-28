@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-run_base.py - CLI Runner for Pickleball Base Vision Model (Zero Rules).
+run_base.py - Headless runner for the Clip Lab analysis pipeline.
 Usage:
   python run_base.py --clip clips/match1.mp4
   python run_base.py --clip clips/MicrosoftTeams-video.mp4 --max-frames 120
@@ -13,6 +13,8 @@ import math
 import os
 import sys
 import time
+from importlib.util import find_spec
+from pathlib import Path
 from typing import Optional, Tuple
 import cv2
 import yaml
@@ -22,18 +24,24 @@ PROJECT_ROOT = os.path.abspath(os.path.dirname(__file__))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from frontend.clip_score_review import render_telemetry_video
+from frontend.clip_score_review import apply_play_states, render_telemetry_video, with_replayed_bounces
 from pbbase.court.homography import CourtCalibrator
 from pbbase.feedback_store import load_feedback
-from pbbase.pipeline import BasePerceptionPipeline
+from pbbase.models.detector import inference_device
+from pbbase.pipeline import BasePerceptionPipeline, clip_lab_model_options
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.basic_scoring import score_clip_rallies
-from pbbase.rules.general_scoring import inferred_timeline_events, no_rally_detected, report_score_decisions
-from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
+from pbbase.rules.general_scoring import (
+    inferred_timeline_events, no_rally_detected, rally_contact_timelines,
+    report_score_decisions, serve_landing_reviews,
+)
+from pbbase.rules.multipass_analyzer import MultiPassRallyAnalyzer
+from pbbase.rules.rally_state_machine import build_rally_state_timeline
+from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline, sync_multi_rally_two_bounce
 from pbbase.tracking.contacts import contact_timeline
 from pbbase.rules.mesh_stall import refine_mesh_stalls
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
 from pbbase.tracking.timing import stream_times
+from pbbase.video_ingest import convert_webm_to_mp4
 from scripts.render_broadcast_animation import apply_confirmed_score
 
 DEFAULT_CONFIG_PATH = os.path.join(PROJECT_ROOT, "config.yaml")
@@ -411,10 +419,10 @@ def apply_cli_score_overrides(
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Run Pickleball Base Perception Model (Zero Rules)",
+        description="Run Clip Lab analysis, scoring and rendering from the terminal.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    parser.add_argument("--config", "-c", default=DEFAULT_CONFIG_PATH if os.path.exists(DEFAULT_CONFIG_PATH) else None, help="Path to config.yaml")
+    parser.add_argument("--config", "-c", help="Use a specific config file, including its detector settings")
     parser.add_argument("--clip", "--video", "-v", dest="clip", default=None, help="Path to input video clip (overrides config)")
     parser.add_argument("--player-weights", default=None, help="Weights for player detection (YOLO26)")
     parser.add_argument("--ball-weights", default=None, help="Weights for ball detection (Colab A100 YOLO26)")
@@ -426,7 +434,7 @@ def parse_args():
     parser.add_argument("--no-preview", action="store_true", help="Disable generating diagnostic preview video")
     parser.add_argument("--minimap", action="store_true", help="Overlay 2D minimap inside rendered preview video")
     parser.add_argument("--rally-score", nargs=2, type=int, metavar=("A", "B"), default=None,
-                        help="Confirmed entering score. Omit to start doubles automatically at 0-0-2.")
+                        help="Confirmed entering score. Omit for 0-0 with Team A serving on server 2 in doubles.")
     parser.add_argument("--serving-team", choices=("A", "B"), default=None, help="Serving team ('A' or 'B') when supplying --rally-score")
     parser.add_argument("--server-number", type=int, choices=(1, 2), default=None, help="Starting doubles server number")
     parser.add_argument("--score-format", choices=("doubles", "singles", "rally"), default="doubles", help="Scoring format: doubles side-out, singles side-out, or rally scoring")
@@ -437,12 +445,41 @@ def parse_args():
     return parser.parse_args()
 
 
+def _terminal_inference_settings():
+    device = inference_device(os.environ.get("PICKVIZ_DEVICE", "auto"))
+    default_backend = "openvino" if device == "cpu" and find_spec("openvino") else "pytorch"
+    ball_backend = os.environ.get("PICKVIZ_BALL_BACKEND", default_backend)
+    player_backend = os.environ.get("PICKVIZ_PLAYER_BACKEND", default_backend)
+    if "openvino" in (ball_backend, player_backend):
+        cache = Path(PROJECT_ROOT) / "cache/clip-lab-openvino"
+        os.environ.setdefault("PICKVIZ_OPENVINO_STATIC_SHAPES", "1")
+        os.environ.setdefault("PICKVIZ_OPENVINO_EXPORT_CACHE", str(cache / "exports"))
+        packer = cache / "libpickviz_pack.so"
+        if packer.is_file():
+            os.environ.setdefault("PICKVIZ_CPU_PACKER", str(packer))
+    if player_backend == "openvino":
+        os.environ.setdefault("PICKVIZ_CLIP_LAB_PLAYER_IMGSZ", "960")
+    return device, ball_backend, player_backend
+
+
+def _clip_lab_corners(clip_path, frame):
+    """Use the suggested first-frame pins the Simple UI would submit."""
+    height, width = frame.shape[:2]
+    corners = CourtCalibrator.get_recommended_corners(width, height, clip_name=os.path.basename(clip_path))
+    # The UI suggests pins from the JPEG returned by the frame-0 endpoint.
+    ok, jpeg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+    if ok:
+        corners = CourtCalibrator.refine_corners_with_court_lines(cv2.imdecode(jpeg, cv2.IMREAD_COLOR), corners)
+    return [(math.floor(x + 0.5), math.floor(y + 0.5)) for x, y in corners]
+
+
 def main():
+    cli_start = time.perf_counter()
     args = parse_args()
     if args.score_snapshots and (args.rally_score is not None or args.serving_team or args.server_number or args.winner or args.score_events):
         raise SystemExit("--score-snapshots cannot be combined with starting state or rally events")
     if args.rally_score is not None:
-        if min(args.rally_score) < 0 or args.serving_team is None:
+        if min(args.rally_score) < 0 or max(args.rally_score) > 2**53 - 1 or args.serving_team is None:
             raise SystemExit("--rally-score requires non-negative scores and --serving-team A or B")
         if args.score_format == "doubles" and args.server_number is None:
             raise SystemExit("Doubles scoring requires --server-number 1 or 2")
@@ -452,6 +489,8 @@ def main():
         raise SystemExit("--outcome-frame requires --winner")
     if args.score_events and args.winner:
         raise SystemExit("Use either --score-events or --winner, not both")
+    if args.max_frames is not None and args.max_frames < 1:
+        raise SystemExit("--max-frames must be a positive integer")
     score_events = None
     if args.score_events:
         with open(args.score_events, encoding="utf-8") as src:
@@ -490,217 +529,296 @@ def main():
     cfg_ball = cfg_models.get("ball") if isinstance(cfg_models.get("ball"), dict) else {}
     cfg_render = cfg.get("render") if isinstance(cfg.get("render"), dict) else {}
 
-    # 2. Resolve paths with fallback to PROJECT_ROOT
-    clip_path = resolve_path(args.clip or cfg.get("clip"), DEFAULT_CLIP)
-    player_weights = resolve_path(args.player_weights or cfg_players.get("weights"), os.path.join(PROJECT_ROOT, "weights/player_yolo26_best.pt"))
-    player_conf = float(cfg_players.get("conf", 0.18))
-    player_imgsz = int(cfg_players.get("imgsz", 1280))
-    default_ball = next(
-        (f"weights/{name}" for name in ("ball_yolo26s_best.pt", "ball_yolo26_tuned.pt", "ball_yolo26_best.pt")
-         if os.path.exists(os.path.join(PROJECT_ROOT, "weights", name))),
-        "weights/ball_colab_dukcv.pt",
-    )
-    ball_weights = resolve_path(args.ball_weights or cfg_ball.get("weights"), os.path.join(PROJECT_ROOT, default_ball))
-    ball_imgsz = args.ball_imgsz or cfg_ball.get("imgsz") or 1312
-    ball_max_coast = cfg_ball.get("max_coast_frames", 3) or 3
+    input_path = resolve_path(args.clip or cfg.get("clip"), DEFAULT_CLIP)
+    if not input_path or not os.path.isfile(input_path):
+        raise SystemExit(f"Input video clip not found: {input_path}")
+
     multiscale = args.multiscale or bool(cfg_ball.get("multiscale", False))
     out_dir = resolve_path(args.out_dir or cfg_paths.get("out_dir"), DEFAULT_OUT_DIR)
     timing_csv = resolve_path(cfg_paths.get("timing_log"), DEFAULT_TIMING_CSV)
     report_md = resolve_path(cfg_paths.get("run_report"), DEFAULT_REPORT_PATH)
+    stem = Path(input_path).stem
+    os.makedirs(out_dir, exist_ok=True)
+    json_dir = os.path.join(PROJECT_ROOT, "output-JSON")
+    os.makedirs(json_dir, exist_ok=True)
+    out_json = os.path.join(json_dir, f"{stem}_base_telemetry.json")
+    out_video = None if args.no_preview else os.path.join(out_dir, f"{stem}.mp4")
+    if out_video and os.path.realpath(out_video) == os.path.realpath(input_path):
+        raise SystemExit("Choose an --out-dir that keeps the original video separate from the render.")
 
-    # 3. Pre-flight Validation
-    if not clip_path or not os.path.exists(clip_path):
-        print(f"\n[Error] Input video clip not found at: {clip_path}")
-        print("  Please specify an existing video with --video or --clip (e.g. --video clips/match1.mp4).")
-        sys.exit(1)
+    t_ingest = time.perf_counter()
+    clip_path = input_path
+    ingest = None
+    if Path(input_path).suffix.lower() == ".webm":
+        normalized = os.path.join(out_dir, f"{stem}_input.mp4")
+        print(f"[Ingest] Preparing WebM using the Clip Lab upload conversion: {input_path}")
+        ingest = convert_webm_to_mp4(input_path, normalized)
+        if ingest is not None:
+            clip_path = normalized
+            print(f"[Ingest] {ingest['mode']} · {clip_path}")
+            if ingest.get("warning"):
+                print(f"[Ingest] {ingest['warning']}")
+        else:
+            print("[Ingest] Conversion unavailable. Reading the original WebM.")
+    dt_ingest = time.perf_counter() - t_ingest
+
+    probe = cv2.VideoCapture(clip_path)
+    try:
+        fps = float(probe.get(cv2.CAP_PROP_FPS) or 30.0)
+        total = int(probe.get(cv2.CAP_PROP_FRAME_COUNT))
+        ok, first_frame = probe.read()
+    finally:
+        probe.release()
+    if not ok:
+        raise SystemExit(f"Could not decode the first frame of {clip_path}")
+    height, width = first_frame.shape[:2]
+    duration_s = round(total / fps, 2) if total > 0 and fps > 0 else None
 
     if score_events is not None or score_snapshots is not None:
-        probe = cv2.VideoCapture(clip_path)
-        total = int(probe.get(cv2.CAP_PROP_FRAME_COUNT))
-        probe.release()
+        frame_count = total
         if args.max_frames is not None:
-            total = min(total, args.max_frames) if total > 0 else args.max_frames
-        if total > 0:
+            frame_count = min(total, args.max_frames) if total > 0 else args.max_frames
+        if frame_count > 0:
             try:
-                sample = [{"frame_idx": 0}, {"frame_idx": total - 1}]
+                sample = [{"frame_idx": 0}, {"frame_idx": frame_count - 1}]
                 if score_snapshots is not None:
                     apply_observed_score_timeline(sample, score_snapshots)
                 else:
                     apply_score_timeline(sample, args.rally_score, args.serving_team, args.server_number,
                                          args.score_format, score_events)
             except ValueError as exc:
-                raise SystemExit(f"Invalid --score-events: {exc}") from exc
-
-    if not player_weights or not os.path.exists(player_weights):
-        fallback_player = os.path.join(PROJECT_ROOT, "weights/yolo26n.pt")
-        if os.path.exists(fallback_player):
-            print(f"[Warning] Player weights '{player_weights}' not found. Falling back to baseline: {fallback_player}")
-            player_weights = fallback_player
-        else:
-            print(f"\n[Error] Player model weights not found at: {player_weights}")
-            sys.exit(1)
-
-    if not ball_weights or not os.path.exists(ball_weights):
-        fallback_ball = os.path.join(PROJECT_ROOT, "weights/ball_colab_dukcv.pt")
-        if os.path.exists(fallback_ball):
-            print(f"[Warning] Ball weights '{ball_weights}' not found. Falling back to baseline: {fallback_ball}")
-            ball_weights = fallback_ball
-        else:
-            print(f"\n[Error] Ball model weights not found at: {ball_weights}")
-            sys.exit(1)
-
-    os.makedirs(out_dir, exist_ok=True)
-    json_dir = os.path.join(PROJECT_ROOT, "output-JSON")
-    os.makedirs(json_dir, exist_ok=True)
-
-    stem = os.path.splitext(os.path.basename(clip_path))[0]
-    out_json = os.path.join(json_dir, f"{stem}_base_telemetry.json")
-    out_video = None if args.no_preview else os.path.join(out_dir, f"{stem}.mp4")
+                raise SystemExit(f"Invalid manual score timeline: {exc}") from exc
 
     custom_corners = None
     if args.corners:
         try:
-            nums = [float(x.strip()) for x in args.corners.split(",")]
-            if len(nums) == 8:
-                custom_corners = [
-                    (nums[0], nums[1]),
-                    (nums[2], nums[3]),
-                    (nums[4], nums[5]),
-                    (nums[6], nums[7]),
-                ]
-                print(f"[Court] Overriding court corners with CLI args: {custom_corners}")
-            else:
-                print(f"[Warning] --corners expects 8 numbers, got {len(nums)}. Ignoring.")
-        except Exception as e:
-            print(f"[Warning] Failed to parse --corners: {e}")
+            coordinates = [float(value.strip()) for value in args.corners.split(",")]
+            if len(coordinates) != 8 or not all(math.isfinite(value) for value in coordinates):
+                raise ValueError("expected eight finite coordinates")
+            custom_corners = list(zip(coordinates[::2], coordinates[1::2]))
+            if not CourtCalibrator(custom_corners).result.calibrated:
+                raise ValueError("invalid court geometry")
+        except ValueError as exc:
+            raise SystemExit(f"Invalid --corners: {exc}") from exc
+    court_corners = (custom_corners or CourtCalibrator.load_calibration_for_clip(os.path.basename(clip_path))
+                     or CourtCalibrator.load_calibration_for_clip(os.path.basename(input_path))
+                     or _clip_lab_corners(clip_path, first_frame))
+    print(f"[Court] Opening pins: {court_corners}")
 
-    t_total_start = time.time()
+    device, ball_backend, player_backend = _terminal_inference_settings()
+    model_options = clip_lab_model_options(PROJECT_ROOT, width, height)
+    if args.config:
+        model_options["player_conf"] = float(cfg_players.get("conf", model_options["player_conf"]))
+        model_options["player_imgsz"] = int(cfg_players.get("imgsz", model_options["player_imgsz"]))
+        model_options["ball_imgsz"] = int(cfg_ball.get("imgsz") or model_options["ball_imgsz"])
+        model_options["ball_max_coast"] = int(cfg_ball.get("max_coast_frames") or model_options["ball_max_coast"])
+    player_override = args.player_weights or (cfg_players.get("weights") if args.config else None)
+    ball_override = args.ball_weights or (cfg_ball.get("weights") if args.config else None)
+    for name, override in (("player_weights", player_override), ("ball_weights", ball_override)):
+        if not override:
+            continue
+        weights = resolve_path(override)
+        if os.path.isfile(weights):
+            model_options[name] = weights
+        else:
+            print(f"[Warning] Weights '{weights}' were unavailable. Using {model_options[name]}.")
+    if args.ball_imgsz is not None:
+        model_options["ball_imgsz"] = args.ball_imgsz
+
+    t_warm = time.perf_counter()
+    if "openvino" in (ball_backend, player_backend) and os.environ.get("PICKVIZ_OPENVINO_WARMUP", "1") == "1":
+        from pbbase.models.openvino_detector import warm_clip_lab_openvino
+
+        startup_options = clip_lab_model_options(PROJECT_ROOT, None)
+        if args.config or args.ball_imgsz:
+            startup_options["ball_imgsz"] = model_options["ball_imgsz"]
+        startup_options.update(
+            player_imgsz=model_options["player_imgsz"],
+            player_weights=model_options["player_weights"],
+            ball_weights=model_options["ball_weights"],
+        )
+        warm_clip_lab_openvino(Path(PROJECT_ROOT) / "clips/Rally-0934-ca615.mp4", startup_options,
+                               ball=ball_backend == "openvino", players=player_backend == "openvino")
+    dt_warm = time.perf_counter() - t_warm
+
+    eff_rally_score = args.rally_score if args.rally_score is not None else [0, 0]
+    eff_serving = args.serving_team or "A"
+    eff_server_num = (args.server_number or 2) if args.score_format == "doubles" else None
+    t_total_start = time.perf_counter()
     ts_start = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
     print("=" * 80)
-    print(f" 🏓 PICKLEBALL VISION AI — UNIFIED RUNNER (Start: {ts_start})")
+    print(f" 🏓 PICKLEBALL VISION AI — CLIP LAB TERMINAL (Start: {ts_start})")
     print("=" * 80)
     print(f"  • Input Video        : {clip_path}")
-    print(f"  • Player Weights     : {player_weights}")
-    print(f"  • Ball Weights       : {ball_weights} (imgsz={ball_imgsz})")
-    print(f"  • Multi-Scale Mode   : {'Enabled (Adaptive Far-Court ROI Zoom)' if multiscale else 'Disabled (Single Full-Frame Pass)'}")
-    print(f"  • Occlusion Coasting : {ball_max_coast} frames ballistic interpolation")
+    print(f"  • Player Weights     : {model_options['player_weights']} (imgsz={model_options['player_imgsz']})")
+    print(f"  • Ball Weights       : {model_options['ball_weights']} (imgsz={model_options['ball_imgsz']})")
+    print(f"  • Inference          : {device} · players {player_backend} · ball {ball_backend}")
+    print(f"  • Opening State      : {eff_rally_score}, serving team {eff_serving}, server {eff_server_num}")
+    print(f"  • Multi-Scale Mode   : {'Enabled' if multiscale else 'Disabled'}")
     print(f"  • Output Telemetry   : {out_json}")
-    print(f"  • Output Video       : {out_video or 'Disabled'} (Scoreboard + Minimap + Bounce FX)")
+    print(f"  • Output Video       : {out_video or 'Disabled'}")
     print(f"  • Timing Log (CSV)   : {timing_csv}")
     print("=" * 80)
 
-    # Stage 1: Model & Pipeline Initialization
-    t_s1 = time.time()
+    t_s1 = time.perf_counter()
     ts_s1 = datetime.datetime.now().strftime("%H:%M:%S")
     print(f"[{ts_s1}] Stage 1/4: Initializing models & pipeline...")
-    automatic_outcomes = score_snapshots is None and score_events is None and not args.winner
-    review_feedback = load_feedback(PROJECT_ROOT, clip_path) if automatic_outcomes else None
-    render_minimap = args.minimap or bool(cfg_render.get("minimap", False))
+    render_minimap = args.minimap or bool(cfg_render.get("minimap", True))
     pipeline = BasePerceptionPipeline(
-        player_weights=player_weights,
-        player_conf=player_conf,
-        player_imgsz=player_imgsz,
-        ball_weights=ball_weights,
-        ball_imgsz=ball_imgsz,
+        **model_options,
         multiscale=multiscale,
-        ball_max_coast=ball_max_coast,
-        device=os.environ.get("PICKVIZ_DEVICE", "auto"),
-        ball_backend=os.environ.get("PICKVIZ_BALL_BACKEND", "pytorch"),
-        player_backend=os.environ.get("PICKVIZ_PLAYER_BACKEND", "pytorch"),
+        device=device,
+        ball_backend=ball_backend,
+        player_backend=player_backend,
         render_minimap=render_minimap,
     )
-    dt_s1 = time.time() - t_s1
+    dt_s1 = time.perf_counter() - t_s1
 
-    # Stage 2: Pass 1 - Perception (Court, Players, Ball, Savitzky-Golay Bounce & 3D)
-    t_s2 = time.time()
+    t_s2 = time.perf_counter()
     ts_s2 = datetime.datetime.now().strftime("%H:%M:%S")
-    print(f"[{ts_s2}] Stage 2/4: Pass 1 — Running perception pass (court, players, ball, bounces)...")
+    print(f"[{ts_s2}] Stage 2/4: Running perception (court, players, ball, bounces)...")
     summary = pipeline.process_video(
         video_path=clip_path,
         max_frames=args.max_frames,
         out_json=out_json,
-        out_preview=None,  # Single unified output rendered in Stage 4 with Scoreboard
-        court_corners=custom_corners,
+        out_preview=None,
+        court_corners=court_corners,
     )
-    dt_s2 = time.time() - t_s2
+    dt_s2 = time.perf_counter() - t_s2
 
-    # Stage 3: Pass 1 Rules + Pass 2 Self-Check Verification & Refinement
-    t_s3 = time.time()
+    t_s3 = time.perf_counter()
     ts_s3 = datetime.datetime.now().strftime("%H:%M:%S")
-    print(f"[{ts_s3}] Stage 3/4: Pass 1 Rules + Pass 2 Self-Check Verification & Refinement...")
-    with open(out_json, "r", encoding="utf-8") as f:
+    print(f"[{ts_s3}] Stage 3/4: Checking rallies and updating the score...")
+    with open(out_json, encoding="utf-8") as f:
         telem = json.load(f)
     rule_res = MatchScoreTracker().analyze_clip_telemetry(
-        telem, assume_serve_start=None, enable_nvz_faults=False)
+        telem, assume_serve_start=None, initial_serving_team=eff_serving, enable_nvz_faults=False,
+    )
     telem, rule_res, verify_report = verify_and_refine_telemetry(telem, rule_res)
-    if verify_report["refined"]:
+    if verify_report.get("refined"):
         with open(out_json, "w", encoding="utf-8") as f:
             json.dump(telem, f, indent=2)
-    # Build the scoreboard from refined observations. Keep the tracker in
-    # mid-rally mode because the video may begin after paddle contact.
-    automatic_doubles = args.score_format == "doubles" and args.rally_score is None and score_snapshots is None
-    detected_serving = rule_res.get("fsm_summary", {}).get("serve_context", {}).get("serving_team")
+
+    multipass = None
+    decisions = []
+    automatic_outcomes = score_snapshots is None and score_events is None and not args.winner
     if automatic_outcomes:
-        opening_side, decisions = score_clip_rallies(
-            telem, automatic_doubles=automatic_doubles, starting_state_known=args.rally_score is not None,
-            video_path=clip_path, ball_detector=pipeline.ball_detector,
-            review_feedback=review_feedback)
-        if automatic_doubles:
-            detected_serving = opening_side
-    eff_serving = args.serving_team or detected_serving or "A"
+        multipass = MultiPassRallyAnalyzer().analyze(
+            telem,
+            video_path=clip_path,
+            automatic_doubles=args.score_format == "doubles",
+            starting_state_known=True,
+            starting_serving_team=eff_serving,
+            ball_detector=pipeline.ball_detector,
+            review_feedback=load_feedback(PROJECT_ROOT, clip_path),
+            apply_website_predictions=True,
+        )
+        decisions = multipass["decisions"]
+
+    opening_serve_ok = any(
+        not review.get("debug_only") and (review.get("serve_landing") or {}).get("opening_supported")
+        for review in serve_landing_reviews(telem)
+    )
     rule_res = MatchScoreTracker().analyze_clip_telemetry(
-        telem, assume_serve_start=False, initial_serving_team=eff_serving, enable_nvz_faults=False)
+        telem, assume_serve_start=opening_serve_ok, initial_serving_team=eff_serving, enable_nvz_faults=False,
+    )
     frame_rules = rule_res["frame_rules"]
     for rule in frame_rules:
         rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
-    audit = []
-    suggestions = rule_res["suggested_outcomes"]
-    eff_rally_score = args.rally_score if args.rally_score is not None else [0, 0]
-    eff_server_num = args.server_number if args.server_number is not None else (2 if args.score_format == "doubles" else None)
+
+    suggestions = report_score_decisions(decisions) if automatic_outcomes else rule_res["suggested_outcomes"]
     if score_snapshots is not None:
         audit = apply_observed_score_timeline(frame_rules, score_snapshots)
     else:
         if score_events is not None:
             events = score_events
         elif args.winner:
-            events = [{"frame_idx": args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"]),
-                       "winner_team": args.winner, "source": "reviewed"}]
+            outcome_frame = args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"])
+            events = [{"frame_idx": outcome_frame, "winner_team": args.winner, "source": "reviewed"}]
         else:
             events = inferred_timeline_events(decisions)
-            suggestions = report_score_decisions(decisions)
-        audit = apply_score_timeline(frame_rules, eff_rally_score, eff_serving,
-                                     eff_server_num, args.score_format, events,
-                                     highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
-                                     no_rally=score_events is None and not events and no_rally_detected(telem),
-                                     allow_server_calibration=(args.server_number is None))
-    score_report_path = os.path.join(os.path.dirname(out_json), f"{stem}_score_review.json")
-    with open(score_report_path, "w", encoding="utf-8") as dst:
-        json.dump({"video_path": clip_path, "score_format": args.score_format,
-                   "starting_score": eff_rally_score, "starting_serving_team": eff_serving,
-                   "starting_server_number": eff_server_num, "events": audit,
-                   "score_source": ("reviewed_broadcast" if score_snapshots is not None else
-                                    "automatic_doubles" if automatic_doubles else "rally_events"),
-                   "score_review_version": 2,
-                   "timeline_frames": len(frame_rules), "max_frames": summary["max_frames"],
-                   "truncated": summary["truncated"],
-                   "suggested_outcome": suggestions[0] if suggestions else None,
-                   "suggested_outcomes": suggestions}, dst, indent=2)
-    dt_s3 = time.time() - t_s3
+        audit = apply_score_timeline(
+            frame_rules, eff_rally_score, eff_serving, eff_server_num, args.score_format, events,
+            highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
+            no_rally=score_events is None and not events and no_rally_detected(telem),
+            allow_server_calibration=False, use_serve_positions=True,
+        )
+    sync_multi_rally_two_bounce(frame_rules, telem.get("bounces", []), audit)
+    resolved_by_frame = {
+        int(event["frame_idx"]): event for event in audit
+        if event.get("winner_team") in ("A", "B") or event.get("state") == "RALLY_REPLAY_LET"
+    }
+    state_decisions = [
+        ({**decision, "winner_team": resolved_by_frame[int(decision["frame_idx"])].get("winner_team")
+          or decision.get("winner_team")}
+         if int(decision.get("frame_idx", -1)) in resolved_by_frame else decision)
+        for decision in decisions
+    ]
+    rally_state_transitions = build_rally_state_timeline(
+        telem, state_decisions, fps=float(telem.get("effective_fps") or telem.get("fps") or 30.0),
+    )["transitions"]
+    rally_contacts = rally_contact_timelines(telem, decisions)
+    dt_s3 = time.perf_counter() - t_s3
 
-    # Stage 4: Single Unified Broadcast Video Render (Scoreboard + Minimap + Bounce FX)
     dt_s4 = 0.0
     if out_video:
-        t_s4 = time.time()
+        t_s4 = time.perf_counter()
         ts_s4 = datetime.datetime.now().strftime("%H:%M:%S")
-        print(f"[{ts_s4}] Stage 4/4: Rendering single unified video with Scoreboard -> {out_video}...")
-        os.makedirs(os.path.dirname(os.path.abspath(out_video)), exist_ok=True)
-        render_telemetry_video(clip_path, out_video, telem, frame_rules)
-        dt_s4 = time.time() - t_s4
-        summary["render_ms"] = round((dt_s4 / max(1, len(frame_rules))) * 1000.0, 2)
+        print(f"[{ts_s4}] Stage 4/4: Rendering the scoreboard and minimap...")
+        apply_play_states(frame_rules, rally_state_transitions)
+        display = with_replayed_bounces(telem, {"events": audit, "suggested_outcomes": suggestions})
+        render_telemetry_video(clip_path, out_video, display, frame_rules)
+        dt_s4 = time.perf_counter() - t_s4
+        summary["render_ms"] = round(dt_s4 / max(1, len(frame_rules)) * 1000, 2)
 
-    dt_total = time.time() - t_total_start
+    dt_total = time.perf_counter() - t_total_start
     ts_end = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    bench = summary.get("benchmark_summary") or {}
+    stages = bench.get("stage_totals_s") or {}
+    latencies = bench.get("stage_latencies_ms") or {}
+    frames_done = summary["total_frames_processed"]
+    processing_timing = {
+        "total_s": round(dt_total, 2),
+        "completed_at": ts_end,
+        "clip_duration_s": duration_s,
+        "frames_processed": frames_done,
+        "processing_fps": round(frames_done / max(0.001, dt_total), 2),
+        "inference_device": summary.get("inference_device"),
+        "stages": {
+            "model_init_s": round(dt_s1, 2),
+            "court_s": round(stages.get("court_s", 0.0), 2),
+            "players_s": round(stages.get("players_s", 0.0), 2),
+            "ball_s": round(stages.get("ball_s", 0.0) + stages.get("continuity_s", 0.0), 2),
+            "bounce_3d_s": round(stages.get("bounce_s", 0.0) + stages.get("reconstruction_3d_s", 0.0), 2),
+            "scoring_s": round(dt_s3, 2),
+            "render_s": round(dt_s4, 2),
+        },
+        "ms_per_frame": {key: latencies.get(f"{key}_ms") for key in ("players", "ball", "court")},
+    }
+    score_report_path = os.path.join(json_dir, f"{stem}_score_review.json")
+    with open(score_report_path, "w", encoding="utf-8") as dst:
+        json.dump({
+            "video_path": clip_path,
+            "source_video_path": input_path,
+            "ingest": ingest,
+            "score_format": args.score_format,
+            "starting_score": eff_rally_score,
+            "starting_serving_team": eff_serving,
+            "starting_server_number": eff_server_num,
+            "events": audit,
+            "score_source": "reviewed_broadcast" if score_snapshots is not None else "rally_events",
+            "score_review_version": 2,
+            "timeline_frames": len(frame_rules),
+            "max_frames": summary["max_frames"],
+            "truncated": summary["truncated"],
+            "suggested_outcome": suggestions[0] if suggestions else None,
+            "suggested_outcomes": suggestions,
+            "rally_contacts": rally_contacts,
+            "rally_state_transitions": rally_state_transitions,
+            "multipass_diagnostics": multipass["diagnostics"] if multipass else {},
+            "inference_device": summary.get("inference_device"),
+            "processing_timing": processing_timing,
+        }, dst, indent=2)
     n_frames = summary["total_frames_processed"]
     overall_fps = round(n_frames / max(0.001, dt_total), 2)
 
@@ -712,6 +830,8 @@ def main():
     print(f" ✅ EXECUTION COMPLETED SUCCESSFULLY (End: {ts_end})")
     print("=" * 80)
     print(" ⏱️  STAGE TIMING BREAKDOWN:")
+    print(f"  • WebM preparation (separate from analysis)   : {dt_ingest:6.2f}s")
+    print(f"  • Model warm-up (separate from analysis)      : {dt_warm:6.2f}s")
     print(f"  • [{ts_s1}] Stage 1 (Model & Pipeline Init)      : {dt_s1:6.2f}s")
     print(f"  • [{ts_s2}] Stage 2 (Perception + 3D + Bounces)  : {dt_s2:6.2f}s  "
           f"(Players: {summary.get('player_ms', 0):.1f}ms | Ball: {summary.get('ball_ms', 0):.1f}ms | Bounce: {summary.get('bounce_ms', 0):.1f}ms | Court: {summary.get('court_ms', 0):.1f}ms)")
@@ -757,6 +877,7 @@ def main():
     update_timing_log_csv(summary, csv_path=timing_csv)
     print(f"  • 📈 Run Accuracy Report     : {report_md} (Updated)")
     print(f"  • ⏱️  Feature Timing Log      : {timing_csv} (Appended)")
+    print(f"  • Terminal elapsed after imports           : {time.perf_counter() - cli_start:6.2f}s")
     print("=" * 80)
 
 
