@@ -346,6 +346,23 @@ python pbbase/models/train_ball.py --epochs 20 --batch 8 --imgsz 960
 
 ### Clip Lab inference and scoring checks
 
+To start Clip Lab with OpenVINO CPU inference, run this from the project root
+with `openvino` installed in your Python environment.
+
+```bash
+bash scripts/serve_clip_lab_openvino.sh
+```
+
+Clip Lab uses `weights/ball_yolo26s_best.pt` when it is available. The server
+warms both detectors on a bundled clip before it prints the web address. Open
+`http://localhost:3000` when it is ready. The warm-up runs once per server
+start, so you can analyze your own clip first.
+
+The OpenVINO launcher uses a 960-pixel input for the player detector to reduce
+processing time. The ball detector keeps its usual input size for the clip.
+For a run with the 1280-pixel player input, set
+`PICKVIZ_CLIP_LAB_PLAYER_IMGSZ=1280` when starting the launcher.
+
 Clip Lab uses one FIFO worker. Both YOLO models, including ball crop replays,
 use the device selected by `PICKVIZ_DEVICE`. The default `auto` selects the
 first CUDA device when PyTorch reports one available and otherwise uses CPU.

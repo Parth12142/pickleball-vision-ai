@@ -168,8 +168,12 @@ def openvino_predictor(checkpoint: Path, imgsz: int, revision: tuple[int, int]):
     return FP32DetectionPredictor
 
 
-def warm_clip_lab_openvino(model_options, *, ball: bool, players: bool):
-    """Prime the same compiled graph cache used by subsequent Clip Lab jobs."""
+def warm_clip_lab_openvino(sample_clip: Path, model_options, *, ball: bool, players: bool):
+    """Run real frames through the same detector instances used by Clip Lab jobs."""
+    import cv2
+
+    from pbbase.models.detector import load_yolo_model
+
     profiles = []
     if players:
         size = model_options["player_imgsz"]
@@ -180,22 +184,36 @@ def warm_clip_lab_openvino(model_options, *, ball: bool, players: bool):
             (1, 3, 736, size), (1, 3, 672, 960), (1, 3, 288, 960), (1, 3, 640, 640),
         )))
 
+    if not profiles:
+        return
+
+    print(f"[OpenVINO] Warming up with {sample_clip.name}.", flush=True)
+    frames = []
+    capture = cv2.VideoCapture(str(sample_clip))
+    try:
+        # A repeated shape selects a static inference request on its third frame.
+        for _ in range(4):
+            ok, frame = capture.read()
+            if not ok:
+                break
+            frames.append(frame)
+    finally:
+        capture.release()
+    if not frames:
+        print(f"[OpenVINO] Could not read warm-up clip: {sample_clip}.", flush=True)
+        return
+
     for weights, imgsz, shapes in profiles:
         checkpoint = Path(weights).resolve()
         try:
             stat = checkpoint.stat()
             predictor = openvino_predictor(checkpoint, imgsz, (stat.st_mtime_ns, stat.st_size))
-            model = YOLO(str(checkpoint))
-            # The public prediction call sets up the configured detection head before returning
-            # a lazy stream. Closing it without iteration avoids running a synthetic frame.
-            pending = model.predict(
-                np.zeros((32, 32, 3), dtype=np.uint8), predictor=predictor, device="cpu",
-                imgsz=imgsz, verbose=False, stream=True,
-            )
-            pending.close()
+            model = load_yolo_model(str(checkpoint), device="cpu")
+            for frame in frames:
+                model.predict(frame, predictor=predictor, device="cpu", imgsz=imgsz, verbose=False)
             if hasattr(model.predictor, "_specialize"):
                 for shape in shapes:
                     model.predictor._specialize(shape)
-            print(f"[OpenVINO] Prepared common input shapes for {checkpoint.name}.", flush=True)
+            print(f"[OpenVINO] Warmed up {checkpoint.name} with {len(frames)} frames.", flush=True)
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"[OpenVINO] Startup preparation for {checkpoint.name} failed: {exc}", flush=True)

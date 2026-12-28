@@ -1,0 +1,22 @@
+{
+  "models": {
+    "players": {
+      "weights": "/home/pce118/Desktop/pickleball-vision-ai/weights/yolo26n.pt",
+      "conf": 0.18,
+      "imgsz": 960
+    },
+    "ball": {
+      "weights": "/home/pce118/Desktop/pickleball-vision-ai/weights/ball_yolo26s_best.pt",
+      "imgsz": 1312,
+      "max_coast_frames": 3
+    }
+  },
+  "render": {
+    "minimap": true
+  },
+  "paths": {
+    "out_dir": "/home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u",
+    "timing_log": "/home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/timing.csv",
+    "run_report": "/home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/run-report.md"
+  }
+}

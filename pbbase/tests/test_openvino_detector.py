@@ -1,9 +1,10 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
 import pytest
 
-from pbbase.models import openvino_detector
+from pbbase.models import detector, openvino_detector
 
 
 @pytest.mark.parametrize("end2end", [False, True])
@@ -101,3 +102,30 @@ def test_disk_export_is_reused_and_invalidated_by_checkpoint_contents(tmp_path, 
     checkpoint.write_bytes(b"second weights")
     assert load() == b"second weights"
     assert len(exports) == 3
+
+
+def test_warmup_predicts_clip_frames_with_the_shared_detector(tmp_path, monkeypatch):
+    clip = tmp_path / "sample.mp4"
+    weights = tmp_path / "ball.pt"
+    weights.touch()
+    frames = [object() for _ in range(4)]
+    reads = iter((True, frame) for frame in frames)
+    predictions = []
+    released = []
+    monkeypatch.setattr(cv2, "VideoCapture", lambda path: SimpleNamespace(
+        read=lambda: next(reads), release=lambda: released.append(path),
+    ))
+
+    def load_model(path, *, device):
+        assert (path, device) == (str(weights), "cpu")
+        return SimpleNamespace(
+            predict=lambda frame, **_kwargs: predictions.append(frame), predictor=object(),
+        )
+
+    monkeypatch.setattr(detector, "load_yolo_model", load_model)
+    openvino_detector.warm_clip_lab_openvino(
+        clip, {"ball_weights": str(weights), "ball_imgsz": 1312}, ball=True, players=False,
+    )
+
+    assert predictions == frames
+    assert released == [str(clip)]

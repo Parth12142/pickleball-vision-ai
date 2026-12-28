@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PickViz Clip Lab</title>
+  <link rel="icon" type="image/svg+xml" href="/LOGO/pickleballvisualizer-icon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="site-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>PickViz Clip Lab</h1>
+          <p class="subtitle">Upload, analyze, and review pickleball clips</p>
+        </div>
+      </div>
+      <nav class="step-nav" aria-label="Workflow steps">
+        <span class="step-pill active" data-step="step-upload">1. Upload</span>
+        <span class="step-pill" data-step="step-setup">2. Set up</span>
+        <span class="step-pill" data-step="step-progress">3. Progress</span>
+        <span class="step-pill" data-step="step-result">4. Review</span>
+      </nav>
+    </header>
+
+    <main class="main-column">
+      <div id="clip-error" class="alert alert-error" role="alert" hidden></div>
+
+      <!-- STEP 1: UPLOAD -->
+      <section id="step-upload" class="card" aria-labelledby="upload-title">
+        <div class="card-head">
+          <span class="step-label">Step 1 of 4</span>
+          <h2 id="upload-title">Upload a clip</h2>
+          <p class="muted">Choose a pickleball rally video recorded from a steady rear-baseline view.</p>
+        </div>
+
+        <label class="dropzone" id="clip-drop" for="clip-file" tabindex="0" role="button">
+          <svg class="dropzone-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 16V4" />
+            <path d="m7 9 5-5 5 5" />
+            <path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3" />
+          </svg>
+          <strong>Drag and drop a video here</strong>
+          <span class="muted">or <span class="link-text">browse files</span> · MP4, MOV, or WebM (up to 100 MB)</span>
+        </label>
+        <input id="clip-file" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" hidden />
+
+        <div id="clip-selected" class="selected-file" hidden>
+          <div class="selected-file-meta">
+            <strong id="clip-filename"></strong>
+            <span id="clip-file-details" class="muted"></span>
+          </div>
+          <button id="clip-change" class="btn btn-secondary btn-sm" type="button">Change</button>
+        </div>
+
+        <div class="primary-action">
+          <button id="clip-submit" class="btn btn-primary btn-block" type="button" disabled>Upload &amp; set up clip</button>
+        </div>
+
+        <details id="clip-open-review" class="disclosure">
+          <summary>Open a saved score review</summary>
+          <div class="disclosure-body inline-form">
+            <label class="field">
+              <span>Saved clip</span>
+              <select id="clip-review-library"></select>
+            </label>
+            <button id="clip-load-review" class="btn btn-secondary" type="button" disabled>Open review</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- STEP 2: SET UP THE CLIP -->
+      <section id="step-setup" class="card" aria-labelledby="setup-title" hidden>
+        <div class="card-head">
+          <span class="step-label">Step 2 of 4</span>
+          <h2 id="setup-title">Set up the clip</h2>
+          <p class="muted">Drag the four corners onto the outside lines of the court, then enter the starting score and serve.</p>
+        </div>
+
+        <div class="canvas-frame">
+          <canvas id="clip-court-canvas" aria-label="First frame with four draggable court corner pins"></canvas>
+        </div>
+        <div class="canvas-toolbar">
+          <span id="clip-calibration-status" class="muted small" role="status"></span>
+          <button id="clip-reset-pins" class="btn btn-ghost btn-sm" type="button">Reset corners</button>
+        </div>
+
+        <div id="clip-preflight" class="preflight" hidden role="status"></div>
+
+        <details class="disclosure">
+          <summary>Fine-tune corner coordinates</summary>
+          <div class="disclosure-body">
+            <div class="pin-grid" id="clip-pin-controls">
+              <fieldset class="pin-fieldset">
+                <legend><span class="pin-dot p1"></span>P1 · Far left</legend>
+                <div class="pin-inputs">
+                  <label>X <input type="number" step="1" data-pin="0" data-axis="0" /></label>
+                  <label>Y <input type="number" step="1" data-pin="0" data-axis="1" /></label>
+                </div>
+              </fieldset>
+              <fieldset class="pin-fieldset">
+                <legend><span class="pin-dot p2"></span>P2 · Far right</legend>
+                <div class="pin-inputs">
+                  <label>X <input type="number" step="1" data-pin="1" data-axis="0" /></label>
+                  <label>Y <input type="number" step="1" data-pin="1" data-axis="1" /></label>
+                </div>
+              </fieldset>
+              <fieldset class="pin-fieldset">
+                <legend><span class="pin-dot p3"></span>P3 · Near right</legend>
+                <div class="pin-inputs">
+                  <label>X <input type="number" step="1" data-pin="2" data-axis="0" /></label>
+                  <label>Y <input type="number" step="1" data-pin="2" data-axis="1" /></label>
+                </div>
+              </fieldset>
+              <fieldset class="pin-fieldset">
+                <legend><span class="pin-dot p4"></span>P4 · Near left</legend>
+                <div class="pin-inputs">
+                  <label>X <input type="number" step="1" data-pin="3" data-axis="0" /></label>
+                  <label>Y <input type="number" step="1" data-pin="3" data-axis="1" /></label>
+                </div>
+              </fieldset>
+            </div>
+          </div>
+        </details>
+
+        <section class="setup-section" id="clip-opening-options" aria-label="Starting score and serve">
+          <div class="section-head-inline">
+            <h3>Starting score &amp; serve</h3>
+            <span id="clip-opening-preview" class="badge" aria-live="polite">Required</span>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Team A score (near)</span>
+              <input id="clip-score-near" type="number" min="0" step="1" inputmode="numeric" required />
+            </label>
+            <label class="field">
+              <span>Team B score (far)</span>
+              <input id="clip-score-far" type="number" min="0" step="1" inputmode="numeric" required />
+            </label>
+            <label class="field">
+              <span>Serving team</span>
+              <select id="clip-serving-team" required>
+                <option value="">Choose team</option>
+                <option value="near">Team A (near)</option>
+                <option value="far">Team B (far)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Server number</span>
+              <select id="clip-server-number" required>
+                <option value="">Choose server</option>
+                <option value="1">Server #1</option>
+                <option value="2">Server #2</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Scoring format</span>
+              <select id="clip-score-format" required>
+                <option value="doubles">Doubles (side-out)</option>
+                <option value="singles">Singles (side-out)</option>
+                <option value="rally">Rally scoring</option>
+              </select>
+            </label>
+          </div>
+          <p id="clip-opening-hint" class="muted small" role="status"></p>
+        </section>
+
+        <details class="disclosure">
+          <summary>Frame limit <span class="muted">(optional)</span></summary>
+          <div class="disclosure-body">
+            <label class="field field-narrow">
+              <span>Maximum frames</span>
+              <input id="clip-frame-limit" type="number" min="1" step="1" placeholder="Full clip" />
+            </label>
+            <p class="muted small">Leave blank to analyze the entire clip.</p>
+          </div>
+        </details>
+
+        <div class="primary-action">
+          <button id="clip-analyze" class="btn btn-primary btn-block" type="button" disabled>Analyze clip</button>
+        </div>
+
+        <div class="secondary-row">
+          <button id="clip-run-unsaved" class="btn btn-ghost btn-sm" type="button" disabled>Use server corners instead</button>
+          <button id="clip-new" class="btn btn-ghost btn-sm" type="button">Choose another clip</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: TRACK PROGRESS -->
+      <section id="step-progress" class="card card-progress" aria-labelledby="progress-title" aria-live="polite" hidden>
+        <div class="card-head center">
+          <span class="step-label">Step 3 of 4</span>
+          <h2 id="progress-title">Queued</h2>
+          <p id="clip-status-detail" class="muted">Preparing your clip…</p>
+        </div>
+
+        <div class="timer-display" aria-label="Elapsed time">
+          <span class="timer-label">Elapsed time</span>
+          <output id="clip-elapsed-timer" class="timer-value">0:00</output>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-track" role="progressbar" id="clip-progress-bar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="clip-progress-fill" class="progress-fill"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="clip-progress-pct" class="tabular">0%</span>
+            <span id="clip-progress-frames" class="muted small tabular"></span>
+          </div>
+        </div>
+
+        <p class="muted small center">Includes queue time. Processing runs on the server; you can leave this tab open.</p>
+      </section>
+
+      <!-- STEP 4: REVIEW THE RESULT -->
+      <section id="step-result" class="card" aria-labelledby="result-title" hidden>
+        <div class="card-head">
+          <span class="step-label">Step 4 of 4</span>
+          <h2 id="result-title">Review the result</h2>
+        </div>
+
+        <div class="video-frame">
+          <video id="clip-output" controls playsinline></video>
+        </div>
+
+        <div class="frame-stepper">
+          <button type="button" class="btn btn-secondary btn-sm" id="clip-step-back" aria-label="Previous frame">&minus;1 frame</button>
+          <output id="clip-frame-readout" class="muted small tabular" aria-live="off"></output>
+          <button type="button" class="btn btn-secondary btn-sm" id="clip-step-next" aria-label="Next frame">+1 frame</button>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat">
+            <span class="stat-label">Score call</span>
+            <strong id="clip-result-score" class="stat-value">&mdash;</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Frames analyzed</span>
+            <strong id="clip-result-frames" class="stat-value tabular">&mdash;</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Ball coverage</span>
+            <strong id="clip-result-ball" class="stat-value tabular">&mdash;</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Elapsed time</span>
+            <strong id="clip-result-elapsed" class="stat-value tabular">&mdash;</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Server processing time</span>
+            <strong id="clip-result-server-time" class="stat-value tabular">&mdash;</strong>
+          </div>
+        </div>
+
+        <details id="timing-details" class="disclosure" hidden>
+          <summary>Timing details</summary>
+          <div class="disclosure-body">
+            <div class="timing-meta">
+              <span id="clip-timing-sub" class="muted small"></span>
+              <span id="clip-timing-completed" class="muted small"></span>
+            </div>
+            <p id="clip-timing-rerender" class="muted small" hidden></p>
+            <div id="clip-timing-bar" class="timing-bar" aria-hidden="true"></div>
+            <div id="clip-timing-list" class="timing-list"></div>
+            <p id="clip-timing-note" class="muted small" hidden></p>
+          </div>
+        </details>
+
+        <p id="clip-result-outcome" class="muted small" hidden></p>
+        <p id="clip-truncation-warning" class="alert alert-warn" role="status" hidden></p>
+
+        <!-- Existing Rally & Scoring Review Controls -->
+        <section class="rally-board" id="clip-rally-board" aria-label="Rally and scoring board" hidden>
+          <div class="rally-board-head">
+            <div>
+              <span class="step-label">Rally &amp; scoring review</span>
+              <div class="rally-heading-row">
+                <h3 id="rally-board-heading">Check rallies</h3>
+                <span id="rally-board-progress" class="muted small"></span>
+              </div>
+            </div>
+            <div class="score-summary">
+              <div class="score-cell">
+                <span class="stat-label">Start</span>
+                <strong id="rally-board-start-score" class="tabular">&mdash;</strong>
+              </div>
+              <span class="muted" aria-hidden="true">&rarr;</span>
+              <div class="score-cell">
+                <span class="stat-label">Final</span>
+                <strong id="rally-board-final-score" class="tabular accent">&mdash;</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="rally-toolbar">
+            <div class="rally-toolbar-left">
+              <button type="button" class="btn btn-secondary btn-sm" id="rally-toggle-opening" aria-expanded="false">Starting score &amp; serve</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="rally-add-btn">+ Add rally</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="rally-dismiss-low-btn" hidden>Dismiss low-signal</button>
+            </div>
+            <span id="rally-board-format-tag" class="muted small"></span>
+          </div>
+
+          <div id="rally-board-opening" class="opening-panel" hidden>
+            <div class="form-grid">
+              <label class="field">
+                <span>Team A score (near)</span>
+                <input id="rally-opening-a" type="number" min="0" step="1" required />
+              </label>
+              <label class="field">
+                <span>Team B score (far)</span>
+                <input id="rally-opening-b" type="number" min="0" step="1" required />
+              </label>
+              <label class="field">
+                <span>Serving team</span>
+                <select id="rally-opening-serving" required>
+                  <option value="">Select team</option>
+                  <option value="A">Team A (Near)</option>
+                  <option value="B">Team B (Far)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Server #</span>
+                <select id="rally-opening-server">
+                  <option value="">Select</option>
+                  <option value="1">Server 1</option>
+                  <option value="2">Server 2</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Format</span>
+                <select id="rally-opening-format">
+                  <option value="doubles">Doubles</option>
+                  <option value="singles">Singles</option>
+                  <option value="rally">Rally scoring</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <p id="clip-call-status" class="muted small" role="status"></p>
+          <div id="clip-calls" class="rally-list"></div>
+
+          <div id="rally-board-savebar" class="savebar" hidden>
+            <span id="rally-board-preview-text" class="small">Unsaved changes</span>
+            <div class="savebar-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="rally-discard-btn">Discard</button>
+              <button type="button" class="btn btn-primary btn-sm" id="rally-save-all-btn">Save &amp; update video</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="result-actions">
+          <a id="clip-download-video" class="btn btn-primary" download>Download video</a>
+          <button id="clip-reset" class="btn btn-secondary" type="button">Analyze another clip</button>
+        </div>
+
+        <div class="secondary-row">
+          <button id="clip-edit" class="btn btn-ghost btn-sm" type="button">Adjust corners &amp; retrack</button>
+          <a id="clip-download-data" class="btn btn-ghost btn-sm" download>Telemetry JSON</a>
+          <a id="clip-download-score" class="btn btn-ghost btn-sm" download>Score review JSON</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

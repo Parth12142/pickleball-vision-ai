@@ -1,0 +1,19 @@
+[
+  {
+    "run_id": 1,
+    "timestamp": "2026-12-28 14:51:25",
+    "clip": "5_sec.webm",
+    "video_path": "/home/pce118/Videos/Screencasts/5_sec.webm",
+    "resolution": "1336x746",
+    "fps": 30.3,
+    "frames_processed": 126,
+    "processing_fps": 2.54,
+    "ball_detection_rate_pct": 99.2,
+    "frames_with_ball": 125,
+    "mean_players_per_frame": 4.0,
+    "court_calibrated": true,
+    "court_rmse_ft": 0.0,
+    "telemetry_json": "output-JSON/5_sec_base_telemetry.json",
+    "preview_mp4": null
+  }
+]

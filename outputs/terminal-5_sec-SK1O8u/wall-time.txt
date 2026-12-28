@@ -1,0 +1,4 @@
+Full command elapsed: 57.23 seconds
+User CPU: 281.02 seconds
+System CPU: 19.45 seconds
+Peak RAM: 2118748 KB

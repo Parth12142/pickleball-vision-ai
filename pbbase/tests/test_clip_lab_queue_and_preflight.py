@@ -102,6 +102,16 @@ def test_clip_lab_model_options_uses_long_edge_for_portrait_videos():
     assert compat_large["ball_imgsz"] == 1312
 
 
+def test_clip_lab_player_resolution_override_keeps_ball_options(monkeypatch):
+    monkeypatch.delenv("PICKVIZ_CLIP_LAB_PLAYER_IMGSZ", raising=False)
+    baseline = clip_lab_model_options(ROOT, 1336, 746)
+
+    monkeypatch.setenv("PICKVIZ_CLIP_LAB_PLAYER_IMGSZ", "960")
+
+    assert baseline["player_imgsz"] == 1280
+    assert clip_lab_model_options(ROOT, 1336, 746) == {**baseline, "player_imgsz": 960}
+
+
 def test_fifo_queue_serializes_concurrent_users_and_isolates_status():
     """Concurrent clips must run sequentially in FIFO order with isolated per-clip status."""
     _reset_queue_state()

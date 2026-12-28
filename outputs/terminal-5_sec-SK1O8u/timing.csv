@@ -1,0 +1,2 @@
+timestamp,clip,frames,fps,court_ms,player_ms,ball_ms,render_ms,total_s,fps_throughput,ball_acc_pct,players_tracked,court_rmse_ft
+2026-12-28 14:51:25,5_sec.webm,126,30.3,0.75,83.3,258.9,20.5,49.56,2.54,99.2,4.0,0.0

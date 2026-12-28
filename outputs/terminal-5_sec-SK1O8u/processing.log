@@ -1,0 +1,58 @@
+[Config] Loaded pipeline settings from: /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/config.json
+================================================================================
+ 🏓 PICKLEBALL VISION AI — UNIFIED RUNNER (Start: 2026-12-28 14:50:31)
+================================================================================
+  • Input Video        : /home/pce118/Videos/Screencasts/5_sec.webm
+  • Player Weights     : /home/pce118/Desktop/pickleball-vision-ai/weights/yolo26n.pt
+  • Ball Weights       : /home/pce118/Desktop/pickleball-vision-ai/weights/ball_yolo26s_best.pt (imgsz=1312)
+  • Multi-Scale Mode   : Disabled (Single Full-Frame Pass)
+  • Occlusion Coasting : 3 frames ballistic interpolation
+  • Output Telemetry   : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/output-JSON/5_sec_base_telemetry.json
+  • Output Video       : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/5_sec.mp4 (Scoreboard + Minimap + Bounce FX)
+  • Timing Log (CSV)   : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/timing.csv
+================================================================================
+[14:50:31] Stage 1/4: Initializing models & pipeline...
+[BasePerceptionPipeline] Loading Player Model: /home/pce118/Desktop/pickleball-vision-ai/weights/yolo26n.pt (imgsz=960, conf=0.18)
+[BasePerceptionPipeline] Loading Ball Model  : /home/pce118/Desktop/pickleball-vision-ai/weights/ball_yolo26s_best.pt (imgsz=1312, multiscale=False)
+[14:50:31] Stage 2/4: Pass 1 — Running perception pass (court, players, ball, bounces)...
+[BasePerceptionPipeline] Processing Pass 1 (Perception): /home/pce118/Videos/Screencasts/5_sec.webm (1336x746 @ 30.3 FPS, 165 frames)
+WARNING:root:Failed to create openvino_telemetry file. Please allow write access to the following directory: /home/pce118
+WARNING:root:Failed to create openvino_telemetry file. Please allow write access to the following directory: /home/pce118
+[OpenVINO] Reusing exported graph for yolo26n.pt.
+[OpenVINO] Reusing exported graph for ball_yolo26s_best.pt.
+  Processed 30/165 frames (2.2 FPS)...
+  Processed 60/165 frames (2.6 FPS)...
+  Processed 90/165 frames (2.8 FPS)...
+  Processed 120/165 frames (2.9 FPS)...
+[BasePerceptionPipeline] Saved structured perception JSON to: /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/output-JSON/5_sec_base_telemetry.json
+[14:51:21] Stage 3/4: Pass 1 Rules + Pass 2 Self-Check Verification & Refinement...
+[14:51:22] Stage 4/4: Rendering single unified video with Scoreboard -> /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/5_sec.mp4...
+
+================================================================================
+ ✅ EXECUTION COMPLETED SUCCESSFULLY (End: 2026-12-28 14:51:25)
+================================================================================
+ ⏱️  STAGE TIMING BREAKDOWN:
+  • [14:50:31] Stage 1 (Model & Pipeline Init)      :   0.14s
+  • [14:50:31] Stage 2 (Perception + 3D + Bounces)  :  49.62s  (Players: 83.3ms | Ball: 258.9ms | Bounce: 0.1ms | Court: 0.8ms)
+  • [14:51:21] Stage 3 (Rules + Pass-2 Self-Check)   :   1.47s  (Outliers: -0 | Demoted: -0 | Consistent: True)
+  • [14:51:22] Stage 4 (Broadcast Render + H.264)   :   2.58s  (20.5ms/frame)
+  • 🏁 TOTAL WALL TIME                           :  53.82s  (Overall: 2.34 FPS for 126 frames)
+--------------------------------------------------------------------------------
+ 📊 PERCEPTION & RULES SUMMARY:
+  • Clip               : 5_sec.webm (1336x746 @ 30.3 FPS)
+  • Court Calibrated   : True (Reprojection RMSE: 0.0 ft)
+  • Players Tracked    : 4.0 / 4.0
+  • Ball Detection     : 99.2% (125 / 126 frames)
+  • Scoreboard Call    : 0-0-2 (provisional score, review pending)
+  • Score Review       : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/output-JSON/5_sec_score_review.json
+  • Two-Bounce Rule    : MID_RALLY_OPEN (Serve Bounce: f.None | Return Bounce: f.None)
+  • Kitchen (NVZ)      : OK (No Fault)
+  • Ground Bounces (1):
+      #1: Frame  43 ( 1.89s) | Pos: (15.89,  3.33) ft [IN] | Conf: 93.1%
+--------------------------------------------------------------------------------
+ 📁 GENERATED OUTPUTS:
+  • 🎥 Video (with Scoreboard) : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/5_sec.mp4
+  • 📊 Telemetry JSON          : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/output-JSON/5_sec_base_telemetry.json
+  • 📈 Run Accuracy Report     : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/run-report.md (Updated)
+  • ⏱️  Feature Timing Log      : /home/pce118/Desktop/pickleball-vision-ai/outputs/terminal-5_sec-SK1O8u/timing.csv (Appended)
+================================================================================

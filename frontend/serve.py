@@ -889,6 +889,7 @@ _MOUNTED_DIRS = {
     "/results/": os.path.realpath(os.path.join(ROOT_DIR, "results")),
     "/clips/": os.path.realpath(os.path.join(ROOT_DIR, "clips")),
     "/LOGO/": os.path.realpath(os.path.join(ROOT_DIR, "LOGO")),
+    "/simple/": os.path.realpath(os.path.join(ROOT_DIR, "frontend_simple")),
 }
 _SAFE_TELEMETRY_ROOTS = (
     os.path.realpath(os.path.join(ROOT_DIR, "outputs")),
@@ -945,6 +946,8 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
         for prefix, mount_root in _MOUNTED_DIRS.items():
             if parsed.startswith(prefix):
                 sub = parsed[len(prefix):]
+                if prefix == "/simple/" and (not sub or sub.endswith("/")):
+                    sub = f"{sub}index.html"
                 target = os.path.normpath(os.path.join(mount_root, sub))
                 allowed = _SAFE_TELEMETRY_ROOTS if prefix == "/outputs/" else (mount_root,)
                 if not _is_within(target, allowed):
@@ -1102,6 +1105,12 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
         url_obj = urllib.parse.urlparse(self.path)
         parsed = url_obj.path
         query_params = urllib.parse.parse_qs(url_obj.query)
+
+        if parsed == "/simple":
+            self.send_response(301)
+            self.send_header("Location", "/simple/")
+            self.end_headers()
+            return
 
         if parsed == "/api/score-review":
             clip = query_params.get("clip", [None])[0]
@@ -1698,6 +1707,7 @@ if __name__ == "__main__":
             from pbbase.models.openvino_detector import warm_clip_lab_openvino
 
             warm_clip_lab_openvino(
+                Path(ROOT_DIR) / "clips" / "Rally-0934-ca615.mp4",
                 clip_lab_model_options(ROOT_DIR, None),
                 ball=os.environ.get("PICKVIZ_BALL_BACKEND") == "openvino",
                 players=os.environ.get("PICKVIZ_PLAYER_BACKEND") == "openvino",
@@ -1706,6 +1716,7 @@ if __name__ == "__main__":
         print(" 🏓 PICKVIZ // SAAS & TOURNAMENT UI SERVER")
         print("=" * 72)
         print(f" 🌐 Local Web App : http://localhost:{PORT}")
+        print(f" ⚡ Simple UI     : http://localhost:{PORT}/simple/")
         print(f" 🗄️ Database      : {DB_BACKEND_NAME} ({DB_HOST_INFO})")
         print(f" 🎬 Video Mount   : {os.path.join(ROOT_DIR, 'outputs')}")
         print("=" * 72)
