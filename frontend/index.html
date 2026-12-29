@@ -577,11 +577,16 @@
               <div class="clip-score-grid"><label>Maximum frames<input id="clip-frame-limit" type="number" min="1" step="1" placeholder="Full clip"></label></div>
               <p>A frame limit can shorten the video and score timeline. Leave it blank to analyze the full clip.</p>
             </details>
+            <label class="clip-fresh-choice">
+              <input id="clip-fresh-run" type="checkbox" />
+              <span><strong>Fresh run</strong> Run detection again without using cached detections or saved scores.</span>
+            </label>
             <div class="clip-workbench-actions"><button class="clip-submit" id="clip-pin-run" disabled type="button">Pin &amp; retrack court <span>↗</span></button><button class="clip-secondary" id="clip-reset-pins" type="button">Reset suggested pins</button><button class="clip-secondary" id="clip-run" disabled type="button">Run without saving pins</button><button class="clip-secondary" id="clip-new" type="button">Choose another clip</button></div>
             <p class="clip-footnote">Pin &amp; retrack saves your four corners before processing. Running without saving uses the server’s existing or suggested court geometry.</p>
           </div>
           <div class="clip-card clip-progress" id="clip-progress" hidden aria-live="polite"><div class="clip-orbit" aria-hidden="true"><div class="clip-orbit-ball">✳</div></div><span class="clip-label">ANALYSIS IN PROGRESS</span><h2 id="clip-status">Getting your clip ready</h2><p>We’re preparing your broadcast view. Processing time varies by clip and server.</p><div class="clip-progress-track" role="progressbar" id="clip-progress-bar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="clip-progress-fill"></div></div><div class="clip-progress-meta"><small id="clip-progress-text">Starting…</small><small id="clip-progress-elapsed" class="clip-progress-elapsed" hidden>Elapsed 0:00</small></div></div>
           <div class="clip-card clip-result" id="clip-result" hidden><span class="clip-label">03 / SCOREBOARD</span><h2>Your rally score</h2>
+            <p id="clip-run-label" class="clip-run-label" hidden></p>
             <div class="shot-tools" id="shot-tools" hidden></div>
             <div class="shot-replay">
               <div class="shot-video">

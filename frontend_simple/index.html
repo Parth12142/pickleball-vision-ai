@@ -420,6 +420,10 @@
                 </div>
               </details>
 
+              <label class="clip-fresh-choice">
+                <input id="clip-fresh-run" type="checkbox" />
+                <span><strong>Fresh run</strong> Run detection again without using cached detections or saved scores.</span>
+              </label>
               <div class="primary-action">
                 <button id="clip-analyze" class="btn btn-primary btn-block" type="button" disabled>Analyze clip</button>
               </div>
@@ -463,6 +467,7 @@
                 <h2 id="result-title">Review the result</h2>
               </div>
 
+              <p id="clip-run-label" class="clip-run-label" hidden></p>
               <div class="shot-tools" id="shot-tools" hidden></div>
               <div class="shot-replay">
                 <div class="shot-video">

@@ -105,11 +105,11 @@ function renderProcessingTiming(timing) {
   }
 
   statVal.textContent = timing.total_s != null
-    ? formatDuration(timing.total_s)
+    ? timing.total_s.toFixed(2) + ' s'
     : (timing.last_rerender_s != null ? formatDuration(timing.last_rerender_s) : '—');
 
   $('clip-timing-total').textContent = timing.total_s != null
-    ? formatDuration(timing.total_s)
+    ? timing.total_s.toFixed(2) + ' s'
     : 'Saved run';
 
   const subParts = [];
@@ -721,7 +721,9 @@ async function run(savePins) {
       saved = true;
       updatePins();
     }
-    await postJSON('/api/run-pipeline', { clip, frames, multiscale: false, ...score });
+    await postJSON('/api/run-pipeline', {
+      clip, frames, multiscale: false, fresh_run: $('clip-fresh-run').checked, ...score,
+    });
     showResult(await pollResult());
   } catch (err) {
     stopElapsedTimer();
@@ -809,6 +811,7 @@ $('clip-submit').addEventListener('click', async () => {
     ingestInfo = data.converted_from_webm ? (data.ingest || null) : null;
     ingestWarning = data.quality_warning || null;
     $('clip-frame-limit').value = '';
+    $('clip-fresh-run').checked = false;
     setProgress('Detecting court lines on frame 0…', 50);
     await loadCourt();
     stopElapsedTimer();

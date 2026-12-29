@@ -23,12 +23,16 @@ def test_repeat_detections_are_isolated_by_model_settings_and_exact_pixels():
     result = detector._detect_image(cpu, frame, cfg, predict)
     result[0]["box"][0] = 123
     assert detector._detect_image(cpu, frame.copy(), cfg, predict) == [{"box": [1]}]
+    fresh = SimpleNamespace(backend="openvino", model=model, use_detection_cache=False)
+    assert detector._detect_image(fresh, frame, cfg, predict) == [{"box": [2]}]
+    assert detector._detect_image(fresh, frame, cfg, predict) == [{"box": [3]}]
+    assert detector._detect_image(cpu, frame, cfg, predict) == [{"box": [1]}]
     detector._detect_image(other, frame, cfg, predict)
     detector._detect_image(cpu, frame, ("ball", 0, 640, 0.2), predict)
     frame[0, 0, 0] = 1
     detector._detect_image(cpu, frame, cfg, predict)
-    assert len(calls) == 4
-    assert cpu.cache_hits == 1
+    assert len(calls) == 6
+    assert cpu.cache_hits == 2
 
 
 @pytest.mark.parametrize("end2end", [False, True])

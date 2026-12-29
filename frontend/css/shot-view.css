@@ -1,3 +1,20 @@
+.clip-fresh-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 400 13px/1.5 var(--font-sans, system-ui, sans-serif);
+  cursor: pointer;
+  margin: 8px 0;
+}
+.clip-fresh-choice strong { display: block; font-size: 14px; }
+.clip-fresh-choice input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #214bcd;
+}
+.clip-run-label { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
 .clip-layout:has(#clip-result:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 .clip-layout:has(#clip-result:not([hidden])) .clip-guide { display: none; }
 .clip-column:has(#step-result:not([hidden])) { max-width: none; }
@@ -109,8 +126,19 @@
 }
 .shot-view select { max-width: min(144px, 55%); }
 .shot-view button:hover, .shot-view select:hover { background: #244b56; }
-.shot-view .shot-mode[aria-pressed="true"] { color: var(--shot-a); border-color: var(--shot-a); }
+.shot-view .shot-mode[aria-pressed="true"],
+.shot-view .shot-players[aria-pressed="true"] { color: var(--shot-a); border-color: var(--shot-a); }
 .shot-view :focus-visible { outline: 2px solid #66f4c7; outline-offset: 2px; }
+.shot-inspect {
+  font-size: 12px;
+  color: #dff4fa;
+  background: #132c36;
+  border: 1px solid #2b4a56;
+  border-radius: 7px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
 .shot-scene {
   position: relative;
   background: radial-gradient(ellipse at center, #163540, transparent 72%);
@@ -148,10 +176,23 @@
 .shot-key [data-key="A"]::before { border-color: var(--shot-a); }
 .shot-key [data-key="B"]::before { border-color: var(--shot-b); }
 .shot-key [data-key="bounce"]::before {
-  border: 2px solid currentColor;
+  border: 2px solid var(--shot-a);
   border-radius: 50%;
   width: 8px;
   height: 8px;
+}
+.shot-key [data-key="out"]::before {
+  border: 2px solid #ff7575;
+  background: #ff7575;
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+}
+.shot-key [data-key="contact"]::before {
+  border: 2px solid var(--shot-track);
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
 }
 .shot-key [data-key="filled"]::before { border-top: 2px dashed currentColor; }
 .shot-note { color: #a7bec7; font-size: 12px; margin-top: 8px; }

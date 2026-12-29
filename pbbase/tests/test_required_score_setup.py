@@ -52,7 +52,15 @@ def test_invalid_opening_never_queues_a_job(launch, data):
 def test_explicit_opening_queued_unchanged(launch, fmt, team, side, number):
     post, jobs = launch
     status, _ = post(rally_score=[0, 3], serving_team=team, server_number=number, score_format=fmt)
-    assert status == 202 and jobs == [("game.mp4", None, False, [0, 3], side, number, fmt)]
+    assert status == 202 and jobs == [("game.mp4", None, False, [0, 3], side, number, fmt, False)]
+
+
+def test_fresh_run_must_be_explicit(launch):
+    post, jobs = launch
+    options = dict(rally_score=[0, 0], serving_team="A", server_number=1)
+    assert post(**options, fresh_run="false")[0] == 400 and not jobs
+    assert post(**options, fresh_run=True)[0] == 202
+    assert jobs[0][-1] is True
 
 
 @pytest.mark.parametrize("winner,expected", [("B", "1-0-1"), ("A", "0-0-2"), (None, "0-0-1")])

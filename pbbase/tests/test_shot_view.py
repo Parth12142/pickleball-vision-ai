@@ -150,3 +150,87 @@ def test_legacy_flat_height_or_missing_camera_uses_2d_and_respects_gaps():
         assert point["filled"] and point["z"] is None
     clip["court"]["calibrated"] = False
     assert build_shot_view(clip, [], []) == []
+
+
+def test_height_aware_reprojection_keeps_high_lob_and_rejects_gross_outlier():
+    clip = _clip()
+    camera = calibrator_from_telemetry(clip)
+    for frame, row in enumerate(clip["telemetry_stream"]):
+        x, y, z = 10, 38 - 2 * frame, 8.0
+        px = camera.court_3d_to_pixel(x, y, z)
+        # Normal ~35px ballistic fit residual on a high lob should be preserved.
+        row["ball"].update(court_ft=[x, y], height_ft=z, pixel=[px[0] + 25, px[1] + 25])
+    # Gross outlier (~300px off) must still break the path.
+    clip["telemetry_stream"][8]["ball"]["pixel"] = [10, 20]
+    rally, = build_shot_view(clip, [], [])
+    assert not rally["flat"]
+    assert _ranges(rally) == [(0, 7), (9, 15)]
+
+
+def test_post_bounce_preserves_team_and_computes_line_call_metadata():
+    clip = _clip()
+    camera = calibrator_from_telemetry(clip)
+    for frame, row in enumerate(clip["telemetry_stream"]):
+        x, y, z = 19.5, 16.0 - 1.5 * frame, 2.0
+        row["ball"].update(court_ft=[x, y], height_ft=z, pixel=camera.court_3d_to_pixel(x, y, z))
+    clip["bounces"] = [
+        {"frame_idx": 6, "court_ft": [19.5, 7.0], "speed_mph": 31.4},
+        {"frame_idx": 12, "court_ft": [19.5, -2.0], "speed_mph": 42.0},
+    ]
+    contacts = [{"events": [{"kind": "serve", "frame_idx": 1, "team": "A"}]}]
+    rally, = build_shot_view(clip, contacts, [[0, 15]])
+    assert [p["team"] for p in rally["paths"]] == ["A", "A", "A"]
+    assert _ranges(rally) == [(1, 6), (6, 12), (12, 15)]
+    in_bounce, out_bounce = rally["bounces"]
+    assert in_bounce["in_court"] is True
+    assert in_bounce["margin_in"] == 6.0
+    assert in_bounce["nearest_line"] == "sideline"
+    assert in_bounce["speed"] == 31.4
+    assert out_bounce["in_court"] is False
+    assert out_bounce["margin_in"] == -24.0
+    assert out_bounce["nearest_line"] == "baseline"
+    assert out_bounce["speed"] == 42.0
+
+
+def test_net_crossing_clearance_contacts_speed_and_players():
+    clip = _clip()
+    camera = calibrator_from_telemetry(clip)
+    for frame, row in enumerate(clip["telemetry_stream"]):
+        x, y, z = 10.0, 38.0 - 2.0 * frame, 4.0
+        row["ball"].update(
+            court_ft=[x, y], height_ft=z,
+            pixel=camera.court_3d_to_pixel(x, y, z),
+            speed_mph=28.0 + frame,
+        )
+        row["players"] = [
+            {"id": 1, "slot": "P1", "court_ft": [5.0, 40.0], "side": "near"},
+            {"id": 3, "slot": "P3", "court_ft": [15.0, 4.0], "side": "far"},
+            {"id": 9, "slot": "P9", "court_ft": [99.0, 99.0], "side": "near"},
+        ]
+    contacts = [{"events": [{"kind": "serve", "frame_idx": 1, "team": "A"},
+                            {"kind": "volley", "frame_idx": 12, "team": "B"}]}]
+    rally, = build_shot_view(clip, contacts, [[0, 15]])
+    first_path = rally["paths"][0]
+    assert first_path["peak_height"] == 4.0
+    assert first_path["peak_speed"] == 40.0
+    assert first_path["net_clearance_in"] == 14.0
+    assert len(rally["net_crossings"]) == 1
+    crossing = rally["net_crossings"][0]
+    assert crossing["x"] == 10.0 and crossing["z"] == 4.0 and crossing["clearance_in"] == 14.0
+    assert [c["kind"] for c in rally["contacts"]] == ["serve", "volley"]
+    frame_players = rally["players"]["1"]
+    assert len(frame_players) == 2
+    assert {p["slot"]: p["team"] for p in frame_players} == {"P1": "A", "P3": "B"}
+
+
+def test_xray_slot_allows_concurrent_requests():
+    from frontend import serve
+
+    acquired = [serve.XRAY_SLOT.acquire(blocking=False) for _ in range(4)]
+    try:
+        assert all(acquired)
+        assert not serve.XRAY_SLOT.acquire(blocking=False)
+    finally:
+        for ok in acquired:
+            if ok:
+                serve.XRAY_SLOT.release()

@@ -34,7 +34,7 @@ import time
 import urllib.parse
 from datetime import datetime
 
-PORT = 3000
+PORT = int(os.environ.get("PORT", "3000"))
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
@@ -54,7 +54,7 @@ import pbbase.patch_env
 from sqlalchemy import Column, DateTime, Integer, String, create_engine, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-PORT = 3000
+PORT = int(os.environ.get("PORT", "3000"))
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FRONTEND_DIR = os.path.abspath(os.path.dirname(__file__))
 SECRET_KEY = os.environ.get("PICKLEBALL_SECRET_KEY", "pickleball-vision-ai-secret-key-2026")
@@ -212,7 +212,7 @@ PIPELINE_QUEUE = deque()
 _ACTIVE_JOB_CLIP = None
 _QUEUE_WORKER_THREAD = None
 MAX_QUEUED_JOBS = 16
-XRAY_SLOT = threading.BoundedSemaphore(1)
+XRAY_SLOT = threading.BoundedSemaphore(4)
 PIPELINE_STATUS = {
     "running": False,
     "queued": False,
@@ -575,6 +575,7 @@ def run_pipeline_worker(
     serving_team: str | None = None,
     server_number: int | None = None,
     score_format: str = "doubles",
+    fresh_run: bool = False,
 ):
     global PIPELINE_STATUS
     from pbbase.rules.basic_scoring import score_clip_rallies
@@ -629,7 +630,7 @@ def run_pipeline_worker(
     )
 
     try:
-        if max_frames is None and not multiscale:
+        if not fresh_run and max_frames is None and not multiscale:
             requested_state = {"starting_score": eff_rally_score, "starting_serving_team": serving_team_ab,
                                "starting_server_number": srv_num, "score_format": score_fmt}
             reviewed_clip = matching_review(ROOT_DIR, clip_path, starting_state=requested_state)
@@ -675,6 +676,10 @@ def run_pipeline_worker(
             player_backend=os.environ.get("PICKVIZ_PLAYER_BACKEND", "pytorch"),
             render_minimap=True,
         )
+        if fresh_run:
+            # Detectors belong to this job. The loaded model weights stay warm.
+            pipeline.player_detector.use_detection_cache = False
+            pipeline.ball_detector.use_detection_cache = False
         t_init_s = time.perf_counter() - t_init_start
 
         _update_job_status(
@@ -796,6 +801,7 @@ def run_pipeline_worker(
             "frames_processed": frames_done,
             "processing_fps": round(frames_done / max(0.001, t_total_s), 2),
             "inference_device": summary.get("inference_device"),
+            "fresh_run": fresh_run,
             "detection_cache_hits": sum(getattr(getattr(pipeline, name, None), "cache_hits", 0)
                                         for name in ("player_detector", "ball_detector")),
             "stages": {
@@ -1708,6 +1714,9 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             if max_frames is not None and (type(max_frames) is not int or max_frames < 1):
                 return self.send_json(400, {"ok": False, "error": "frames must be a positive integer or null for the full clip."})
             multiscale = bool(data.get("multiscale", False))
+            fresh_run = data.get("fresh_run", False)
+            if not isinstance(fresh_run, bool):
+                return self.send_json(400, {"ok": False, "error": "fresh_run must be true or false."})
             try:
                 rally_score, serving_team, server_number, score_format = _score_setup(
                     data.get("rally_score"), data.get("serving_team"),
@@ -1719,7 +1728,7 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
             accepted, code, payload = _enqueue_pipeline_job(
                 base,
                 run_pipeline_worker,
-                (base, max_frames, multiscale, rally_score, serving_team, server_number, score_format),
+                (base, max_frames, multiscale, rally_score, serving_team, server_number, score_format, fresh_run),
                 initial_status="Starting analysis...",
                 initial_pct=5,
             )

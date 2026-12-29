@@ -40,6 +40,7 @@ def video_stats(path):
 @pytest.mark.parametrize("options, expected_frames, truncated", [
     ({}, 306, False),
     ({"server_number": 1}, 306, False),
+    ({"fresh_run": True}, 306, False),
     ({"max_frames": 12}, 12, True),
     ({"max_frames": 306}, 306, False),
 ])
@@ -71,6 +72,12 @@ def test_clip_lab_video_length(tmp_path, monkeypatch, options, expected_frames, 
     finally:
         writer.release()
 
+    if options.get("fresh_run"):
+        monkeypatch.setattr(serve, "matching_review", lambda *a, **kw: pytest.fail("Must skip saved reviews"))
+        def fresh_detection(self, *args, **kwargs):
+            assert self.use_detection_cache is False
+            return []
+        monkeypatch.setattr(EmptyDetector, "detect", fresh_detection)
     serve.run_pipeline_worker(clip, rally_score=[0, 0], serving_team="far", **{"server_number": 2, **options})
     assert serve.PIPELINE_STATUS["status"] == "completed", serve.PIPELINE_STATUS["error"]
     assert updates[0]["current_frame"] == updates[0]["total_frames"] == 0
@@ -80,6 +87,8 @@ def test_clip_lab_video_length(tmp_path, monkeypatch, options, expected_frames, 
     assert any(30 < s["progress_pct"] < 65 and 0 < s["current_frame"] < s["total_frames"] == expected_frames
                for s in updates)
     result = serve.PIPELINE_STATUS["result"]
+    assert result["processing_timing"]["fresh_run"] == options.get("fresh_run", False)
+    assert result["processing_timing"]["detection_cache_hits"] == 0
     assert "shot_view" not in result and "xray_time_ms" not in result
     input_count, input_decoded, input_fps = video_stats(source)
     output_count, output_decoded, output_fps = video_stats(tmp_path / "outputs" / clip)

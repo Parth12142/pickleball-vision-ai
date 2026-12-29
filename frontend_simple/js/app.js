@@ -229,7 +229,7 @@ function renderTimingDetails(timing) {
   }
 
   serverStat.textContent = timing.total_s != null
-    ? formatDuration(timing.total_s)
+    ? timing.total_s.toFixed(2) + ' s'
     : (timing.last_rerender_s != null ? formatDuration(timing.last_rerender_s) : '—');
 
   const subParts = [];
@@ -803,7 +803,9 @@ async function runAnalysis(savePins) {
       saved = true;
       updatePins();
     }
-    const enqueued = await postJSON('/api/run-pipeline', { clip, frames, multiscale: false, ...score });
+    const enqueued = await postJSON('/api/run-pipeline', {
+      clip, frames, multiscale: false, fresh_run: $('clip-fresh-run').checked, ...score,
+    });
     if (enqueued.queued) {
       setProgress(enqueued.message || 'Waiting in queue…', 2, { stage: 'Queued', queued: true });
     }
@@ -841,11 +843,11 @@ async function openSavedReviewByName(name) {
 
 window.pickvizOpenSavedReview = openSavedReviewByName;
 
-const requestedReview = new URLSearchParams(location.search).get('review');
-if (requestedReview) {
-  window.pickvizNavigate('clip-lab');
-  openSavedReviewByName(requestedReview);
-}
+const params = new URLSearchParams(location.search);
+const requestedReview = params.get('review');
+const freshByDefault = params.get('fresh') === '1';
+if (requestedReview || freshByDefault) window.pickvizNavigate('clip-lab');
+if (requestedReview) openSavedReviewByName(requestedReview);
 
 // Saved score review loader
 $('clip-open-review').addEventListener('toggle', async () => {
@@ -914,6 +916,7 @@ $('clip-submit').addEventListener('click', async () => {
     ingestInfo = data.converted_from_webm ? (data.ingest || null) : null;
     ingestWarning = data.quality_warning || null;
     $('clip-frame-limit').value = '';
+    $('clip-fresh-run').checked = freshByDefault;
     setProgress('Loading first frame and suggested court corners…', 65, { stage: 'Initializing' });
     await loadCourt();
     clearElapsedTimer();

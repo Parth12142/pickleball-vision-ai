@@ -1040,6 +1040,7 @@ def build_processing_timing(telem, saved):
         ),
         "last_rerender_at": stored.get("last_rerender_at") if stored else None,
         "detection_cache_hits": stored.get("detection_cache_hits", 0) if stored else 0,
+        "fresh_run": bool(stored and stored.get("fresh_run") and not saved.get("reused_review_from")),
         "reused_review_s": (
             round(float(stored["reused_review_s"]), 2)
             if stored and stored.get("reused_review_s") is not None

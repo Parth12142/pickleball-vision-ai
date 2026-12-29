@@ -26,7 +26,8 @@ def _recent_detections(model):
 
 def _detect_image(detector, frame, settings, predict):
     """Reuse only stateless CPU detections. Keep frames and tracker state out of the cache."""
-    if getattr(detector, "backend", None) != "openvino" or frame.dtype != np.uint8:
+    if (not getattr(detector, "use_detection_cache", True)
+            or getattr(detector, "backend", None) != "openvino" or frame.dtype != np.uint8):
         return predict()
     cache, lock = _recent_detections(detector.model)
     key = (settings, frame.shape, sha256(np.ascontiguousarray(frame)).digest())
