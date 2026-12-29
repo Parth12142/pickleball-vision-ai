@@ -1,0 +1,164 @@
+{
+  "step6_g01_outdoor_shadowed_24fps.mp4": {
+    "before": {
+      "counts": {
+        "labeled": 1,
+        "detected": 1,
+        "matched": 0,
+        "missed": 0,
+        "duplicated": 0,
+        "merged": 0,
+        "outcomes": 1,
+        "unmatched": 1,
+        "extra_calls": 0
+      },
+      "labels": [
+        [
+          43,
+          156,
+          "B",
+          "UNRETURNED_WINNER"
+        ]
+      ],
+      "rows": [
+        {
+          "frame_idx": 195,
+          "winner_team": null,
+          "rally_window": [
+            0,
+            195
+          ],
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "hypotheses": []
+        }
+      ]
+    },
+    "after": {
+      "counts": {
+        "labeled": 1,
+        "detected": 1,
+        "matched": 0,
+        "missed": 0,
+        "duplicated": 0,
+        "merged": 0,
+        "outcomes": 1,
+        "unmatched": 1,
+        "extra_calls": 0
+      },
+      "labels": [
+        [
+          43,
+          156,
+          "B",
+          "UNRETURNED_WINNER"
+        ]
+      ],
+      "rows": [
+        {
+          "frame_idx": 152,
+          "winner_team": null,
+          "rally_window": [
+            0,
+            152
+          ],
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: ball tracked beyond a court line, but the landing was unclear",
+          "tracking_window": [
+            0,
+            195
+          ],
+          "hypotheses": []
+        }
+      ]
+    }
+  },
+  "step6_g06_indoor_gym_30fps.mp4": {
+    "before": {
+      "counts": {
+        "labeled": 1,
+        "detected": 1,
+        "matched": 0,
+        "missed": 0,
+        "duplicated": 0,
+        "merged": 0,
+        "outcomes": 1,
+        "unmatched": 1,
+        "extra_calls": 0
+      },
+      "labels": [
+        [
+          180,
+          321,
+          "A",
+          "NET_FAULT"
+        ]
+      ],
+      "rows": [
+        {
+          "frame_idx": 358,
+          "winner_team": null,
+          "rally_window": [
+            0,
+            358
+          ],
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "hypotheses": [
+            {
+              "frame_idx": 283,
+              "winner_team": "B",
+              "reason": "NET_FAULT",
+              "basis": "no sustained near-net stall at the decision (candidate f283, window f0\u2013358, confidence 0.40)",
+              "verified": false,
+              "actionable": true
+            }
+          ]
+        }
+      ]
+    },
+    "after": {
+      "counts": {
+        "labeled": 1,
+        "detected": 1,
+        "matched": 0,
+        "missed": 0,
+        "duplicated": 0,
+        "merged": 0,
+        "outcomes": 1,
+        "unmatched": 1,
+        "extra_calls": 0
+      },
+      "labels": [
+        [
+          180,
+          321,
+          "A",
+          "NET_FAULT"
+        ]
+      ],
+      "rows": [
+        {
+          "frame_idx": 358,
+          "winner_team": null,
+          "rally_window": [
+            0,
+            358
+          ],
+          "fault_type": "REVIEW",
+          "reason": "REVIEW: rally ending could not be determined",
+          "hypotheses": [
+            {
+              "frame_idx": 283,
+              "winner_team": "B",
+              "reason": "NET_FAULT",
+              "basis": "no sustained near-net stall at the decision (candidate f283, window f0\u2013358, confidence 0.40)",
+              "verified": false,
+              "actionable": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
