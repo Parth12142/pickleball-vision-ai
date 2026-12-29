@@ -3,7 +3,10 @@
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import time
 
@@ -51,7 +54,7 @@ def load_review(root, clip):
     raw = report.read_bytes()
     saved = json.loads(raw)
     if saved.get("score_source") == "reviewed_broadcast":
-        raise ValueError("This clip uses broadcast score snapshots.")
+        raise ValueError("This older review used source scores. Analyze the original clip again to score its rallies.")
     if Path(saved.get("video_path") or clip).name != clip:
         raise ValueError("The saved review belongs to a different clip.")
     telem = json.loads(telemetry.read_text())
@@ -825,21 +828,51 @@ _NON_LIVE_PLAY_STATES = frozenset({
 })
 
 
+@contextmanager
+def _broadcast_writer(output, telem, fps, width, height, frame_times):
+    """Stream known constant-rate uploads to H.264 while overlays are drawn."""
+    ffmpeg = shutil.which("ffmpeg")
+    constant = (telem.get("variable_frame_rate") is False
+                and all(row["frame_idx"] == i for i, row in enumerate(telem["telemetry_stream"])))
+    with tempfile.TemporaryDirectory(dir=Path(output).parent) as tmp:
+        encoded = Path(tmp) / "broadcast.mp4"
+        if ffmpeg and constant and width % 2 == height % 2 == 0:
+            command = [
+                ffmpeg, "-nostdin", "-v", "error", "-f", "rawvideo", "-pixel_format", "bgr24",
+                "-video_size", f"{width}x{height}", "-framerate", str(fps), "-i", "pipe:0",
+                "-an", "-c:v", "libx264", "-threads", "4", "-crf", "18", "-preset", "veryfast",
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(encoded),
+            ]
+            with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
+                yield process.stdin.write
+            if process.returncode:
+                raise RuntimeError("Could not encode the scored video.")
+        else:
+            # Older reviews may have no timing metadata. Preserve decoded timestamps.
+            raw = Path(tmp) / "raw.mp4"
+            writer = cv2.VideoWriter(str(raw), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+            if not writer.isOpened():
+                raise RuntimeError("Could not initialize the broadcast video writer.")
+            try:
+                yield writer.write
+            finally:
+                writer.release()
+            times = frame_times if has_variable_timing(frame_times, fps) else None
+            encode_h264(str(raw), str(encoded), timestamps=times)
+        os.replace(encoded, output)
+
+
 def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=None, on_source_frame=None):
     """Recreate the broadcast with the existing renderer and saved frame observations."""
     capture = cv2.VideoCapture(str(source))
-    writer = None
     try:
         if not capture.isOpened():
             raise RuntimeError("Could not open the saved source clip.")
         fps = capture.get(cv2.CAP_PROP_FPS) or float(telem.get("fps") or 30)
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        with tempfile.TemporaryDirectory(dir=Path(output).parent) as tmp:
-            raw = Path(tmp) / "raw.mp4"
-            writer = cv2.VideoWriter(str(raw), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
-            if not writer.isOpened():
-                raise RuntimeError("Could not initialize the broadcast video writer.")
+        frame_times = []
+        with _broadcast_writer(output, telem, fps, width, height, frame_times) as write_frame:
             corners = [tuple(pt) for pt in telem.get("court", {}).get("corners_px", [])]
             calibrator = CourtCalibrator(corners_px=corners if len(corners) == 4 else None)
             if len(corners) == 4 and not calibrator.result.calibrated:
@@ -852,7 +885,6 @@ def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=No
                                          minimap_depth_calibrated=telem.get("court", {}).get("pose_calibrated"))
             source_frame = -1
             source_time = None
-            frame_times = []
             for rec, rule in zip(stream, frame_rules, strict=True):
                 target = int(rec["frame_idx"])
                 while source_frame < target:
@@ -866,21 +898,14 @@ def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=No
                     on_source_frame(target, frame)
                 # Suppress dead-ball toss-back and pre-serve dribble bounce overlays outside live play.
                 bounce_ev = None if rule.get("play_state") in _NON_LIVE_PLAY_STATES else bounces.get(target)
-                writer.write(animator.render_frame(
+                write_frame(animator.render_frame(
                     frame=frame, frame_idx=target, players=rec.get("players", []),
                     ball=rec.get("ball"), bounce_event=bounce_ev, rule_frame=rule,
                     timestamp_s=rec.get("timestamp_s", source_time),
                 ))
                 if on_progress:
                     on_progress(len(frame_times), len(stream))
-            writer.release()
-            if has_variable_timing(frame_times, fps):
-                encode_h264(str(raw), str(output), timestamps=frame_times)
-            else:
-                encode_h264(str(raw), str(output))
     finally:
-        if writer is not None:
-            writer.release()
         capture.release()
 
 
@@ -920,7 +945,7 @@ def build_processing_timing(telem, saved):
         raw_items = [
             ("ball", "Ball detection & tracking", float(stages.get("ball_s") or 0.0), ms_map.get("ball")),
             ("players", "Player detection & tracking", float(stages.get("players_s") or 0.0), ms_map.get("players")),
-            ("bounce_3d", "Bounce & 3D trajectory", float(stages.get("bounce_3d_s") or 0.0), None),
+            ("bounce_3d", "Bounce & 3D contact checks", float(stages.get("bounce_3d_s") or 0.0), None),
             ("scoring", "Rally scoring & rules", float(stages.get("scoring_s") or 0.0), None),
             ("render", "Broadcast video render", float(stages.get("render_s") or 0.0), None),
             ("court", "Court calibration", float(stages.get("court_s") or 0.0), ms_map.get("court")),
@@ -964,7 +989,7 @@ def build_processing_timing(telem, saved):
         raw_items = [
             ("ball", "Ball detection & tracking", ball_s, stage_ms.get("ball_ms")),
             ("players", "Player detection & tracking", players_s, stage_ms.get("player_ms")),
-            ("bounce_3d", "Bounce & 3D trajectory", bounce_3d_s, None),
+            ("bounce_3d", "Bounce & 3D contact checks", bounce_3d_s, None),
             ("court", "Court calibration", court_s, stage_ms.get("court_ms")),
         ]
         if render_s > 0.01:
@@ -1014,6 +1039,7 @@ def build_processing_timing(telem, saved):
             else None
         ),
         "last_rerender_at": stored.get("last_rerender_at") if stored else None,
+        "detection_cache_hits": stored.get("detection_cache_hits", 0) if stored else 0,
         "reused_review_s": (
             round(float(stored["reused_review_s"]), 2)
             if stored and stored.get("reused_review_s") is not None
@@ -1024,12 +1050,7 @@ def build_processing_timing(telem, saved):
     }
 
 
-def result_for(root, clip, telem, saved, revision, frames=None):
-    source, telemetry, report, video = paths_for(root, clip)
-    stream = telem["telemetry_stream"]
-    state = starting_state(saved)
-    events = editable_events(saved)
-    no_rally = not events and no_rally_detected(telem)
+def _review_windows(stream, saved, events):
     # Decisions include the final live-play span, which can differ from the
     # full track and from the frame where the reviewer needs to inspect a call.
     rally_windows = {}
@@ -1044,7 +1065,6 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                      (frame > window[1] and frame <= stream[-1]["frame_idx"]
                       and tracking in ([window[0], frame], (window[0], frame))))):
             rally_windows[frame] = window
-    pending = {event["frame_idx"] for event in events if event["winner_team"] is None}
     predicted_windows = rally_windows.copy()
     for event in events:
         frame = event["frame_idx"]
@@ -1054,6 +1074,35 @@ def result_for(root, clip, telem, saved, revision, frames=None):
             rally_windows[frame] = window
         elif origin != frame:
             rally_windows.pop(frame, None)
+    return rally_windows
+
+
+def xray_for(root, clip, telem, saved):
+    """Build a replay from the completed analysis without rerunning or editing scores."""
+    from frontend.shot_view import build_shot_view
+
+    reviewed = saved.get("reviewed_shot_view")
+    if reviewed:
+        _, _, _, video = paths_for(root, clip)
+        camera_video = video.with_name(f"{video.stem}_reviewed.mp4")
+        return {"shot_view": reviewed,
+                "reviewed_preview_url": f"/outputs/{camera_video.name}" if camera_video.is_file() else None}
+
+    events = editable_events(saved)
+    spans = _review_windows(telem["telemetry_stream"], saved, events)
+    windows = [spans[e["frame_idx"]] for e in events if e["frame_idx"] in spans]
+    display = with_replayed_bounces(telem, saved)
+    return {"shot_view": build_shot_view(display, saved.get("rally_contacts") or [], windows)}
+
+
+def result_for(root, clip, telem, saved, revision, frames=None):
+    source, telemetry, report, video = paths_for(root, clip)
+    stream = telem["telemetry_stream"]
+    state = starting_state(saved)
+    events = editable_events(saved)
+    no_rally = not events and no_rally_detected(telem)
+    rally_windows = _review_windows(stream, saved, events)
+    pending = {event["frame_idx"] for event in events if event["winner_team"] is None}
     review_details = {}
     if pending:
         for event in score_decisions(telem):
@@ -1141,12 +1190,15 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                       "fault_type": reason if reason in REASONS else reasons.get(key)})
     final = frames[-1] if frames else {}
     score_call = NO_RALLY_LABEL if no_rally else visible_score_call(final)
+    display = with_replayed_bounces(telem, saved)
+    reviewed = saved.get("reviewed_shot_view")
+    bounce_count = (sum(len(rally["bounces"]) for rally in reviewed) if reviewed else
+                    sum(b.get("is_ground_bounce", True) for b in display.get("bounces", [])))
     return {
         "clip": clip, "frames_processed": len(stream),
         "max_frames": telem.get("max_frames"), "truncated": telem.get("truncated", False),
         "ball_detect_pct": telem.get("ball_detection_rate_pct"),
-        "bounces_detected": sum(b.get("is_ground_bounce", True)
-                                for b in with_replayed_bounces(telem, saved).get("bounces", [])),
+        "bounces_detected": bounce_count,
         "score_call": score_call,
         "score_pending_review": bool(final.get("score_pending_review")),
         "processing_timing": build_processing_timing(telem, saved),

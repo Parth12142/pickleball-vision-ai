@@ -1,5 +1,6 @@
 import { bindScoreSetup } from './score-setup.js';
-import { jumpToCall, setBoardInert, showRallyCalls } from './rally-calls.js';
+import { frameAtPlayhead, jumpToCall, setBoardInert, showRallyCalls } from './rally-calls.js';
+import { clearShotView, setupShotView } from '/js/shot-view.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -84,6 +85,7 @@ function showError(message = '') {
 }
 
 function showStep(id) {
+  if (id !== 'step-result') clearShotView();
   for (const sectionId of ['step-upload', 'step-setup', 'step-progress', 'step-result']) {
     $(sectionId).hidden = sectionId !== id;
   }
@@ -298,6 +300,9 @@ function renderTimingDetails(timing) {
 
   const noteEl = $('clip-timing-note');
   const notes = [];
+  if (timing.detection_cache_hits) {
+    notes.push(`Reused model results for ${timing.detection_cache_hits} matching images, including crops.`);
+  }
   if (timing.reused_review_s != null) {
     notes.push(`Restored from saved review in ${formatDuration(timing.reused_review_s)}. Original stage timings shown above.`);
   } else if (timing.partial && features.length) {
@@ -758,11 +763,13 @@ function showResult(result, { preserveElapsed = false } = {}) {
 
   showStep('step-result');
   showScoreReview(noRally ? null : result.review);
+  setupShotView(result, jumpToCall, frameAtPlayhead, formatDuration);
   if (!noRally && !result.review) {
     getSavedReview(result.clip).then((savedResult) => {
       if (clip === result.clip) {
         if (savedResult.processing_timing) renderTimingDetails(savedResult.processing_timing);
         showScoreReview(savedResult.review);
+        setupShotView(savedResult, jumpToCall, frameAtPlayhead, formatDuration);
       }
     }).catch((err) => {
       if (clip === result.clip) showError(err.message);
@@ -833,6 +840,12 @@ async function openSavedReviewByName(name) {
 }
 
 window.pickvizOpenSavedReview = openSavedReviewByName;
+
+const requestedReview = new URLSearchParams(location.search).get('review');
+if (requestedReview) {
+  window.pickvizNavigate('clip-lab');
+  openSavedReviewByName(requestedReview);
+}
 
 // Saved score review loader
 $('clip-open-review').addEventListener('toggle', async () => {

@@ -1,5 +1,6 @@
 import {bindScoreSetup} from './score-setup.js';
-import {jumpToCall, setBoardInert, showRallyCalls} from './rally-calls.js';
+import {frameAtPlayhead, jumpToCall, setBoardInert, showRallyCalls} from './rally-calls.js';
+import {clearShotView, setupShotView} from './shot-view.js';
 
 const $ = (id) => document.getElementById(id);
 const input = $('clip-file');
@@ -184,6 +185,9 @@ function renderProcessingTiming(timing) {
 
   const noteEl = $('clip-timing-note');
   const notes = [];
+  if (timing.detection_cache_hits) {
+    notes.push(`Reused model results for ${timing.detection_cache_hits} matching images, including crops.`);
+  }
   if (timing.reused_review_s != null) {
     notes.push(`Restored from saved review in ${formatDuration(timing.reused_review_s)} (original analysis breakdown shown above).`);
   } else if (timing.partial && features.length) {
@@ -236,7 +240,7 @@ function renderPreflight(preflight) {
   const title = document.createElement('strong');
   title.textContent = isWarn
     ? 'Framing & camera check — review before running'
-    : 'Framing check passed · steady camera & court in view';
+    : 'Framing check passed · confirm all four court corners';
   nodes.push(title);
   if (warnings.length || tips.length) {
     const list = document.createElement('ul');
@@ -252,6 +256,7 @@ function renderPreflight(preflight) {
 }
 
 function showPanel(id) {
+  if (id !== 'clip-result') clearShotView();
   for (const panel of ['clip-upload-card', 'clip-workbench', 'clip-progress', 'clip-result']) {
     $(panel).hidden = panel !== id;
   }
@@ -679,11 +684,13 @@ function showResult(result) {
     : 'No terminal rally fault/winner was inferred within this clip window. Review the broadcast and score report.';
   showPanel('clip-result');
   showScoreReview(noRally ? null : result.review);
+  setupShotView(result, jumpToCall, frameAtPlayhead, formatDuration);
   if (!noRally && !result.review) {
     getSavedReview(result.clip).then(savedResult => {
       if (clip === result.clip) {
         if (savedResult.processing_timing) renderProcessingTiming(savedResult.processing_timing);
         showScoreReview(savedResult.review);
+        setupShotView(savedResult, jumpToCall, frameAtPlayhead, formatDuration);
       }
     }).catch(err => { if (clip === result.clip) showError(err.message); });
   }

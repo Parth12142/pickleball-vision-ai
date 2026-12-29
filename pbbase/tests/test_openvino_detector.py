@@ -2,9 +2,33 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
+import numpy as np
 import pytest
 
 from pbbase.models import detector, openvino_detector
+
+
+def test_repeat_detections_are_isolated_by_model_settings_and_exact_pixels():
+    model = object()
+    cpu = SimpleNamespace(backend="openvino", model=model)
+    other = SimpleNamespace(backend="openvino", model=object())
+    frame = np.zeros((16, 32, 3), dtype=np.uint8)[:, ::2]
+    cfg = ("ball", 0, 640, 0.1)
+    calls = []
+
+    def predict():
+        calls.append(1)
+        return [{"box": [len(calls)]}]
+
+    result = detector._detect_image(cpu, frame, cfg, predict)
+    result[0]["box"][0] = 123
+    assert detector._detect_image(cpu, frame.copy(), cfg, predict) == [{"box": [1]}]
+    detector._detect_image(other, frame, cfg, predict)
+    detector._detect_image(cpu, frame, ("ball", 0, 640, 0.2), predict)
+    frame[0, 0, 0] = 1
+    detector._detect_image(cpu, frame, cfg, predict)
+    assert len(calls) == 4
+    assert cpu.cache_hits == 1
 
 
 @pytest.mark.parametrize("end2end", [False, True])

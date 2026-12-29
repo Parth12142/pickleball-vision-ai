@@ -9,6 +9,7 @@ from pbbase.rules.dead_ball_watchdog import (
     resolve_dead_ball_outcome,
 )
 from pbbase.rules.rally_state_machine import build_rally_state_timeline
+from pbbase.rules.rally_boundaries import refine_unresolved_windows
 from pbbase.rules.score_timeline import apply_score_timeline
 from frontend import clip_score_review as lab
 
@@ -106,6 +107,18 @@ def _make_net_drop_roll_clip(fps=24):
     }
     frames = {r["frame_idx"]: r for r in stream}
     return telem, frames, contacts
+
+
+def test_review_window_trims_a_dead_ball_without_awarding_a_point():
+    telem, frames, contacts = _make_net_drop_roll_clip()
+    window = (0, 135)
+    dead = detect_dead_ball_stall(telem, window, frames, contacts, 24, projection=NET_PROJ)
+    row = dict(frame_idx=135, rally_window=window, winner_team=None, fault_type="REVIEW")
+    refine_unresolved_windows([row], telem, frames, 24, projection=NET_PROJ)
+    assert row["frame_idx"] == dead["dead_start"]
+    assert row["rally_window"] == (0, dead["dead_start"])
+    assert row["tracking_window"] == window
+    assert row["winner_team"] is None and row["fault_type"] == "REVIEW"
 
 
 def test_watchdog_detects_net_drop_sideways_roll_and_switches_hud_to_dead_ball():

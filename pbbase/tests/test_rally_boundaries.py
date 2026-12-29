@@ -163,6 +163,28 @@ def test_supported_ending_shortens_both_cards_without_resolving_the_opening():
     assert all(d["tracking_window"] == (3, 110) and d["rally_window"] == (3, 85) for d in result)
 
 
+@pytest.mark.parametrize("later_evidence", ["background", "return", "new_hit", "same_track", "camera_cut"])
+def test_review_trims_a_detached_background_track_after_baseline_exit(later_evidence):
+    frames = {f: dict(frame_idx=f) for f in range(71)}
+    for f in range(30, 41):
+        frames[f]["ball"] = dict(pixel=[120, 140+2*f], court_ft=[10, 34+1.2*(f-30)],
+                                 height_ft=0.5, track_id=1)
+    for f in range(64, 71):
+        y = 2 if later_evidence == "return" else -2
+        frames[f]["ball"] = dict(pixel=[170, 90], court_ft=[10, y], height_ft=0.5,
+                                 track_id=1 if later_evidence == "same_track" else 2)
+    if later_evidence == "camera_cut":
+        frames[58]["camera_cut"] = True
+    contacts = ([dict(frame_idx=64, kind="paddle_hit", team="B", verified=True)]
+                if later_evidence == "new_hit" else [])
+    telem = dict(court=dict(calibrated=True), telemetry_stream=list(frames.values()),
+                 contact_timeline=contacts, bounces=[dict(frame_idx=30, court_ft=[10, 34])])
+    row = dict(frame_idx=70, rally_window=(0, 70), winner_team=None, fault_type="REVIEW")
+    boundaries.refine_unresolved_windows([row], telem, frames, 30)
+    assert row["rally_window"] == ((0, 40) if later_evidence == "background" else (0, 70))
+    assert row["winner_team"] is None
+
+
 @pytest.mark.parametrize("case", ["near", "far", "unseen", "held", "reversal", "missing", "slow", "jump"])
 def test_visible_return_survives_depth_jump_and_track_change(case):
     from pbbase.rules.rally_restart import _incoming_image_flight

@@ -279,24 +279,8 @@ and annotated video. Leave the frame limit blank. Edited or re-encoded videos, a
 starting state start a fresh analysis. **Open a saved score review** also opens
 the corrected video directly.
 
-If a video already contains a readable broadcast scoreboard, reviewed score
-snapshots can reproduce its visible values without guessing a server number:
-
-```bash
-python run_base.py --clip clips/match_hd_1min.mp4 \
-  --score-snapshots clips/match_hd_1min_score_snapshots.json
-```
-
-Each snapshot has a zero-based `frame_idx` and `score: [near, far]`. The
-supplied snapshots for this clip were manually transcribed from its broadcast;
-this is not automatic scoreboard recognition. The source scoreboard can update
-a few seconds after a rally ends. To rerender after processing without rerunning
-ball and player detection, use:
-
-```bash
-python scripts/render_broadcast_animation.py --clips match_hd_1min \
-  --use-existing-events --score-snapshots clips/match_hd_1min_score_snapshots.json
-```
+PickViz updates its scoreboard from detected rally outcomes at their decision
+frames. For a clip that starts mid-game, enter the opening score and serve once.
 
 For multiple reviewed rallies, create a JSON file in chronological order:
 

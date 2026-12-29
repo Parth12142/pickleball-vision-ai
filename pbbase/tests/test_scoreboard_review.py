@@ -48,10 +48,11 @@ class ScoreboardReviewTests(unittest.TestCase):
                              [{'frame_idx': 0, 'winner_team': None, 'reason': UNKNOWN_START_REASON}])
         self.assertIn('?-?', self.labels(frames[0]))
 
-    def test_reviewed_source_score_is_labeled(self):
+    def test_legacy_broadcast_score_stays_out_of_the_scoreboard(self):
         labels = self.labels({'score_unverified': True, 'rally_score': [5, 6], 'score_source': 'reviewed_broadcast'})
-        self.assertIn('SOURCE SCORE', labels)
-        self.assertIn('5-6', labels)
+        self.assertIn('SCORE REVIEW', labels)
+        self.assertIn('?-?', labels)
+        self.assertNotIn('5-6', labels)
         self.assertNotIn('POINT!', labels)
 
     def test_illustrative_server_number_is_labeled(self):

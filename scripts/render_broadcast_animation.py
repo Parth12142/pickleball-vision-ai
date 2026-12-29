@@ -28,7 +28,6 @@ if PROJECT_ROOT not in sys.path:
 from pbbase.court.broadcast_fx import BroadcastAnimator
 from pbbase.court.homography import CourtCalibrator
 from pbbase.rules import MatchScoreTracker
-from pbbase.rules.score_timeline import apply_observed_score_timeline
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
 
 
@@ -132,7 +131,6 @@ def render_broadcast_video(
     serving_team: Optional[str] = None,
     server_number: Optional[int] = None,
     display_server_number: Optional[int] = None,
-    score_snapshots: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     with open(telemetry_path, "r") as f:
         telem = json.load(f)
@@ -178,11 +176,8 @@ def render_broadcast_video(
     for rule in frame_rules:
         rule["score_unverified"] = True
         rule["two_bounce_verified"] = False
-    if score_snapshots is not None:
-        apply_observed_score_timeline(frame_rules, score_snapshots)
-    else:
-        apply_confirmed_score(frame_rules, rally_score, scoring, winner, outcome_frame,
-                              serving_team, server_number)
+    apply_confirmed_score(frame_rules, rally_score, scoring, winner, outcome_frame,
+                          serving_team, server_number)
     if display_server_number is not None:
         for rule in frame_rules:
             rule["display_server_number"] = display_server_number
@@ -238,7 +233,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Render Savitzky-Golay Broadcast Animation + Scoreboard Videos")
     parser.add_argument("--clips", nargs="+", default=["match1", "match2", "match_mlp", "cut", "screencast"], help="Clip names to render")
     parser.add_argument("--out-video", help="Output path when rendering a single clip")
-    parser.add_argument("--score-snapshots", help="JSON array of reviewed source scoreboard snapshots")
     parser.add_argument("--rally-score", "--starting-score", nargs=2, type=int, metavar=("NEAR", "FAR"),
                         help="Confirmed starting score (near team, far team)")
     parser.add_argument("--use-existing-events", action="store_true",
@@ -252,14 +246,6 @@ if __name__ == "__main__":
                         help="Show an illustrative server number on a rally-scoring overlay")
     parser.add_argument("--outcome-frame", type=int, help="Confirmed frame when the rally ended (default: final frame)")
     args = parser.parse_args()
-    if args.score_snapshots and (len(args.clips) != 1 or args.rally_score is not None or args.winner or args.serving_team or args.server_number):
-        parser.error("--score-snapshots requires one clip and cannot be combined with score or winner overrides")
-    score_snapshots = None
-    if args.score_snapshots:
-        with open(args.score_snapshots, encoding="utf-8") as src:
-            score_snapshots = json.load(src)
-        if not isinstance(score_snapshots, list) or not all(isinstance(e, dict) for e in score_snapshots):
-            parser.error("--score-snapshots must contain a JSON array of snapshot objects")
     if args.out_video and len(args.clips) != 1:
         parser.error("--out-video requires exactly one clip")
     if args.rally_score is not None and (len(args.clips) != 1 or min(args.rally_score) < 0):
@@ -309,7 +295,6 @@ if __name__ == "__main__":
                 serving_team=args.serving_team,
                 server_number=args.server_number,
                 display_server_number=args.display_server_number,
-                score_snapshots=score_snapshots,
             )
         )
     print(json.dumps(results, indent=2))

@@ -2,9 +2,13 @@
 detector.py - Neural Model Inference Wrappers for Players and Ball.
 Provides pure spatial perception without scoring or foul rules.
 """
+from collections import OrderedDict
+from copy import deepcopy
 from functools import lru_cache
+from hashlib import sha256
 import os
 from pathlib import Path
+from threading import Lock
 from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
 import torch
@@ -12,6 +16,33 @@ from ultralytics import YOLO
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+
+@lru_cache(maxsize=2)
+def _recent_detections(model):
+    # The model loader replaces the instance when checkpoint or device changes.
+    return OrderedDict(), Lock()
+
+
+def _detect_image(detector, frame, settings, predict):
+    """Reuse only stateless CPU detections. Keep frames and tracker state out of the cache."""
+    if getattr(detector, "backend", None) != "openvino" or frame.dtype != np.uint8:
+        return predict()
+    cache, lock = _recent_detections(detector.model)
+    key = (settings, frame.shape, sha256(np.ascontiguousarray(frame)).digest())
+    with lock:
+        if key in cache:
+            cache.move_to_end(key)
+            detector.cache_hits = getattr(detector, "cache_hits", 0) + 1
+            return deepcopy(cache[key])
+    result = predict()
+    # Cap memory even for an unusually crowded image.
+    if len(result) <= 32:
+        with lock:
+            cache[key] = deepcopy(result)
+            if len(cache) > 2048:
+                cache.popitem(last=False)
+    return result
 
 
 def is_cuda_device(device) -> bool:
@@ -111,6 +142,10 @@ class PlayerDetector:
         Runs person detection (class 0).
         Returns list of dicts: {"box": [x1, y1, x2, y2], "conf": float, "foot_px": (cx, y2)}
         """
+        return _detect_image(self, frame, ("players", imgsz, self.conf_thresh),
+                             lambda: self._detect_players(frame, imgsz))
+
+    def _detect_players(self, frame, imgsz):
         predict_kwargs: Dict[str, Any] = {
             "predictor": self._predictor,
             "classes": [0],  # class 0 = person in COCO / player
@@ -310,6 +345,10 @@ class BallDetector:
 
     def _predict_frame(self, img: np.ndarray, imgsz: int, conf_thresh: float) -> List[Dict[str, Any]]:
         """Internal runner for single frame/patch prediction with resolution-adaptive physical filtering."""
+        return _detect_image(self, img, ("ball", self.ball_class_id, imgsz, conf_thresh),
+                             lambda: self._detect_ball(img, imgsz, conf_thresh))
+
+    def _detect_ball(self, img, imgsz, conf_thresh):
         predict_kwargs: Dict[str, Any] = {
             "predictor": self._predictor,
             "classes": [self.ball_class_id],

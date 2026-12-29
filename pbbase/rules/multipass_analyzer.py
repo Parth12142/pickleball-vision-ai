@@ -20,6 +20,7 @@ from pbbase.rules.decision_arbitrator import evaluate_ending_hypotheses, score_d
 from pbbase.rules.general_scoring import observed_positions
 from pbbase.rules.match_tracker import _resolve_fps
 from pbbase.rules.net_recovery import net_projection
+from pbbase.rules.rally_boundaries import refine_unresolved_windows
 from pbbase.rules.rally_state_machine import build_rally_state_timeline
 from pbbase.tracking.physics_3d import (
     calibrator_from_telemetry,
@@ -213,6 +214,7 @@ class MultiPassRallyAnalyzer:
 
         # Pass 6: Build 12-state rally lifecycle timeline and summary telemetry
         t_state_0 = time.perf_counter()
+        refine_unresolved_windows(enriched, telemetry, frames, fps, projection=projection)
         state_timeline = build_rally_state_timeline(telemetry, enriched, fps=fps)
         t_state_s = time.perf_counter() - t_state_0
 

@@ -1,5 +1,5 @@
 import unittest
-from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline
+from pbbase.rules.score_timeline import apply_score_timeline
 from pbbase.rules.match_tracker import MatchScoreTracker
 from pbbase.tests.test_week4_day3 import _make_stream_template
 
@@ -78,22 +78,6 @@ class ScoreTimelineTests(unittest.TestCase):
                        [{'frame_idx': 3, 'winner_team': 'C'}]):
             with self.subTest(events=events), self.assertRaises(ValueError):
                 apply_score_timeline(self.frames(), [0, 0], 'A', 2, 'doubles', events)
-
-    def test_observed_scores_do_not_guess_server_or_winner(self):
-        frames = self.frames()
-        audit = apply_observed_score_timeline(frames, [
-            {'frame_idx': 0, 'score': [4, 6]}, {'frame_idx': 5, 'score': [5, 6]}])
-        self.assertEqual(frames[4]['rally_score'], [4, 6])
-        self.assertEqual(frames[5]['rally_score'], [5, 6])
-        self.assertEqual(frames[5]['score_source'], 'reviewed_broadcast')
-        self.assertTrue(frames[5]['score_unverified'])
-        self.assertFalse(frames[5]['two_bounce_verified'])
-        self.assertNotIn('rally_winner', frames[5])
-        self.assertEqual(len(audit), 2)
-
-    def test_observed_score_rejects_invalid_snapshot(self):
-        with self.assertRaises(ValueError):
-            apply_observed_score_timeline(self.frames(), [{'frame_idx': 5, 'score': [1, -1]}])
 
     def test_single_player_per_side_does_not_crash(self):
         data = _make_stream_template(5)

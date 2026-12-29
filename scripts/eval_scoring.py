@@ -219,54 +219,8 @@ def expected_score(start, serving, number, fmt, rallies):
     return score, serving, number
 
 
-def measure_overlay(labels, entry, predictions, overlay):
-    """Compare graphic increments to labeled points and simulate strict agreement."""
-    expected = []
-    start, serving, fmt = (entry[key] for key in ("starting_score", "starting_serving_team", "score_format"))
-    number = entry["starting_server_number"] if fmt == "doubles" else None
-    if overlay["has_overlay"]:
-        if start is None or not serving or not fmt or (fmt == "doubles" and number not in (1, 2)):
-            return None
-        score = start
-        for label in labels:
-            next_state = expected_score(score, serving, number, fmt, [label])
-            if next_state is None:
-                return None
-            new_score, serving, number = next_state
-            if new_score != score:
-                expected.append(label)
-            score = new_score
-
-    fps = overlay["fps"]
-    events = overlay["events"] if overlay["has_overlay"] else []
-
-    def graphic_delay(label, event):
-        delay = event["frame_idx"] - label["end_frame"]
-        return delay if 0 <= delay <= 4 * fps else None
-
-    point_pairs = pair_ordered(expected, events, graphic_delay)
-    team_correct = sum(expected[i]["winner_team"] == events[j]["team"] for i, j in point_pairs)
-
-    def agreement_delay(call, event):
-        if call["winner_team"] == event["team"]:
-            return graphic_delay({"end_frame": call["frame_idx"]}, event)
-        return None
-
-    agreed = [predictions[i] for i, _ in pair_ordered(predictions, events, agreement_delay)]
-
-    def end_distance(label, event):
-        distance = abs(label["end_frame"] - event["frame_idx"])
-        return distance if distance <= 0.5 * fps else None
-
-    agreed_pairs = pair_ordered(labels, agreed, end_distance)
-    agreed_correct = sum(labels[i]["winner_team"] == agreed[j]["winner_team"]
-                         and labels[i]["reason"] == agreed[j]["fault_type"] for i, j in agreed_pairs)
-    return (len(expected), len(events), len(point_pairs), team_correct,
-            len(agreed), len(agreed_pairs), agreed_correct)
-
-
-def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=None, overlay_results=None,
-                  serve_probe=None, *, clip_lab=False, ball_detector=None, full_clip=True, with_review_feedback=False,
+def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, *, serve_probe=None,
+                  clip_lab=False, ball_detector=None, full_clip=True, with_review_feedback=False,
                   website_predictions=True, automatic_doubles=False, clips_dir=None, boundaries_only=False,
                   decision_log=None):
     labels = sorted((r for r in entry["rallies"] if r.get("verified") is True),
@@ -355,8 +309,6 @@ def evaluate_clip(name, entry, telem, boundary_seconds, net_probe=None, overlay=
                              for event in serve_landing_reviews(telem, windows)]
     predictions = [e for e in events if e["winner_team"] is not None]
     reviews = [event for event in events if event["winner_team"] is None]
-    if overlay is not None:
-        overlay_results[name] = (overlay["has_overlay"], measure_overlay(labels, entry, predictions, overlay))
     if net_probe is not None:
         for band, results in net_probe.items():
             signals = net_end_signals(telem, net_band_ft=band)
@@ -491,7 +443,6 @@ def main():
                         help="Measure unverified track-end net-fault hypotheses separately.")
     parser.add_argument("--probe-serve-landings", action="store_true",
                         help="Print opening service-box suggestions and debug-only later bounces.")
-    parser.add_argument("--overlay-probe", type=Path, help="JSON output of probe_broadcast_overlay.py.")
     parser.add_argument("--fail-on-missing-review", action="store_true",
                         help="Exit unsuccessfully if a labeled ending has neither a correct call nor REVIEW.")
     args = parser.parse_args()
@@ -500,7 +451,7 @@ def main():
     if args.min_verified_rallies < 0:
         parser.error("--min-verified-rallies must be nonnegative")
     if args.boundaries_only and (args.fail_on_missing_review or args.probe_net_endings
-                                 or args.probe_serve_landings or args.overlay_probe):
+                                 or args.probe_serve_landings):
         parser.error("--boundaries-only cannot be combined with outcome checks or probes")
     if args.with_review_feedback and not args.clip_lab:
         parser.error("--with-review-feedback requires --clip-lab")
@@ -523,14 +474,12 @@ def main():
         print(f"Clip Lab scoring from saved telemetry ({mode_desc}, {pred_desc}).")
     net_probe = {2.0: [], 4.0: [], 6.0: []} if args.probe_net_endings else None
     serve_probe = {} if args.probe_serve_landings else None
-    overlay_results = {}
     reused_reports = []
     try:
         aliases = {}
         manifest = args.ground_truth.with_suffix(".sources.json")
         entries = verified_unique_clips(json.loads(args.ground_truth.read_text())["clips"], clips_dir, aliases,
                                         source_hashes=json.loads(manifest.read_text()) if manifest.is_file() else None)
-        overlays = json.loads(args.overlay_probe.read_text()) if args.overlay_probe else None
         results = []
         eligible = entries.copy()
         if args.report_review_reuse or args.exclude_reviewed:
@@ -549,10 +498,6 @@ def main():
             detector = BallDetector(conf_thresh=0.08)
         for name, entry in eligible.items():
             clip_path = clips_dir / name
-            overlay = None
-            if overlays is not None:
-                with clip_path.open("rb") as source:
-                    overlay = overlays[file_digest(source, "sha256").hexdigest()]
             clip_detector = detector
             fresh = args.fresh
             if not fresh:
@@ -569,7 +514,7 @@ def main():
                 telem, clip_detector = track_fresh_clip(clip_path)
             full_clip = describe_telemetry(name, telem, source, clips_dir=clips_dir)
             results.append(evaluate_clip(name, entry, telem, args.boundary_seconds,
-                                         net_probe, overlay, overlay_results, serve_probe,
+                                         net_probe, serve_probe=serve_probe,
                                          clip_lab=args.clip_lab, ball_detector=clip_detector, full_clip=full_clip,
                                          with_review_feedback=args.with_review_feedback,
                                          website_predictions=website_preds,
@@ -633,33 +578,6 @@ def main():
                 comparison = f"label f{label['end_frame']} {label['winner_team']} {label['reason']}" if label else "no label matched"
                 print(f"  {name} f{lo}–{hi}, suggested {signal['winner_team']} NET_FAULT: "
                       f"{'correct' if passed else 'incorrect'} ({comparison})")
-    if overlays is not None:
-        print(f"Overlay detected on {sum(v['has_overlay'] for v in overlays.values())}/{len(overlays)} distinct scanned videos.")
-        print("Graphic point matching uses 0–4 seconds of lag. Side-outs and server changes are not points.")
-
-        def fraction(a, b):
-            return f"{a / b:.1%} ({a}/{b})" if b else "n/a"
-
-        print("Overlay-present labeled clip | Point precision | Point recall | Team precision | Team recall")
-        totals = [0, 0, 0, 0]
-        fused = [0, 0, 0]
-        for name, (present, counts) in overlay_results.items():
-            if counts is None:
-                print(f"{name} | unscorable reference")
-                continue
-            expected, emitted, paired, teams, *agreement = counts
-            fused = [a + b for a, b in zip(fused, agreement)]
-            if present:
-                print(f"{name} | {fraction(paired, emitted)} | {fraction(paired, expected)}"
-                      f" | {fraction(teams, emitted)} | {fraction(teams, expected)}")
-                totals = [a + b for a, b in zip(totals, counts[:4])]
-        expected, emitted, paired, teams = totals
-        print(f"Overlay overall | {fraction(paired, emitted)} | {fraction(paired, expected)}"
-              f" | {fraction(teams, emitted)} | {fraction(teams, expected)}")
-        accepted, paired, correct = fused
-        labeled = sum(r.labeled for r in results)
-        print(f"Offline agreement policy | coverage {fraction(paired, labeled)}"
-              f" | precision {fraction(correct, accepted)} | REVIEW {labeled - paired}/{labeled}")
     if args.fail_on_missing_review and any(r.missing_review for r in results):
         parser.exit(1, "Some labeled endings have neither a correct automatic call nor a REVIEW.\n")
 

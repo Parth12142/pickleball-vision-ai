@@ -135,7 +135,7 @@ def detect_serves(frames, fps):
     return serves
 
 
-def _preparation(frames, start, end, serve, fps):
+def _preparation(frames, start, end, serve, fps, *, baseline_only=False):
     """Require baseline handling or one delivery *to* the new serving pair.
 
     A net miss on a serve is still a rally. Never discard a fragment showing
@@ -149,6 +149,8 @@ def _preparation(frames, start, end, serve, fps):
         return False
     if all(y < 9 for _, y in points):
         return True
+    if baseline_only:
+        return False
     if points[0][1] > Court.LENGTH_FT-8:
         # A ball launched from the other baseline could itself be a serve.
         p = _players(frames[start])
@@ -164,6 +166,19 @@ def _preparation(frames, start, end, serve, fps):
             return False
         closest = min(closest, y)
     return True
+
+
+def serve_after_baseline_setup(window, serves, frames, fps):
+    """Find a measured serve after a window that begins with baseline handling."""
+    start, end = window
+    for serve in serves:
+        if not start < serve.frame < serve.arrival <= end:
+            continue
+        delay = sample_time(frames[serve.frame], serve.frame, fps) - sample_time(frames[start], start, fps)
+        if (delay >= 0.5 and _unbroken(frames, start, serve.arrival, fps)
+                and _preparation(frames, start, serve.frame - 1, serve, fps, baseline_only=True)):
+            return serve.frame
+    return None
 
 
 def _reset_start(frames, serve, fps):

@@ -36,7 +36,7 @@ from pbbase.rules.general_scoring import (
 )
 from pbbase.rules.multipass_analyzer import MultiPassRallyAnalyzer
 from pbbase.rules.rally_state_machine import build_rally_state_timeline
-from pbbase.rules.score_timeline import apply_observed_score_timeline, apply_score_timeline, sync_multi_rally_two_bounce
+from pbbase.rules.score_timeline import apply_score_timeline, sync_multi_rally_two_bounce
 from pbbase.tracking.contacts import contact_timeline
 from pbbase.rules.mesh_stall import refine_mesh_stalls
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
@@ -439,7 +439,6 @@ def parse_args():
     parser.add_argument("--server-number", type=int, choices=(1, 2), default=None, help="Starting doubles server number")
     parser.add_argument("--score-format", choices=("doubles", "singles", "rally"), default="doubles", help="Scoring format: doubles side-out, singles side-out, or rally scoring")
     parser.add_argument("--score-events", default=None, help="JSON array of reviewed rally results: frame_idx and winner_team (A, B, or null)")
-    parser.add_argument("--score-snapshots", default=None, help="JSON array of reviewed source score snapshots: frame_idx and score [A, B]")
     parser.add_argument("--winner", choices=("A", "B"), default=None, help="Confirmed rally winner ('A' or 'B')")
     parser.add_argument("--outcome-frame", type=int, default=None, help="Frame index at which --winner takes effect")
     return parser.parse_args()
@@ -476,8 +475,6 @@ def _clip_lab_corners(clip_path, frame):
 def main():
     cli_start = time.perf_counter()
     args = parse_args()
-    if args.score_snapshots and (args.rally_score is not None or args.serving_team or args.server_number or args.winner or args.score_events):
-        raise SystemExit("--score-snapshots cannot be combined with starting state or rally events")
     if args.rally_score is not None:
         if min(args.rally_score) < 0 or max(args.rally_score) > 2**53 - 1 or args.serving_team is None:
             raise SystemExit("--rally-score requires non-negative scores and --serving-team A or B")
@@ -498,13 +495,6 @@ def main():
         if not isinstance(score_events, list) or not all(isinstance(e, dict) for e in score_events):
             raise SystemExit("--score-events must contain a JSON array of event objects")
         score_events = [{**e, "source": "reviewed"} for e in score_events]
-
-    score_snapshots = None
-    if args.score_snapshots:
-        with open(args.score_snapshots, encoding="utf-8") as src:
-            score_snapshots = json.load(src)
-        if not isinstance(score_snapshots, list) or not all(isinstance(e, dict) for e in score_snapshots):
-            raise SystemExit("--score-snapshots must contain a JSON array of snapshot objects")
 
     # 1. Load config.yaml if available
     config_file = resolve_path(args.config, DEFAULT_CONFIG_PATH)
@@ -574,18 +564,15 @@ def main():
     height, width = first_frame.shape[:2]
     duration_s = round(total / fps, 2) if total > 0 and fps > 0 else None
 
-    if score_events is not None or score_snapshots is not None:
+    if score_events is not None:
         frame_count = total
         if args.max_frames is not None:
             frame_count = min(total, args.max_frames) if total > 0 else args.max_frames
         if frame_count > 0:
             try:
                 sample = [{"frame_idx": 0}, {"frame_idx": frame_count - 1}]
-                if score_snapshots is not None:
-                    apply_observed_score_timeline(sample, score_snapshots)
-                else:
-                    apply_score_timeline(sample, args.rally_score, args.serving_team, args.server_number,
-                                         args.score_format, score_events)
+                apply_score_timeline(sample, args.rally_score, args.serving_team, args.server_number,
+                                     args.score_format, score_events)
             except ValueError as exc:
                 raise SystemExit(f"Invalid manual score timeline: {exc}") from exc
 
@@ -701,7 +688,7 @@ def main():
 
     multipass = None
     decisions = []
-    automatic_outcomes = score_snapshots is None and score_events is None and not args.winner
+    automatic_outcomes = score_events is None and not args.winner
     if automatic_outcomes:
         multipass = MultiPassRallyAnalyzer().analyze(
             telem,
@@ -727,22 +714,19 @@ def main():
         rule["two_bounce_verified"] = bool(rule_res.get("serve_verifiable"))
 
     suggestions = report_score_decisions(decisions) if automatic_outcomes else rule_res["suggested_outcomes"]
-    if score_snapshots is not None:
-        audit = apply_observed_score_timeline(frame_rules, score_snapshots)
+    if score_events is not None:
+        events = score_events
+    elif args.winner:
+        outcome_frame = args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"])
+        events = [{"frame_idx": outcome_frame, "winner_team": args.winner, "source": "reviewed"}]
     else:
-        if score_events is not None:
-            events = score_events
-        elif args.winner:
-            outcome_frame = args.outcome_frame if args.outcome_frame is not None else int(frame_rules[-1]["frame_idx"])
-            events = [{"frame_idx": outcome_frame, "winner_team": args.winner, "source": "reviewed"}]
-        else:
-            events = inferred_timeline_events(decisions)
-        audit = apply_score_timeline(
-            frame_rules, eff_rally_score, eff_serving, eff_server_num, args.score_format, events,
-            highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
-            no_rally=score_events is None and not events and no_rally_detected(telem),
-            allow_server_calibration=False, use_serve_positions=True,
-        )
+        events = inferred_timeline_events(decisions)
+    audit = apply_score_timeline(
+        frame_rules, eff_rally_score, eff_serving, eff_server_num, args.score_format, events,
+        highlight_frames=max(1, int(round(float(telem.get("fps") or 30) * 2))),
+        no_rally=score_events is None and not events and no_rally_detected(telem),
+        allow_server_calibration=False, use_serve_positions=True,
+    )
     sync_multi_rally_two_bounce(frame_rules, telem.get("bounces", []), audit)
     resolved_by_frame = {
         int(event["frame_idx"]): event for event in audit
@@ -806,7 +790,7 @@ def main():
             "starting_serving_team": eff_serving,
             "starting_server_number": eff_server_num,
             "events": audit,
-            "score_source": "reviewed_broadcast" if score_snapshots is not None else "rally_events",
+            "score_source": "rally_events",
             "score_review_version": 2,
             "timeline_frames": len(frame_rules),
             "max_frames": summary["max_frames"],
@@ -846,10 +830,7 @@ def main():
     print(f"  • Court Calibrated   : {summary['court_calibrated']} (Reprojection RMSE: {summary['court_reprojection_rmse_ft']} ft)")
     print(f"  • Players Tracked    : {summary['mean_players_per_frame']} / 4.0")
     print(f"  • Ball Detection     : {summary['ball_detection_rate_pct']}% ({summary['frames_with_ball']} / {n_frames} frames)")
-    if score_snapshots is not None:
-        last_score = frame_rules[-1].get("rally_score")
-        serve_lbl = f"{last_score[0]}-{last_score[1]} (reviewed source scoreboard)" if last_score else "SCORE REVIEW"
-    elif frame_rules and frame_rules[-1].get("score_pending_review"):
+    if frame_rules and frame_rules[-1].get("score_pending_review"):
         serve_lbl = f"{frame_rules[-1]['score_call']} (provisional score, review pending)"
     elif not frame_rules or frame_rules[-1].get("score_unverified"):
         serve_lbl = "SCORE REVIEW (starting score or rally outcome unknown)"

@@ -446,12 +446,7 @@ The separate net-ending probe requires a loss of at least 0.3 seconds, a last ob
 
 The automatic scorer now emits a clip-wide REVIEW when there is no supported rally track and a window-level REVIEW when an observed window has no terminal decision. Unverified opening activity is also exposed separately, so a later candidate does not hide an earlier possible rally. On the eight eligible verified videos, all 12 endings now have either the correct automatic call or a matching REVIEW. The `upload_a2b9…` gap at 85 is covered by the clip-wide REVIEW. The evaluator counts zero missing reviews and zero wrong automatic calls. Automatic coverage remains 1/12 and precision 1/1.
 
-### Offline overlay probe
-
-```bash
-python3 scripts/probe_broadcast_overlay.py --output outputs/broadcast-overlay/probe.json
-python3 scripts/eval_scoring.py --overlay-probe outputs/broadcast-overlay/probe.json --fail-on-missing-review --leave-one-out
-```
+### Historical offline overlay experiment
 
 The probe requires OpenCV, NumPy, Pillow, and a supported DejaVu or Liberation Sans font. It detects known layouts with static image anchors, OCRs digit regions with font and sample glyph templates, and reports unit increments only after the new pair repeats. The reported timestamp is the first sample of the confirmed reading at approximately 0.2-second intervals. A score change includes the graphic row, the display team where identified, and the A/B mapping where verified. These are local, separate artifacts. The live score pipeline does not read them.
 

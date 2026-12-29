@@ -279,37 +279,6 @@ def apply_score_timeline(frame_rules: List[Dict[str, Any]], starting_score: List
     return audit
 
 
-def apply_observed_score_timeline(frame_rules: List[Dict[str, Any]],
-                                  snapshots: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Display reviewed source scores without guessing the serving team or number."""
-    if not frame_rules:
-        return []
-    first = int(frame_rules[0]['frame_idx'])
-    last = int(frame_rules[-1]['frame_idx'])
-    previous = first - 1
-    for item in snapshots:
-        frame, score = item.get('frame_idx'), item.get('score')
-        if not isinstance(frame, int) or isinstance(frame, bool) or frame <= previous or not first <= frame <= last:
-            raise ValueError('snapshot frames must be unique, increasing, and inside the clip')
-        if not isinstance(score, list) or len(score) != 2 or any(
-                not isinstance(n, int) or isinstance(n, bool) or n < 0 for n in score):
-            raise ValueError('snapshot score must contain two non-negative integers')
-        previous = frame
-    i = 0
-    score = None
-    for rule in frame_rules:
-        while i < len(snapshots) and snapshots[i]['frame_idx'] <= int(rule['frame_idx']):
-            score = snapshots[i]['score'].copy()
-            i += 1
-        rule.pop('rally_winner', None)
-        rule.update(rally_score=score.copy() if score is not None else None,
-                    score_unverified=True, score_pending_review=False,
-                    score_source='reviewed_broadcast' if score is not None else None,
-                    two_bounce_verified=False, rally_state='RALLY_LIVE')
-    return [{'frame_idx': s['frame_idx'], 'score': s['score'].copy(),
-             'source': 'reviewed_broadcast'} for s in snapshots]
-
-
 def sync_multi_rally_two_bounce(
     frame_rules: List[Dict[str, Any]],
     bounces: List[Dict[str, Any]],

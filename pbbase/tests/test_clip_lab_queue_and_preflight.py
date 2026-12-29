@@ -274,12 +274,13 @@ def test_assess_clip_framing_detects_steady_vs_panning_and_corner_issues(tmp_pat
     assert res_pan["camera_steady"] is False
     assert any("movement" in w.lower() for w in res_pan["warnings"])
 
-    clipped_corners = [[-180, 180], [980, 180], [1160, 660], [120, 660]]
+    clipped_corners = [[-1, 180], [980, 180], [1160, 660], [120, 660]]
     res_clipped = frontend_serve.assess_clip_framing(
         str(steady_mp4), clipped_corners, {"width": 1280, "height": 720, "is_portrait": False}, _fake_calibrator()
     )
     assert res_clipped["status"] == "warn"
     assert res_clipped["corners_in_frame"] is False
+    assert any("both baselines and both sidelines" in message for message in res_clipped["warnings"])
 
     res_low = frontend_serve.assess_clip_framing(
         str(lowres_mp4),

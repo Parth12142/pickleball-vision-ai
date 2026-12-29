@@ -41,9 +41,9 @@ let nextDraftId = 1;
 let previewTimer = null;
 let previewRevision = 0;
 
-function timeAt(frame) {
-  if (!timeline) return 0;
-  return timeline.frame_timestamps?.[frame] ?? frame / timeline.fps;
+function timeAt(frame, review = timeline) {
+  if (!review) return 0;
+  return review.frame_timestamps?.[frame] ?? frame / review.fps;
 }
 
 function cancelReplay() {
@@ -88,13 +88,13 @@ video.addEventListener('timeupdate', () => {
 video.addEventListener('ended', cancelReplay);
 video.addEventListener('emptied', cancelReplay);
 
-export function frameAtPlayhead() {
-  if (!timeline) return 0;
-  let lo = timeline.first_frame;
-  let hi = timeline.last_frame;
+export function frameAtPlayhead(time = video.currentTime, review = timeline) {
+  if (!review) return 0;
+  let lo = review.first_frame;
+  let hi = review.last_frame;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (timeAt(mid) <= video.currentTime + 0.0005) lo = mid;
+    if (timeAt(mid, review) <= time + 0.0005) lo = mid;
     else hi = mid - 1;
   }
   return lo;

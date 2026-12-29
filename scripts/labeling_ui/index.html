@@ -66,7 +66,12 @@
       <button id="go" type="button" disabled>Go to frame</button>
       <output id="progress"></output>
     </div>
-    <p class="muted">Use ← or → to step when you’re outside a form field.</p>
+    <div class="row transport">
+      <button id="mark-start" type="button" disabled>Mark start (S)</button>
+      <button id="mark-end" type="button" disabled>Mark end and add rally (E)</button>
+      <output id="capture-status" aria-live="polite"></output>
+    </div>
+    <p class="muted">Use ← or → to step one frame, or hold Shift to jump five seconds. Shortcuts work outside form fields.</p>
   </section>
   <form class="panel editor" id="editor">
     <div class="row section-title"><h2>Clip settings</h2><button id="save" disabled>Save labels</button></div>

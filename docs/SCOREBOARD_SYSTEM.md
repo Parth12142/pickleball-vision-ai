@@ -11,7 +11,6 @@ This document explains how `pickleball-vision-ai` infers rally outcomes, advance
   - `MatchScoreTracker.analyze_clip_telemetry(...)`: Produces per-frame `FrameRuleSnapshot` entries, `suggested_outcome`, and `suggested_outcomes`.
 - **[pbbase/rules/score_timeline.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/rules/score_timeline.py)**:
   - `apply_score_timeline(...)`: Applies ordered rally events (`doubles`, `singles`, or `rally`) across `frame_rules` and returns an audit log.
-  - `apply_observed_score_timeline(...)`: Displays reviewed broadcast score snapshots (`SOURCE SCORE`).
 - **[pbbase/rules/scoring_fsm.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/rules/scoring_fsm.py)**: `ScoringFSM` (USAP `0-0-2` state machine, Left/Right service box rotation, game-to-11 win-by-2).
 - **[pbbase/court/broadcast_fx.py](file:///home/pce118/Desktop/pickleball-vision-ai/pbbase/court/broadcast_fx.py)**: `_draw_scoreboard_overlay()` renders the bottom-right 2-row scoreboard HUD.
 - **Runners**: [run_base.py](file:///home/pce118/Desktop/pickleball-vision-ai/run_base.py) (CLI) and [frontend/serve.py](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/serve.py) + [frontend/js/clip-lab.js](file:///home/pce118/Desktop/pickleball-vision-ai/frontend/js/clip-lab.js) (Clip Lab Web UI).
@@ -54,6 +53,6 @@ For general clips, `run_base.py` and `frontend/serve.py` pass `enable_nvz_faults
 - **`singles`**: Serving team scores on own serve; loss causes `RALLY_ENDED_SIDE_OUT`.
 - **`rally`**: Rally winner always increments their score and takes/keeps serve.
 
-The automatic runners use a nullable winner for REVIEW. The timeline freezes points and service at the first unresolved event. An unknown opening state shows SCORE REVIEW from the first frame.
+Automatic scoring applies supported rally outcomes at their decision frames. Unresolved rallies go to REVIEW, and later supported calls can update the score provisionally. An unknown opening state shows SCORE REVIEW from the first frame.
 
 After `highlight_frames` (`2 * fps` frames), `rally_state` returns to `RALLY_LIVE` with the updated score call. `_draw_scoreboard_overlay()` renders the header (`SCOREBOARD`, `ESTIMATED SCORE`, `POINT!`, `SIDE-OUT!`, `2ND SERVER`, `GAME OVER`, or `SCORE REVIEW`), the score call pill, active server `*` marker, 2-Bounce pips, and Kitchen status.

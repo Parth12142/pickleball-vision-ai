@@ -263,3 +263,100 @@ def trim_dead_bounces(decisions, telemetry, frames, fps):
         if finish is not None and row["frame_idx"] in (finish, end):
             row.update(tracking_window=window, rally_window=(start, finish), frame_idx=finish)
     return decisions
+
+
+def _detached_baseline_tail(window, frames, bounces, contacts, fps):
+    """Keep a reappearing background ball out of the playback of a finished exchange."""
+    start, end = window
+    points = [(f, ball) for f, _ in direct_pixels(((f, None) for f in range(start, end + 1) if f in frames), frames)
+              if (ball := frames[f]["ball"]).get("court_ft") and not ball.get("coast_frame")
+              and not ball.get("continuity_recovered")]
+    length, width = CourtGeometry.LENGTH_FT, CourtGeometry.WIDTH_FT
+    for i in range(len(points) - 3, 2, -1):
+        exit_frame, exiting = points[i - 1]
+        first, replacement = points[i]
+        exit_y = exiting["court_ft"][1]
+        if 0 <= exit_y <= length or elapsed(frames, exit_frame, first, fps) < 0.5:
+            continue
+        original_id, replacement_id = exiting.get("track_id"), replacement.get("track_id")
+        if original_id is None or replacement_id is None or replacement_id == original_id:
+            continue
+        near_exit = exit_y > length
+        trailing = points[i:]
+        if (exiting.get("height_ft") is None or not 0 <= exiting["height_ft"] <= 1.5
+                or any(row.get("camera_cut") or row.get("court_visible") is False
+                       for f in range(exit_frame, end + 1)
+                       if (row := frames.get(f)))
+                or not all(ball.get("track_id") == replacement_id and
+                           (ball["court_ft"][1] < -0.5 if near_exit else ball["court_ft"][1] > length + 0.5)
+                           for _, ball in trailing)):
+            continue
+        approach = points[i - 3:i]
+        vertical = [ball["court_ft"][1] for _, ball in approach]
+        if (not all(ball.get("track_id") == original_id for _, ball in approach)
+                or not all((b > a if near_exit else b < a) for a, b in zip(vertical, vertical[1:]))
+                or elapsed(frames, approach[0][0], exit_frame, fps) > 0.2):
+            continue
+        for bounce in reversed(bounces):
+            at = bounce["frame_idx"]
+            if not start <= at < exit_frame or at not in frames:
+                continue
+            x, y = bounce["court_ft"]
+            if (0 <= x <= width and 0 <= y <= length and (y > length / 2) == near_exit
+                    and (frames[at].get("ball") or {}).get("track_id") == original_id
+                    and elapsed(frames, at, exit_frame, fps) <= 1.0
+                    and not any(at < hit["frame_idx"] <= end for hit in contacts)):
+                return exit_frame
+            break
+    return None
+
+
+def refine_unresolved_windows(decisions, telemetry, frames, fps, *, projection=None):
+    """Use separate timing evidence to trim windows still waiting for a call."""
+    from pbbase.rules.dead_ball_watchdog import detect_dead_ball_stall
+    from pbbase.rules.service_sequence import detect_serves, serve_after_baseline_setup
+    from pbbase.tracking.contacts import observed_contacts
+
+    if not (telemetry.get("court") or {}).get("calibrated"):
+        return
+    linked = {row.get("same_rally_review_frame") for row in decisions}
+    bounces = sorted((b for b in telemetry.get("bounces", []) if b.get("court_ft")
+                     and b.get("is_ground_bounce", True) and b.get("verified") is not False),
+                     key=lambda b: b["frame_idx"])
+    serves = None
+    contacts = None
+    for row in decisions:
+        window = row.get("rally_window")
+        if (not window or row.get("winner_team") or row.get("fault_type") != "REVIEW"
+                or row.get("source") in ("manual", "reviewed")
+                or row.get("tracking_window") or row.get("rule_review_required")
+                or row.get("hypotheses") or row.get("same_rally_review_frame") is not None
+                or row["frame_idx"] in linked or row.get("next_serve") or row.get("service_reset")):
+            continue
+        start, end = window
+        if (start not in frames or end not in frames or row["frame_idx"] != end
+                or row.get("close_landing") or row.get("confirmed_out_landing")
+                or elapsed(frames, start, end, fps) < 1
+                or any(other is not row and start <= other["frame_idx"] <= end for other in decisions)):
+            continue
+        if row.get("serve_frame") is None:
+            if serves is None:
+                serves = detect_serves(frames, fps)
+            serve = serve_after_baseline_setup(window, serves, frames, fps)
+            if serve is not None:
+                start = serve
+        if contacts is None:
+            contacts = observed_contacts(telemetry)
+        dead = detect_dead_ball_stall(telemetry, (start, end), frames, contacts, fps, projection=projection)
+        if dead and dead["mode"] == "in_frame_stall" and any(
+            f < dead["dead_start"] for f in dead["rhythm"]["exchange_frames"]
+        ):
+            end = dead["dead_start"]
+        elif bounces:
+            hits = [hit for hit in contacts if hit.get("kind") in ("paddle_hit", "paddle_contact")
+                    and hit.get("verified") is not False]
+            detached = _detached_baseline_tail((start, end), frames, bounces, hits, fps)
+            if detached is not None:
+                end = detached
+        if (start, end) != tuple(window):
+            row.update(tracking_window=window, rally_window=(start, end), frame_idx=end)

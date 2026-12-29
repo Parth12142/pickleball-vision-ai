@@ -8,6 +8,7 @@ const rallies = $("rallies");
 const status = $("status");
 let choices, clip, entry, revision, times = [];
 let currentFrame = 0;
+let rallyStart = null;
 let dirty = false;
 let saving = false;
 
@@ -153,6 +154,40 @@ function syncFrame() {
 
 function setTransport(enabled) {
   for (const id of ["prev", "next", "frame", "go"]) $(id).disabled = !enabled;
+  updateCapture();
+}
+
+function updateCapture() {
+  const ready = !$("go").disabled && !picker.disabled;
+  $("mark-start").disabled = !ready;
+  $("mark-end").disabled = !ready || rallyStart === null;
+  $("capture-status").textContent = rallyStart === null ? "" : `Start frame ${rallyStart}`;
+}
+
+function markStart() {
+  if ($("mark-start").disabled) return;
+  video.pause();
+  rallyStart = currentFrame;
+  updateCapture();
+}
+
+function markEnd() {
+  if ($("mark-end").disabled) return;
+  video.pause();
+  if (currentFrame <= rallyStart) {
+    message("Choose an end frame after the marked start.", true);
+    return;
+  }
+  if (entry.rallies.some(rally => rally.start_frame <= currentFrame && rallyStart <= rally.end_frame)) {
+    message("This range overlaps a saved or draft rally.", true);
+    return;
+  }
+  addRally(rallyStart, currentFrame);
+  entry.rallies.sort((first, second) => first.start_frame - second.start_frame);
+  rallyStart = null;
+  updateCapture();
+  renderRallies();
+  markDirty();
 }
 
 video.addEventListener("seeked", syncFrame);
@@ -176,20 +211,29 @@ video.addEventListener("error", () => {
 $("prev").addEventListener("click", () => seek(currentFrame - 1));
 $("next").addEventListener("click", () => seek(currentFrame + 1));
 $("go").addEventListener("click", () => seek(numberOrNull(frameInput)));
+$("mark-start").addEventListener("click", markStart);
+$("mark-end").addEventListener("click", markEnd);
 frameInput.addEventListener("keydown", event => {
   if (event.key === "Enter") seek(numberOrNull(frameInput));
 });
 document.addEventListener("keydown", event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+  if (event.altKey || event.ctrlKey || event.metaKey ||
       event.target.closest("input, select, textarea, [contenteditable]")) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    if ($("go").disabled || picker.disabled) return;
     event.preventDefault();
-    seek(currentFrame + (event.key === "ArrowLeft" ? -1 : 1));
+    const direction = event.key === "ArrowLeft" ? -1 : 1;
+    seek(event.shiftKey ? frameAt(times[currentFrame] + direction * 5) : currentFrame + direction);
+  } else if (!event.shiftKey && !event.repeat && event.key.toLowerCase() === "s") {
+    markStart();
+  } else if (!event.shiftKey && !event.repeat && event.key.toLowerCase() === "e") {
+    markEnd();
   }
 }, true);
 
 async function openClip(name) {
   picker.disabled = true;
+  updateCapture();
   $("fields").disabled = true;
   $("add").disabled = true;
   $("save").disabled = true;
@@ -219,6 +263,7 @@ async function openClip(name) {
     revision = data.revision;
     times = data.times;
     dirty = false;
+    rallyStart = null;
     setTransport(false);
     video.src = `/video?${query}`;
     frameInput.max = times.length - 1;
@@ -236,6 +281,7 @@ async function openClip(name) {
     message(error.message, true);
   } finally {
     picker.disabled = false;
+    updateCapture();
     $("fields").disabled = !entry;
     $("add").disabled = !entry;
     $("save").disabled = !dirty;
@@ -252,8 +298,12 @@ picker.addEventListener("change", () => {
 });
 $("editor").addEventListener("input", markDirty);
 $("editor").addEventListener("change", markDirty);
+function addRally(start, end) {
+  entry.rallies.push({start_frame: start, end_frame: end, winner_team: null, reason: null, verified: false});
+}
+
 $("add").addEventListener("click", () => {
-  entry.rallies.push({start_frame: currentFrame, end_frame: currentFrame, winner_team: null, reason: null, verified: false});
+  addRally(currentFrame, currentFrame);
   renderRallies();
   markDirty();
 });
@@ -273,6 +323,7 @@ $("editor").addEventListener("submit", async event => {
   saving = true;
   $("save").disabled = true;
   picker.disabled = true;
+  updateCapture();
   $("fields").disabled = true;
   $("add").disabled = true;
   rallies.inert = true;
@@ -294,6 +345,7 @@ $("editor").addEventListener("submit", async event => {
   } finally {
     saving = false;
     picker.disabled = false;
+    updateCapture();
     $("fields").disabled = false;
     $("add").disabled = false;
     rallies.inert = false;

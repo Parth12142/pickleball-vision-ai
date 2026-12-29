@@ -11,7 +11,7 @@ Ensures the video overlay ball and 2D minimap dot always represent the EXACT SAM
   5. On occluded frames, computes synchronized 3D point (X, Y, Z) -> both video pixel & minimap.
 """
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, NamedTuple, Optional, Tuple, Any
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -30,6 +30,14 @@ class ShotAnchor:
     court_xy_ft: Tuple[float, float]
     height_ft: float
     pixel_xy: Optional[Tuple[float, float]] = None
+
+
+class FlightPoint(NamedTuple):
+    x: float
+    y: float
+    height: float
+    observed: bool
+    height_source: str
 
 
 class Ball3DReconstructor:
@@ -454,9 +462,9 @@ class Ball3DReconstructor:
         a2: ShotAnchor,
         calibrator: CourtCalibrator,
         prev_anchor_state: Optional[Tuple[float, float, float]] = None,
-    ) -> Dict[int, Tuple[float, float, float, bool]]:
+    ) -> Dict[int, FlightPoint]:
         """
-        Reconstructs 3D trajectory (X_ft, Y_ft, Z_ft, is_observed) between anchors a1 -> a2.
+        Reconstructs the 3D trajectory between anchors a1 and a2.
         Uses smooth Gaussian ray-to-ballistic blending and interior low-pass stabilization
         to prevent camera-ray longitudinal sliding jitter on the 2D minimap.
         """
@@ -608,7 +616,8 @@ class Ball3DReconstructor:
             return {}
 
         vz0 = (z2_init - z1_init) / dt_total + 0.5 * g_eff * dt_total
-        segment_out: Dict[int, Tuple[float, float, float, bool]] = {}
+        segment_out: Dict[int, FlightPoint] = {}
+        source = "ballistic" if optimized else "fallback"
 
         for k in range(k1, k2 + 1):
             t = segment_times[k-k1]
@@ -628,12 +637,13 @@ class Ball3DReconstructor:
                     existing_ball = telemetry_stream[k].get("ball") or {}
                     obs_cft = existing_ball.get("court_ft") or calibrator.pixel_to_court_ft(px[0], px[1])
                     if obs_cft is not None and len(obs_cft) >= 2 and np.isfinite(obs_cft[0]) and np.isfinite(obs_cft[1]):
-                        segment_out[k] = (float(obs_cft[0]), float(obs_cft[1]), float(existing_ball.get("height_ft") or 0.0), True)
+                        segment_out[k] = FlightPoint(float(obs_cft[0]), float(obs_cft[1]),
+                                                     float(existing_ball.get("height_ft") or 0.0), True, source)
                     continue
                 if calibrator.result.pose_calibrated:
                     # Smooth Gaussian ray-to-curve fusion (eliminates hard threshold jumps & ray sliding)
                     if k == k1 or k == k2:
-                        segment_out[k] = (float(x_fit), float(y_fit), z_fit, True)
+                        segment_out[k] = FlightPoint(float(x_fit), float(y_fit), z_fit, True, source)
                         continue
                     ray_xy = calibrator.pixel_to_court_at_height_ft(px[0], px[1], z_fit)
                     if ray_xy is not None:
@@ -642,10 +652,10 @@ class Ball3DReconstructor:
                         w_ray = float(0.42 * np.exp(-0.5 * ((err_ft / 5.0) ** 2)))
                         bx = w_ray * rx + (1.0 - w_ray) * x_fit
                         by = w_ray * ry + (1.0 - w_ray) * y_fit
-                        segment_out[k] = (float(bx), float(by), z_fit, True)
+                        segment_out[k] = FlightPoint(float(bx), float(by), z_fit, True, source)
                         continue
 
-            segment_out[k] = (float(x_fit), float(y_fit), z_fit, px is not None)
+            segment_out[k] = FlightPoint(float(x_fit), float(y_fit), z_fit, px is not None, source)
 
         # Light 3-point zero-phase interior smoothing along optimized 3D segments to suppress per-frame bbox jitter
         if optimized and (k2 - k1) >= 4:
@@ -658,7 +668,7 @@ class Ball3DReconstructor:
                 frac = (tm - t0) / (t2 - t0)
                 sx, sy = (0.56 * axis[idx_s] + 0.44 * ((1-frac)*axis[idx_s-1] + frac*axis[idx_s+1])
                           for axis in (xs_seg, ys_seg))
-                segment_out[k_curr] = (float(sx), float(sy), segment_out[k_curr][2], segment_out[k_curr][3])
+                segment_out[k_curr] = segment_out[k_curr]._replace(x=float(sx), y=float(sy))
 
         return segment_out
 
@@ -765,7 +775,7 @@ class Ball3DReconstructor:
                 pixel_xy=px,
             )
 
-        reconstructed: Dict[int, Tuple[float, float, float, bool]] = {}
+        reconstructed: Dict[int, FlightPoint] = {}
         failed_opt_frames: set = set()
         prev_state: Optional[Tuple[float, float, float]] = None
         for i in range(len(anchors) - 1):
@@ -870,7 +880,7 @@ class Ball3DReconstructor:
                 if arc is not None and arc.reproj_rmse_px <= max(12.0, 16.0 * norm_px):
                     for k in run:
                         (fx, fy, fz), _ = arc.evaluate(times[k])
-                        reconstructed[k] = (float(fx), float(fy), float(max(0.0, fz)), True)
+                        reconstructed[k] = FlightPoint(float(fx), float(fy), float(max(0.0, fz)), True, "free_flight")
                 else:
                     failed_opt_frames.update(run)
 
@@ -883,11 +893,11 @@ class Ball3DReconstructor:
                     continue
                 cft_h = calibrator.pixel_to_court_at_height_ft(px_k[0], px_k[1], 2.5)
                 if cft_h is not None:
-                    reconstructed[k] = (float(cft_h[0]), float(cft_h[1]), 2.5, True)
+                    reconstructed[k] = FlightPoint(float(cft_h[0]), float(cft_h[1]), 2.5, True, "fallback")
 
         keys = sorted(reconstructed.keys())
         for k in keys:
-            mx, my, mz, is_obs = reconstructed[k]
+            mx, my, mz, is_obs, height_source = reconstructed[k]
             mx_r, my_r, mz_r = round(float(mx), 2), round(float(my), 2), round(float(mz), 2)
             rec = telemetry_stream[k]
             ball = rec.get("ball")
@@ -979,5 +989,7 @@ class Ball3DReconstructor:
                         "interpolated": True,
                         "track_id": tid_inherit,
                     }
+
+            rec["ball"]["height_source"] = height_source
 
         return telemetry_stream, updated_bounces

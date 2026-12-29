@@ -6,6 +6,7 @@
   <title>PickViz — Court Vision Workspace</title>
   <link rel="icon" type="image/svg+xml" href="/LOGO/pickleballvisualizer-icon.svg" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="/css/shot-view.css" />
 </head>
 <body>
   <div class="workspace-shell">
@@ -273,7 +274,7 @@
               <div class="card-head">
                 <span class="kicker">STEP 1 OF 4</span>
                 <h2 id="upload-title">Upload a clip</h2>
-                <p class="muted">Select a pickleball rally video recorded from a steady rear-baseline view.</p>
+                <p class="muted">Use a steady camera behind the baseline. Keep both baselines, both sidelines, and all four court corners visible throughout the clip.</p>
               </div>
 
               <label class="dropzone" id="clip-drop" for="clip-file" tabindex="0" role="button">
@@ -299,6 +300,7 @@
                 <button id="clip-submit" class="btn btn-primary btn-block" type="button" disabled>Upload &amp; set up clip</button>
               </div>
 
+              <p class="muted small">Use the original video for Ball X-ray. An added minimap can interfere with ball tracking.</p>
               <details id="clip-open-review" class="disclosure">
                 <summary>Open a saved score review</summary>
                 <div class="disclosure-body inline-form">
@@ -461,14 +463,19 @@
                 <h2 id="result-title">Review the result</h2>
               </div>
 
-              <div class="video-frame">
-                <video id="clip-output" controls playsinline></video>
-              </div>
-
-              <div class="frame-stepper">
-                <button type="button" class="btn btn-secondary btn-sm" id="clip-step-back" aria-label="Previous frame">&minus;1 frame</button>
-                <output id="clip-frame-readout" class="muted small tabular" aria-live="off"></output>
-                <button type="button" class="btn btn-secondary btn-sm" id="clip-step-next" aria-label="Next frame">+1 frame</button>
+              <div class="shot-tools" id="shot-tools" hidden></div>
+              <div class="shot-replay">
+                <div class="shot-video">
+                  <div class="video-frame">
+                    <video id="clip-output" controls playsinline></video>
+                  </div>
+                  <div class="frame-stepper">
+                    <button type="button" class="btn btn-secondary btn-sm" id="clip-step-back" aria-label="Previous frame">&minus;1 frame</button>
+                    <output id="clip-frame-readout" class="muted small tabular" aria-live="off"></output>
+                    <button type="button" class="btn btn-secondary btn-sm" id="clip-step-next" aria-label="Next frame">+1 frame</button>
+                  </div>
+                </div>
+                <section id="shot-view" class="shot-view" aria-label="Ball X-ray" hidden></section>
               </div>
 
               <div class="stats-grid">
@@ -489,13 +496,13 @@
                   <strong id="clip-result-elapsed" class="stat-value tabular">&mdash;</strong>
                 </div>
                 <div class="stat">
-                  <span class="stat-label">Server processing time</span>
+                  <span class="stat-label">Main analysis time</span>
                   <strong id="clip-result-server-time" class="stat-value tabular">&mdash;</strong>
                 </div>
               </div>
 
               <details id="timing-details" class="disclosure" hidden>
-                <summary>Timing details</summary>
+                <summary>Analysis timing details</summary>
                 <div class="disclosure-body">
                   <div class="timing-meta">
                     <span id="clip-timing-sub" class="muted small"></span>

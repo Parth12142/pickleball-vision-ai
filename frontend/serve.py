@@ -212,6 +212,7 @@ PIPELINE_QUEUE = deque()
 _ACTIVE_JOB_CLIP = None
 _QUEUE_WORKER_THREAD = None
 MAX_QUEUED_JOBS = 16
+XRAY_SLOT = threading.BoundedSemaphore(1)
 PIPELINE_STATUS = {
     "running": False,
     "queued": False,
@@ -358,14 +359,11 @@ def assess_clip_framing(clip_path: str, corners_px, meta: dict, calibrator: Cour
 
     corners_in_frame = True
     if corners_px and len(corners_px) == 4 and w > 0 and h > 0:
-        margin_x, margin_y = 0.05 * w, 0.05 * h
-        for x, y in corners_px:
-            if x < -margin_x or x > w + margin_x or y < -margin_y or y > h + margin_y:
-                corners_in_frame = False
-                break
+        corners_in_frame = all(0 <= x < w and 0 <= y < h for x, y in corners_px)
         if not corners_in_frame:
             warnings.append(
-                "Part of the court baseline or sideline extends outside the frame — adjust P1–P4 or film with all four corners visible."
+                "A suggested court corner is outside the frame. If all four corners are visible, adjust the pins. "
+                "If the court is cropped, upload a wider clip with both baselines and both sidelines visible throughout."
             )
 
     if not calibrator.result.calibrated or calibrator.result.reprojection_rmse_ft > 0.5:
@@ -682,7 +680,7 @@ def run_pipeline_worker(
         _update_job_status(
             base,
             progress_pct=30,
-            status=f"Stage 2/4: Tracking players, 3D ball & court bounces for {base}...",
+            status=f"Stage 2/4: Tracking players, ball and bounces for {base}...",
         )
 
         summary = pipeline.process_video(
@@ -798,6 +796,8 @@ def run_pipeline_worker(
             "frames_processed": frames_done,
             "processing_fps": round(frames_done / max(0.001, t_total_s), 2),
             "inference_device": summary.get("inference_device"),
+            "detection_cache_hits": sum(getattr(getattr(pipeline, name, None), "cache_hits", 0)
+                                        for name in ("player_detector", "ball_detector")),
             "stages": {
                 "model_init_s": round(t_init_s, 2),
                 "court_s": round(float(stage_totals.get("court_s", 0.0)), 2),
@@ -1271,8 +1271,46 @@ class TournamentUIRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         return super().do_GET()
 
+    def _run_xray(self):
+        # Read-only second pass. Never replace the primary job's result or timer.
+        origin = self.headers.get("Origin")
+        if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+            return self.send_json(403, {"ok": False, "error": "Open Clip Lab to run X-ray."})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if self.headers.get_content_type() != "application/json" or not 0 < length <= 4096:
+                raise ValueError
+            data = self.read_json_body()
+            if not isinstance(data, dict) or not isinstance(data.get("clip"), str) or not data.get("revision"):
+                raise ValueError
+        except ValueError:
+            return self.send_json(400, {"ok": False, "error": "Select a completed clip review."})
+        clip = data["clip"]
+        with PIPELINE_LOCK:
+            running = PIPELINE_RESULTS.get(clip, {}).get("running")
+        if running:
+            return self.send_json(409, {"ok": False, "error": "Wait for the clip analysis to finish."})
+        if not XRAY_SLOT.acquire(blocking=False):
+            return self.send_json(429, {"ok": False, "error": "Another X-ray is running. Try again shortly."})
+        try:
+            start = time.perf_counter()
+            telem, saved, revision = clip_score_review.load_review(ROOT_DIR, clip)
+            if revision != data["revision"]:
+                return self.send_json(409, {"ok": False, "error": "This review changed. Reopen it to run X-ray."})
+            result = clip_score_review.xray_for(ROOT_DIR, clip, telem, saved)
+            result["xray_time_ms"] = round((time.perf_counter() - start) * 1000, 2)
+        except FileNotFoundError as exc:
+            return self.send_json(404, {"ok": False, "error": str(exc)})
+        except (ValueError, KeyError, IndexError, TypeError):
+            return self.send_json(400, {"ok": False, "error": "This clip has incomplete tracking data. Retrack it to run X-ray."})
+        finally:
+            XRAY_SLOT.release()
+        return self.send_json(200, {"ok": True, "result": result})
+
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path).path
+        if parsed == "/api/clip-xray":
+            return self._run_xray()
         if parsed in ("/api/score-review", "/api/score-review-preview"):
             preview = parsed == "/api/score-review-preview"
             origin = self.headers.get("Origin")

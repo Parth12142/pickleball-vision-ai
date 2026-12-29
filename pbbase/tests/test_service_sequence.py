@@ -6,6 +6,7 @@ import pytest
 from pbbase.feedback_store import ReviewFeedback
 from pbbase.rules.general_scoring import inferred_timeline_events
 from pbbase.rules.multipass_analyzer import MultiPassRallyAnalyzer
+from pbbase.rules.rally_boundaries import refine_unresolved_windows
 from pbbase.rules.score_timeline import apply_score_timeline
 from pbbase.rules.service_sequence import detect_serves, link_unresolved_serves, reconcile_serves
 
@@ -160,3 +161,19 @@ def test_no_setup_without_four_visible_players():
     for row in frames.values():
         row["players"][-1]["is_coasting"] = True
     assert not detect_serves(frames, 30)
+
+
+@pytest.mark.parametrize("earlier_flight", [False, True])
+def test_review_starts_at_measured_serve_after_baseline_handling(earlier_flight):
+    frames, windows = sequence("B", 30, "point")
+    serve = detect_serves(frames, 30)[0]
+    start, end = 0, windows[0][1]
+    if earlier_flight:
+        frames[6]["ball"] = dict(pixel=[410, 290], court_ft=[10, 26])
+    telem = dict(telemetry_stream=list(frames.values()), court=dict(calibrated=True),
+                 bounces=[], contact_timeline=[])
+    row = dict(frame_idx=end, rally_window=(start, end), winner_team=None, fault_type="REVIEW")
+    refine_unresolved_windows([row], telem, frames, 30)
+    assert row["rally_window"] == (start if earlier_flight else serve.frame, end)
+    assert row["winner_team"] is None and row["frame_idx"] == end
+    assert row.get("tracking_window") == (None if earlier_flight else (start, end))

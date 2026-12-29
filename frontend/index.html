@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/LOGO/pickleballvisualizer-icon.svg" />
   <link rel="apple-touch-icon" href="/LOGO/pickleballvisualizer-icon.svg" />
   <link rel="stylesheet" href="/css/style.css?v=unified-board-timing" />
+  <link rel="stylesheet" href="/css/shot-view.css" />
 </head>
 <body>
 
@@ -539,12 +540,13 @@
           <div class="clip-card" id="clip-upload-card"><div class="clip-card-top"><div><span class="clip-label">01 / YOUR VIDEO</span><h2>Start with a rally.</h2></div><span class="clip-number">01</span></div>
             <label class="clip-drop" id="clip-drop" for="clip-file" tabindex="0" role="button"><span class="clip-upload-icon" aria-hidden="true">↑</span><strong>Drop your clip here</strong><span>or <u>browse files</u> on your device</span><small>MP4, MOV or WebM · Up to 100 MB</small></label><input id="clip-file" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" hidden>
             <div class="clip-selected" id="clip-selected" hidden><span>VIDEO SELECTED</span><strong id="clip-filename"></strong><button id="clip-change" type="button">Change</button></div>
+            <p class="clip-footnote">Use the original video for Ball X-ray. An added minimap can interfere with ball tracking.</p>
             <details class="clip-score-options" id="clip-open-review">
               <summary>Open a saved score review</summary>
               <div class="clip-score-grid"><label>Saved clip<select id="clip-review-library"></select></label>
               <button type="button" class="clip-secondary" id="clip-load-review" disabled>Open review</button></div>
             </details>
-            <button class="clip-submit" id="clip-submit" type="button" disabled>Upload &amp; set up court <span>↗</span></button><p class="clip-footnote">Clip Lab analyzes the full clip by default. Best results: one steady rear-baseline camera (tripod or fence mount), landscape view, with all four court corners and players visible.</p>
+            <button class="clip-submit" id="clip-submit" type="button" disabled>Upload &amp; set up court <span>↗</span></button><p class="clip-footnote">Use a steady camera behind the baseline. Keep both baselines, both sidelines, and all four court corners visible throughout the clip.</p>
           </div>
           <div class="clip-card clip-workbench" id="clip-workbench" hidden>
             <div class="clip-card-top"><div><span class="clip-label">02 / COURT SETUP</span><h2>Put the court in focus.</h2></div><span class="clip-number">02</span></div>
@@ -579,18 +581,25 @@
             <p class="clip-footnote">Pin &amp; retrack saves your four corners before processing. Running without saving uses the server’s existing or suggested court geometry.</p>
           </div>
           <div class="clip-card clip-progress" id="clip-progress" hidden aria-live="polite"><div class="clip-orbit" aria-hidden="true"><div class="clip-orbit-ball">✳</div></div><span class="clip-label">ANALYSIS IN PROGRESS</span><h2 id="clip-status">Getting your clip ready</h2><p>We’re preparing your broadcast view. Processing time varies by clip and server.</p><div class="clip-progress-track" role="progressbar" id="clip-progress-bar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="clip-progress-fill"></div></div><div class="clip-progress-meta"><small id="clip-progress-text">Starting…</small><small id="clip-progress-elapsed" class="clip-progress-elapsed" hidden>Elapsed 0:00</small></div></div>
-          <div class="clip-card clip-result" id="clip-result" hidden><span class="clip-label">03 / SCOREBOARD</span><h2>Your rally score</h2><video id="clip-output" controls playsinline></video>
-            <div class="clip-frame-controls">
-              <button type="button" class="clip-secondary" id="clip-step-back" aria-label="Previous frame">−1 frame</button>
-              <output id="clip-frame-readout" aria-live="off"></output>
-              <button type="button" class="clip-secondary" id="clip-step-next" aria-label="Next frame">+1 frame</button>
+          <div class="clip-card clip-result" id="clip-result" hidden><span class="clip-label">03 / SCOREBOARD</span><h2>Your rally score</h2>
+            <div class="shot-tools" id="shot-tools" hidden></div>
+            <div class="shot-replay">
+              <div class="shot-video">
+                <video id="clip-output" controls playsinline></video>
+                <div class="clip-frame-controls">
+                  <button type="button" class="clip-secondary" id="clip-step-back" aria-label="Previous frame">−1 frame</button>
+                  <output id="clip-frame-readout" aria-live="off"></output>
+                  <button type="button" class="clip-secondary" id="clip-step-next" aria-label="Next frame">+1 frame</button>
+                </div>
+              </div>
+              <section id="shot-view" class="shot-view" aria-label="Ball X-ray" hidden></section>
             </div>
             <div class="clip-broadcast-stats">
               <div><span>SCORE CALL</span><strong id="clip-result-score">SCORE REVIEW</strong></div>
               <div><span>GROUND BOUNCES</span><strong id="clip-result-bounces">—</strong></div>
               <div><span>FRAMES ANALYZED</span><strong id="clip-result-frames">—</strong></div>
               <div><span>BALL DETECTED</span><strong id="clip-result-ball">—</strong></div>
-              <div><span>OUTPUT TIME</span><strong id="clip-result-time">—</strong></div>
+              <div><span>ANALYSIS TIME</span><strong id="clip-result-time">—</strong></div>
             </div>
             <section class="clip-timing-panel" id="clip-timing-panel" aria-label="Processing time breakdown" hidden>
               <div class="clip-timing-head">

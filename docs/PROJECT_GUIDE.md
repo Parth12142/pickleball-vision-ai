@@ -200,7 +200,7 @@ The schema ties each player, ball observation, and event to a decoded frame. Run
 
 | Approach | What it offers | Project decision |
 |---|---|---|
-| Read a broadcast score graphic | Could recover visible running points in broadcast footage. | Kept as an offline benchmark probe only. User uploads may have no score graphic. PickleViz scores play independently. |
+| Read a broadcast score graphic | Could recover visible running points in broadcast footage. | PickleViz uses detected rally outcomes so it can score ordinary court recordings. |
 | End-to-end video-to-score model | Could learn patterns given many independently labeled rallies and known starting states. | Used explicit rally evidence plus a state machine so errors can be traced to a missing contact, wrong side, split, or initial state. A learned event detector could still provide evidence to the state machine. |
 | One low-resolution joint ball/person detector | Simplifies deployment and inference calls. | Separate models allow higher resolution and different training coverage for the small ball while preserving labeled player data. The experimental checkout also contains a joint ball/paddle/player model. |
 | Multiple synchronized cameras | Provides alternate views for occlusion and depth. | The product's input is one rear-baseline camera. Review handles situations with insufficient evidence. |

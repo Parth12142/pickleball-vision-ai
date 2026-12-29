@@ -494,6 +494,8 @@ class BroadcastAnimator:
 
     def _draw_scoreboard_overlay(self, frame: np.ndarray, rule_frame: Dict[str, Any]) -> np.ndarray:
         """Keep the Clip Lab scoreboard above the video player's pause and seek controls."""
+        if rule_frame.get("score_source") == "reviewed_broadcast":
+            rule_frame = {"score_unverified": True}
         fh, fw = frame.shape[:2]
         sc = 1.48 if fh > fw else 1.0
         if self.clip_lab:
@@ -553,8 +555,6 @@ class BroadcastAnimator:
             state_lbl = "REVIEW PENDING"
         else:
             state_lbl = "SCORE REVIEW" if review_score and rally_score is None else "SCOREBOARD"
-        if rule_frame.get("score_source") == "reviewed_broadcast":
-            state_lbl = "SOURCE SCORE"
         if rule_frame.get("score_estimated") and not review_score and not has_result and not is_replay_let:
             state_lbl = "ESTIMATED SCORE"
         if self.clip_lab and has_result and not review_score and rule_frame.get("score_event"):

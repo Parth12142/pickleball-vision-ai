@@ -61,5 +61,4 @@ python scripts/benchmark_bounces.py data/bounce_benchmark.json --mode reanalyze
 python scripts/step5_calibration.py evaluate --csv reports/step5_labels.csv --telemetry-dir outputs/validation/tracked --replay
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=1 python scripts/benchmark_scoring_cpu.py --output /tmp/pickviz_cpu_repeat.json
 python scripts/review_temporal_endings.py outputs/validation/tracked/upload_a2b9a665*_base_telemetry.json output-JSON/match_hd_1min_base_telemetry.json --output outputs/endings_repeat
-python scripts/probe_broadcast_overlay.py clips/match_hd_1min.mp4 --output /tmp/pickviz_graphic_repeat.json
 ```

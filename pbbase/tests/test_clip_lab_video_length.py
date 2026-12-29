@@ -80,6 +80,7 @@ def test_clip_lab_video_length(tmp_path, monkeypatch, options, expected_frames, 
     assert any(30 < s["progress_pct"] < 65 and 0 < s["current_frame"] < s["total_frames"] == expected_frames
                for s in updates)
     result = serve.PIPELINE_STATUS["result"]
+    assert "shot_view" not in result and "xray_time_ms" not in result
     input_count, input_decoded, input_fps = video_stats(source)
     output_count, output_decoded, output_fps = video_stats(tmp_path / "outputs" / clip)
     folder = tmp_path / "website-runs" / "latest-completed"
