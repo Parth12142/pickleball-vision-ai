@@ -24,7 +24,7 @@ PROJECT_ROOT = os.path.abspath(os.path.dirname(__file__))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from frontend.clip_score_review import apply_play_states, render_telemetry_video, with_replayed_bounces
+from frontend.clip_score_review import COURT_VIEW_VERSION, apply_play_states, render_telemetry_video, with_replayed_bounces
 from pbbase.court.homography import CourtCalibrator
 from pbbase.feedback_store import load_feedback
 from pbbase.models.detector import inference_device
@@ -792,6 +792,7 @@ def main():
             "events": audit,
             "score_source": "rally_events",
             "score_review_version": 2,
+            "court_view_version": COURT_VIEW_VERSION if out_video else None,
             "timeline_frames": len(frame_rules),
             "max_frames": summary["max_frames"],
             "truncated": summary["truncated"],

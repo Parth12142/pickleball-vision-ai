@@ -22,6 +22,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from pbbase.court.ball_view import build_court_track
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.court.minimap import CourtMinimap, PLAYER_COLORS
 from pbbase.pipeline import encode_h264
@@ -188,7 +189,8 @@ def render_week4_day2(
     court_info = telem.get("court", {})
     corners_px = [tuple(pt) for pt in court_info.get("corners_px", [])]
     calibrator = CourtCalibrator(corners_px=corners_px if len(corners_px) == 4 else None)
-    minimap = CourtMinimap(court_scale=9.0, padding_x=54, padding_y=50, trail_len=20)
+    minimap = CourtMinimap(court_scale=9.0, padding_x=54, padding_y=50, trail_len=20,
+                           track=build_court_track(telem))
 
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():

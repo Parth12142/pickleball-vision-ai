@@ -54,7 +54,7 @@
   border-color: #879bb796;
   color: inherit;
 }
-.shot-error { flex-basis: 100%; }
+.shot-error, .shot-archive { flex-basis: 100%; }
 @media (max-width: 720px) {
   .shot-tools { justify-content: space-between; gap: 10px 6px; padding: 12px; font-size: 12px; }
   .shot-tools strong { font-size: 14px; }
@@ -126,6 +126,7 @@
 }
 .shot-view select { max-width: min(144px, 55%); }
 .shot-view button:hover, .shot-view select:hover { background: #244b56; }
+.shot-view [data-angle][aria-pressed="true"],
 .shot-view .shot-mode[aria-pressed="true"],
 .shot-view .shot-players[aria-pressed="true"] { color: var(--shot-a); border-color: var(--shot-a); }
 .shot-view :focus-visible { outline: 2px solid #66f4c7; outline-offset: 2px; }
@@ -147,23 +148,26 @@
 .shot-scene canvas {
   display: block;
   width: 100%;
-  height: clamp(280px, 78cqw, 440px);
+  height: clamp(330px, 84cqw, 440px);
   cursor: grab;
   touch-action: none;
 }
 .shot-scene output {
-  position: absolute;
-  left: 14px;
-  top: 6px;
-  font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  margin: 0 14px;
+  gap: 3px 10px;
+  padding: 9px 0;
+  border-block: 1px solid #2b4852;
   color: #dce7e9;
-  background: #0b1b23cc;
-  border-radius: 4px;
-  padding: 2px 5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
 }
-.shot-angles { position: absolute; bottom: 4px; right: 14px; gap: 4px; }
+.shot-scene output strong { color: #ecff67; font-size: 14px; }
+.shot-angles { justify-content: center; gap: 5px; margin-inline: 14px; }
 .shot-angles button { min-height: 30px; font-size: 11px; }
 .shot-key { gap: 5px 14px; font-size: 12px; margin-bottom: 8px; }
 .shot-key span { display: inline-flex; align-items: center; gap: 5px; }
@@ -198,5 +202,5 @@
 .shot-note { color: #a7bec7; font-size: 12px; margin-top: 8px; }
 @container (max-width: 330px) {
   .shot-head:has(.shot-rallies:not([hidden])) strong { flex-basis: 100%; }
-  .shot-angles { position: static; justify-content: center; }
+  .shot-head strong { flex-basis: 100%; }
 }

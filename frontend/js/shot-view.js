@@ -12,13 +12,13 @@ const template = `
     <button type="button" class="shot-save" title="Save X-ray PNG snapshot">PNG</button>
   </div>
   <div class="shot-scene">
+    <output aria-live="off"><strong></strong><span></span></output>
     <canvas aria-label="Ball paths and bounce locations on the pickleball court"></canvas>
-    <output aria-live="off"></output>
     <div class="shot-angles">
+      <button type="button" data-angle="top" aria-pressed="true">Top</button>
       <button type="button" data-angle="baseline" title="Near baseline (reset pan)">Baseline</button>
       <button type="button" data-angle="far" title="Far baseline">Far</button>
       <button type="button" data-angle="side">Side</button>
-      <button type="button" data-angle="top">Top</button>
     </div>
   </div>
   <div class="shot-inspect" aria-live="polite" hidden></div>
@@ -27,7 +27,7 @@ const template = `
     <span data-key="A">Team A</span><span data-key="B">Team B</span>
     <span data-key="track">Unassigned</span><span data-key="bounce">Bounce (In)</span>
     <span data-key="out">Bounce (Out)</span><span data-key="contact">Hit</span>
-    <span data-key="filled">Interpolated</span>
+    <span data-key="filled">Estimated segment</span>
   </div>
   <div class="shot-note"></div>`;
 
@@ -120,6 +120,12 @@ export function setupShotView(result, jumpToCall, frameAtPlayhead, formatDuratio
     <div title="Separate server time to load saved tracking and prepare the replay">X-ray<strong class="shot-duration" role="status">Not run</strong></div>
     <button type="button" aria-controls="shot-view" aria-expanded="false">Run X-ray</button>
     <span class="shot-error" role="alert" hidden></span>`;
+  if (result.older_minimap) {
+    const note = document.createElement('span');
+    note.className = 'shot-archive';
+    note.textContent = 'This saved video uses the older map. Choose Fresh run on the original clip to rebuild it.';
+    tools.append(note);
+  }
   const features = result.processing_timing?.features || [];
   const tracking = features.filter(f => ['players', 'ball', 'court', 'bounce_3d'].includes(f.key));
   tools.querySelector('.shot-tracking').textContent = tracking.length
@@ -154,7 +160,7 @@ export function setupShotView(result, jumpToCall, frameAtPlayhead, formatDuratio
 
   async function openPayload(payload, fromCache) {
     const { shot_view, xray_time_ms, reviewed_preview_url } = payload;
-    if (!shot_view?.some(r => r.paths.length || r.bounces.length)) {
+    if (!shot_view?.some(r => r.paths.length || r.bounces.length || r.markers?.length)) {
       throw new Error('No usable ball path. Check the four court corners and retrack the clip.');
     }
     await showShotView(result, shot_view, jumpToCall, frameAtPlayhead);
@@ -226,7 +232,8 @@ async function showShotView(result, rallies, jumpToCall, frameAtPlayhead) {
     const saveBtn = find('.shot-save');
     const key = find('.shot-key');
     const inspect = find('.shot-inspect');
-    const status = find('output');
+    const position = find('output strong');
+    const details = find('output span');
     let rally, samples, pinnedInspect = '';
 
     function showInspect(target, pin = false) {
@@ -265,14 +272,14 @@ async function showShotView(result, rallies, jumpToCall, frameAtPlayhead) {
       inspect.hidden = true;
       rallyPicker.value = String(rallies.indexOf(rally));
       court.setRally(rally);
-      samples = new Map();
+      samples = new Map((rally.markers || []).map(point => [point.frame, point]));
       const choices = new Map();
       const keys = new Set();
       for (const path of rally.paths) {
         choices.set(path.first, path);
         keys.add(path.team || 'track');
         for (const point of path.points) {
-          if (point.filled) keys.add('filled');
+          if (point.filled || point.estimated) keys.add('filled');
           samples.set(point.frame, { ...point, first: path.first });
         }
       }
@@ -295,10 +302,10 @@ async function showShotView(result, rallies, jumpToCall, frameAtPlayhead) {
       const hasPlayers = Boolean(rally.players && Object.keys(rally.players).length);
       playersToggle.hidden = !hasPlayers;
       find('.shot-angles').hidden = rally.flat;
-      const note = rally.reviewed ? 'Reviewed contacts · Estimated height' : 'Estimated height from one camera';
-      find('.shot-note').textContent = rally.flat
-        ? '2D positions only. Height unavailable for this rally.'
-        : note + ' · Drag to rotate · Right-drag to pan';
+      const note = rally.flat ? '2D estimates only.' : 'Height and depth estimated from one camera.';
+      const hint = rally.flat ? '' : ' Drag a 3D view to rotate.';
+      find('.shot-note').textContent = (rally.reviewed ? 'Reviewed contacts. ' : '') +
+        note + ' Left and right are from the near baseline. A hollow ball marks an estimate.' + hint;
     }
 
     const fps = result.review?.fps || 30;
@@ -309,20 +316,24 @@ async function showShotView(result, rallies, jumpToCall, frameAtPlayhead) {
       const frame = result.review ? frameAtPlayhead(time, result.review) : Math.floor(t * fps);
       const point = next ? samples.get(frame) : null;
       const players = next && rally.players ? (rally.players[String(frame)] || []) : [];
-      const preview = t < rally.start ? rally.paths[0] : rally.paths.at(-1);
-      let label = t < rally.start ? 'Before rally' : 'Rally ended';
-      if (next) label = 'Tracking gap';
+      const info = [];
       if (point) {
+        const where = point.location || 'Ball in play';
+        position.textContent = [where, point.direction].filter(Boolean).join('  ·  ');
         if (point.bounce) {
-          label = formatBounceBadge(point);
+          info.push(formatBounceBadge(point));
         } else {
-          label = rally.flat ? 'Ball in play' : '~' + point.z.toFixed(1) + ' ft high';
-          if (point.speed) label += ' · ' + Math.round(point.speed) + ' mph';
+          if (point.filled) info.push('Interpolated');
+          else if (point.z == null) info.push('2D estimate');
+          else if (point.estimated) info.push('Estimate');
+          if (point.z != null) info.push('~' + point.z.toFixed(1) + ' ft high');
+          if (Math.round(point.speed) > 0) info.push(Math.round(point.speed) + ' mph');
         }
-        if (point.filled) label += ' · Interpolated';
+      } else {
+        position.textContent = next ? 'Tracking gap' : t < rally.start ? 'Before rally' : 'Rally ended';
       }
-      status.textContent = label;
-      court.update(point, point?.first ?? (next ? null : preview?.first), players);
+      details.textContent = info.join(' · ');
+      court.update(point, point?.first ?? null, players);
     }
 
     playersToggle.onclick = () => {
@@ -356,7 +367,10 @@ async function showShotView(result, rallies, jumpToCall, frameAtPlayhead) {
       pathPicker.value = '';
     };
     find('.shot-angles').onclick = event => {
-      if (event.target.dataset.angle) court.setView(event.target.dataset.angle);
+      const angle = event.target.dataset.angle;
+      if (!angle) return;
+      root.querySelectorAll('[data-angle]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.angle === angle)));
+      court.setView(angle);
     };
     let callback;
     const tick = (_, metadata) => {

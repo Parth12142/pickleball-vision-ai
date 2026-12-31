@@ -2,12 +2,10 @@
 
 from bisect import bisect_left, bisect_right
 from itertools import pairwise
-from math import dist, isfinite
+from math import isfinite
 
-import cv2
-
+from pbbase.court.ball_view import build_court_track, court_region
 from pbbase.tracking.contacts import observed_contacts
-from pbbase.tracking.physics_3d import calibrator_from_telemetry
 from pbbase.tracking.timing import stream_times
 
 COURT_WIDTH_FT = 20.0
@@ -40,73 +38,15 @@ def _bounce_call(xy):
     }
 
 
-def _camera(telemetry):
-    if not (telemetry.get("court") or {}).get("pose_calibrated"):
-        return None
-    try:
-        return calibrator_from_telemetry(telemetry)
-    except (TypeError, ValueError, IndexError, cv2.error):
-        # Older reviews may lack the original image size or four usable pins.
-        return None
-
-
-def _height(ball, xy, camera, scale):
-    z = ball.get("height_ft")
-    if (camera is None or not isinstance(z, (int, float)) or not isfinite(z)
-            or z < 0 or ball.get("height_source") == "fallback"):
-        return None
-    # Older exports stored flat defaults without provenance. Only a recorded
-    # bounce establishes a ground contact, even if the fitted height is zero.
-    if "height_source" not in ball and z in (0, 2.5):
-        return None
-    if not ball.get("interpolated"):
-        pixel = ball.get("pixel")
-        projected = camera.court_3d_to_pixel(*xy, z)
-        # Allow normal ballistic fit residuals (especially on high arcs and near
-        # baseline) while strictly rejecting gross reprojection outliers.
-        tolerance = max(36.0, 48.0 * scale) + min(24.0, z * 3.0 * scale)
-        if not _xy(pixel) or not _xy(projected) or dist(pixel, projected) > tolerance:
-            return None
-    return z
-
-
-def _linked(a, b):
-    dt = b["t"] - a["t"]
-    if b["frame"] != a["frame"] + 1 or not 0 < dt <= 0.15:
-        return False
-    if a["track"] is not None and b["track"] is not None and a["track"] != b["track"]:
-        return False
-    # Allow localization noise at high frame rates, reject discontinuous jumps.
-    return dist(a["xy"], b["xy"]) <= 1 + 150 * dt
-
-
-def _bounded_samples(samples, flat):
-    """Only keep interpolation bracketed by nearby detections on the same track."""
-    previous = None
-    pending = []
-    for point in samples:
-        if point["filled"]:
-            pending.append(point)
-            continue
-        if (previous and pending and point["t"] - previous["t"] <= 0.16
-                and previous["track"] == point["track"]
-                and (flat or (previous["z"] is not None and point["z"] is not None))
-                and previous["frame"] + len(pending) + 1 == point["frame"]):
-            yield from pending
-        pending.clear()
-        yield point
-        previous = point
-
-
 def _paths(samples, flat):
     paths = []
     previous = None
-    for point in _bounded_samples(samples, flat):
+    for point in samples:
         frame = point["frame"]
         if point["z"] is None and not flat:
             previous = None
             continue
-        linked = previous is not None and _linked(previous, point)
+        linked = previous is not None and point["linked"]
         if linked and not previous["bounce"]:
             paths[-1]["points"].append(point)
         if not linked or previous["bounce"] or point["launch"] == frame:
@@ -195,8 +135,7 @@ def build_shot_view(telemetry, rally_contacts, windows):
     frames = [row["frame_idx"] for row in stream]
     fps = telemetry.get("fps") or 30
     times = stream_times(stream, fps)
-    camera = _camera(telemetry)
-    scale = camera.get_court_pixel_scale() if camera else 1.0
+    track = build_court_track(telemetry, times, idle_frames=telemetry.get("idle_frames", ()))
     landings = {b["frame_idx"]: b for b in telemetry.get("bounces", [])
                 if b.get("is_ground_bounce", True) and _xy(b.get("court_ft"))}
     hits = {c["frame_idx"]: c for c in observed_contacts(telemetry)
@@ -236,16 +175,18 @@ def build_shot_view(telemetry, rally_contacts, windows):
             elif launch and times[i] - launch["time"] > 2.4:
                 launch = None
             ball = row.get("ball") or {}
-            bounce = landings.get(frame)
-            xy = bounce["court_ft"] if bounce else ball.get("court_ft") or ball.get("minimap_court_ft")
-            if not _xy(xy):
+            point = track.get(frame)
+            if point is None:
                 continue
-            z = 0 if bounce else _height(ball, xy, camera, scale)
+            bounce = landings.get(frame) if point.bounce else None
+            xy, z = list(point.xy), point.z
+            location, region = court_region(xy)
             sample = {
-                "frame": frame, "t": times[i], "xy": xy, "track": ball.get("track_id"),
-                "z": z,
-                "filled": bool(ball.get("interpolated") and not bounce),
-                "bounce": bool(bounce), "team": launch.get("team") if launch else None,
+                "frame": frame, "t": point.t, "xy": xy, "z": z,
+                "linked": point.follows(track.get(frame - 1)),
+                "location": location, "region": list(region) if region else None,
+                "direction": point.direction, "estimated": point.estimated, "filled": point.filled,
+                "bounce": point.bounce, "team": launch.get("team") if launch else None,
                 "launch": launch["frame_idx"] if launch else None,
             }
             speed = (bounce.get("speed_mph") if bounce else None) or ball.get("speed_mph")
@@ -268,13 +209,15 @@ def build_shot_view(telemetry, rally_contacts, windows):
                 # new selectable segment at the bounce and respecting the 2.4s cap.
                 launch = ({"frame_idx": frame, "team": launch.get("team"), "time": launch["time"]}
                           if launch else None)
-        paths = _paths(samples, flat=False)
-        flat = not any(p["z"] > 0 for path in paths for p in path["points"])
-        if flat:
-            paths = _paths(samples, flat=True)
+        flat = not any(p["z"] is not None and p["z"] > 0 for p in samples)
+        paths = _paths(samples, flat=flat)
         net_crossings = _enrich_paths_and_crossings(paths, flat)
+        included = {pt["frame"] for path in paths for pt in path["points"]}
+        # A single observation or a 2D estimate inside a 3D rally is still a
+        # useful marker, but it must never create a connecting flight segment.
+        markers = [p for p in samples if not p["bounce"] and p["frame"] not in included]
         for point in samples:
-            del point["track"], point["launch"]
+            del point["linked"], point["launch"]
             if not point["bounce"]:
                 del point["team"]
             if flat:
@@ -291,6 +234,8 @@ def build_shot_view(telemetry, rally_contacts, windows):
             "end": times[last] if last < len(times) else times[-1] + 1 / fps,
             "paths": paths, "bounces": [p for p in samples if p["bounce"]],
         }
+        if markers:
+            rally_obj["markers"] = markers
         if contacts:
             rally_obj["contacts"] = contacts
         if net_crossings:

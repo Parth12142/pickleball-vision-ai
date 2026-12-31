@@ -26,6 +26,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from pbbase.court.broadcast_fx import BroadcastAnimator
+from pbbase.court.ball_view import build_court_track
 from pbbase.court.homography import CourtCalibrator
 from pbbase.rules import MatchScoreTracker
 from pbbase.tracking.bounce_detector import SavitzkyGolayBounceAnalyzer
@@ -188,7 +189,8 @@ def render_broadcast_video(
 
     bounces_by_f = {int(b["frame_idx"]): b for b in sg_res["bounces"]}
     stream = sg_res["smoothed_stream"]
-    animator = BroadcastAnimator(calibrator=calibrator, trail_len=20, total_frames=len(stream), fps=fps, clip_name=clip_name)
+    animator = BroadcastAnimator(calibrator=calibrator, trail_len=20, total_frames=len(stream), fps=fps,
+                                 clip_name=clip_name, court_track=build_court_track(refined_telem))
 
     for idx, rec in enumerate(stream):
         ret, frame = cap.read()

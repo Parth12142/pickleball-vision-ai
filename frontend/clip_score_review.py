@@ -14,6 +14,7 @@ import cv2
 
 from pbbase.clip_corrections import CorrectionExport, carry_boundaries
 from pbbase.court.broadcast_fx import BroadcastAnimator
+from pbbase.court.ball_view import IDLE_STATES as _NON_LIVE_PLAY_STATES, build_court_track
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.pipeline import encode_h264, has_variable_timing, presentation_time
 from pbbase.rules import MatchScoreTracker
@@ -29,6 +30,8 @@ from pbbase.rules.score_timeline import (
 )
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON
 from pbbase.tracking.contacts import last_touch, observed_contacts
+
+COURT_VIEW_VERSION = 2
 
 REASONS = (
     "OUT_OF_BOUNDS", "NET_FAULT", "DOUBLE_BOUNCE", "UNRETURNED_WINNER",
@@ -822,12 +825,6 @@ def with_replayed_bounces(telem, saved):
     return telem if markers is None else {**telem, "bounces": [markers[k] for k in sorted(markers)]}
 
 
-_NON_LIVE_PLAY_STATES = frozenset({
-    "DEAD_BALL", "BALL_COLLECTION", "WAITING_FOR_SERVE",
-    "SERVE_PREPARATION", "NEXT_RALLY_PREPARATION",
-})
-
-
 @contextmanager
 def _broadcast_writer(output, telem, fps, width, height, frame_times):
     """Stream known constant-rate uploads to H.264 while overlays are drawn."""
@@ -879,10 +876,11 @@ def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=No
                 calibrator.calibrate(corners, image_size=(width, height))
             stream = telem["telemetry_stream"]
             bounces = {int(b["frame_idx"]): b for b in telem.get("bounces", []) if b.get("is_ground_bounce", True)}
+            idle = {r["frame_idx"] for r in frame_rules if r.get("play_state") in _NON_LIVE_PLAY_STATES}
             animator = BroadcastAnimator(calibrator=calibrator, trail_len=20, total_frames=len(stream),
                                          fps=float(telem.get("effective_fps") or telem.get("fps") or fps),
                                          clip_name=Path(source).stem, clip_lab=True,
-                                         minimap_depth_calibrated=telem.get("court", {}).get("pose_calibrated"))
+                                         court_track=build_court_track(telem, idle_frames=idle))
             source_frame = -1
             source_time = None
             for rec, rule in zip(stream, frame_rules, strict=True):
@@ -897,7 +895,7 @@ def render_telemetry_video(source, output, telem, frame_rules, *, on_progress=No
                 if on_source_frame:
                     on_source_frame(target, frame)
                 # Suppress dead-ball toss-back and pre-serve dribble bounce overlays outside live play.
-                bounce_ev = None if rule.get("play_state") in _NON_LIVE_PLAY_STATES else bounces.get(target)
+                bounce_ev = None if target in idle else bounces.get(target)
                 write_frame(animator.render_frame(
                     frame=frame, frame_idx=target, players=rec.get("players", []),
                     ball=rec.get("ball"), bounce_event=bounce_ev, rule_frame=rule,
@@ -1093,6 +1091,11 @@ def xray_for(root, clip, telem, saved):
     spans = _review_windows(telem["telemetry_stream"], saved, events)
     windows = [spans[e["frame_idx"]] for e in events if e["frame_idx"] in spans]
     display = with_replayed_bounces(telem, saved)
+    if saved.get("rally_state_transitions"):
+        rules = [{"frame_idx": row["frame_idx"]} for row in display["telemetry_stream"]]
+        apply_play_states(rules, saved["rally_state_transitions"])
+        idle = {r["frame_idx"] for r in rules if r.get("play_state") in _NON_LIVE_PLAY_STATES}
+        display = {**display, "idle_frames": idle}
     return {"shot_view": build_shot_view(display, saved.get("rally_contacts") or [], windows)}
 
 
@@ -1197,6 +1200,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
                     sum(b.get("is_ground_bounce", True) for b in display.get("bounces", [])))
     return {
         "clip": clip, "frames_processed": len(stream),
+        "older_minimap": video.is_file() and saved.get("court_view_version") != COURT_VIEW_VERSION,
         "max_frames": telem.get("max_frames"), "truncated": telem.get("truncated", False),
         "ball_detect_pct": telem.get("ball_detection_rate_pct"),
         "bounces_detected": bounce_count,
@@ -1219,7 +1223,7 @@ def result_for(root, clip, telem, saved, revision, frames=None):
 def rerender_review(root, clip, telem, saved, state, frames, audit, *, on_progress=None, changes=()):
     source, _, report, video = paths_for(root, clip)
     revised = {**saved, **state, "events": audit, "score_review_version": 2,
-               "score_source": "rally_events"}
+               "court_view_version": COURT_VIEW_VERSION, "score_source": "rally_events"}
     # Never display stale play states across a manual boundary correction.
     if [e["frame_idx"] for e in audit] == [e["frame_idx"] for e in saved.get("events", [])]:
         apply_play_states(frames, saved.get("rally_state_transitions") or [])

@@ -42,6 +42,7 @@ def test_reviewed_camera_is_paired_with_reviewed_paths_only(tmp_path):
     replay = xray_for(tmp_path, "game.mp4", clip, saved)
     assert replay["reviewed_preview_url"] == "/outputs/game_reviewed.mp4"
     assert result["preview_url"] == "/outputs/game.mp4"
+    assert result["older_minimap"] is True
     assert replay["shot_view"] == reviewed and result["bounces_detected"] == 1
     del saved["reviewed_shot_view"]
     normal = result_for(tmp_path, "game.mp4", clip, saved, "rev")
@@ -234,3 +235,76 @@ def test_xray_slot_allows_concurrent_requests():
         for ok in acquired:
             if ok:
                 serve.XRAY_SLOT.release()
+
+
+def test_minimap_and_xray_reproject_the_same_detection_even_across_the_net():
+    from math import dist
+    from pbbase.court.ball_view import build_court_track
+    from pbbase.court.minimap import CourtMinimap
+
+    clip = _clip()
+    camera = calibrator_from_telemetry(clip)
+    for frame, row in enumerate(clip["telemetry_stream"]):
+        # The smoothed fit puts frame 7 over the net too early. Projecting
+        # this airborne pixel onto the floor would make the same mistake.
+        y = 38 - 2 * frame
+        row["ball"].update(court_ft=[7.5, y - 3.0], minimap_court_ft=[7.3, y - 2.5],
+                           height_ft=4, pixel=camera.court_3d_to_pixel(7, y, 4))
+    assert camera.pixel_to_court_ft(*clip["telemetry_stream"][7]["ball"]["pixel"])[1] < 22
+    before = deepcopy(clip)
+    track = build_court_track(clip)
+    minimap = CourtMinimap(track=track)
+    rally, = build_shot_view(clip, [], [])
+    path, = rally["paths"]
+    assert len(path["points"]) == len(track) == 16
+    for sample in path["points"]:
+        f = sample["frame"]
+        b = clip["telemetry_stream"][f]["ball"]
+        minimap.render(ball=b, frame_idx=f)
+        assert minimap.current.xy == tuple(sample["xy"]) == (7, 38 - 2 * f)
+        assert dist(camera.court_3d_to_pixel(*sample["xy"], sample["z"]), b["pixel"]) < 0.03
+    assert path["points"][7]["location"] == "Near kitchen"
+    assert path["points"][8]["location"] == "At net"
+    assert path["points"][9]["location"] == "Far kitchen"
+    assert path["points"][9]["direction"] == "To far"
+    assert clip == before
+
+
+def test_shared_track_breaks_on_cuts_idle_spikes_and_unsupported_fills():
+    from pbbase.court.ball_view import build_court_track
+
+    clip = _clip()
+    rows = clip["telemetry_stream"]
+    camera = calibrator_from_telemetry(clip)
+    for k in (0, 3, 5, 10, 15):
+        rows[k]["ball"]["interpolated"] = True
+    rows[4]["camera_cut"] = True
+    rows[7]["court_visible"] = False
+    rows[12]["ball"].update(court_ft=[18, 40], pixel=camera.court_3d_to_pixel(18, 40, 2.5))
+    track = build_court_track(clip, idle_frames={8})
+    assert list(track) == [1, 2, 6, 9, 10, 11, 13, 14]
+    assert track[10].filled and track[10].estimated
+    for k in (1, 6, 9, 13):
+        assert not track[k].direction
+    rows[10]["ball"]["track_id"] = 2
+    assert 10 not in build_court_track(clip)
+
+
+def test_stabilized_pixel_bounce_and_fallback_have_one_location_across_views():
+    from pbbase.court.ball_view import build_court_track
+
+    clip = _clip()
+    camera = calibrator_from_telemetry(clip)
+    rows = clip["telemetry_stream"]
+    at = camera.court_3d_to_pixel(9, 32, 2.5)
+    rows[3]["ball"].update(reference_pixel=at, pixel=[at[0] + 12, at[1] + 4], court_ft=[9, 32])
+    rows[5]["ball"].update(court_ft=[11, 2], height_source="fallback")
+    clip["bounces"] = [{"frame_idx": 7, "court_ft": [10.25, 25]}]
+    track = build_court_track(clip)
+    rally, = build_shot_view(clip, [], [])
+    assert track[3].xy == (9, 32)
+    assert track[5].estimated and track[5].z is None
+    assert track[5].xy == tuple(rally["markers"][0]["xy"])
+    assert abs(track[5].xy[1] - 28) < 0.01
+    assert track[7].bounce and track[7].z == 0
+    assert track[7].xy == tuple(rally["bounces"][0]["xy"]) == (10.25, 25)

@@ -328,6 +328,30 @@ Outputs verifiable evaluation metrics to `reports/BASE_MODEL_ACCURACY_REPORT.md`
 python pbbase/models/train_ball.py --epochs 20 --batch 8 --imgsz 960
 ```
 
+### Reading the minimap and Ball X-ray
+
+Start with the original camera video. Pin the four outside corners in the order
+far left, far right, near right, near left. In the result, select **Run X-ray**.
+The initial **Top** view matches the minimap. **Side**, **Baseline**, and **Far**
+show the estimated 3D flight when the clip has usable height data.
+
+- Near is at the bottom. Left and right always refer to the view from the near
+  baseline, even when you rotate the 3D camera.
+- The highlighted area is under the ball. The arrow shows recent travel. A
+  landing ring appears at a recorded ground bounce.
+- A hollow marker or dashed trail signals less certain tracking. A tracking gap
+  clears the ball. Use the frame buttons to compare with the camera reticle.
+
+The two displays read the same frame positions from `pbbase/court/ball_view.py`.
+The camera pixel constrains a ray, and the fitted height determines where the
+ball lies along it. An error in height can still put the ball on the wrong side
+of the net. The display does not change score decisions.
+
+An existing MP4 keeps the overlay it was encoded with. To get the new map while
+keeping the old review, upload the original as a new clip and select **Fresh run**.
+That run computes its own detections and scores. Saving an edited score review
+also redraws the video from its saved tracking.
+
 ### Clip Lab inference and scoring checks
 
 To start Clip Lab with OpenVINO CPU inference, run this from the project root

@@ -90,6 +90,7 @@ def test_clip_lab_video_length(tmp_path, monkeypatch, options, expected_frames, 
     assert result["processing_timing"]["fresh_run"] == options.get("fresh_run", False)
     assert result["processing_timing"]["detection_cache_hits"] == 0
     assert "shot_view" not in result and "xray_time_ms" not in result
+    assert result["older_minimap"] is False
     input_count, input_decoded, input_fps = video_stats(source)
     output_count, output_decoded, output_fps = video_stats(tmp_path / "outputs" / clip)
     folder = tmp_path / "website-runs" / "latest-completed"

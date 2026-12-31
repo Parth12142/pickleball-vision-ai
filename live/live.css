@@ -1,0 +1,251 @@
+:root {
+  color-scheme: dark;
+  --bg: #0c0f13;
+  --panel: #15191f;
+  --line: #2a3039;
+  --muted: #99a3b1;
+  --text: #f4f6fa;
+  --lime: #c1fc55;
+  --near: #55ceff;
+  --far: #ff9970;
+  --head: 56px;
+  --foot: 54px;
+  font: 14px/1.4 Inter, "Segoe UI", Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box }
+body, h1, h2 { margin: 0 }
+[hidden], .symbols { display: none !important }
+svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  padding: 0 17px;
+  border: 1px solid #343a44;
+  background: #1a1f26;
+  height: 42px;
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+button:hover:enabled { background: #262e38 }
+button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 2px solid var(--near); outline-offset: 3px }
+.primary { background: var(--lime); color: #101803; border-color: transparent }
+.primary:hover:enabled { background: #d3ff85 }
+.primary.running { background: #ff947d; color: #251210 }
+.primary.running:hover:enabled { background: #ffb19f }
+.icon {
+  padding: 0;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  color: #b7c1ce;
+  border-radius: 7px;
+}
+.icon[aria-pressed=true] { color: var(--lime); background: #263323 }
+.wrap { width: min(92%, max(1100px, calc((100vh - 431px) * 2.42 + 24px)), 1380px); margin: auto }
+.bar { display: flex; align-items: center; gap: 12px }
+header { border-bottom: 1px solid #242932 }
+header .bar { height: 74px; gap: 24px }
+.brand {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  font-size: 25px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -1.15px;
+}
+.brand svg { height: 34px; width: 43px; margin-right: 10px; color: var(--lime) }
+.brand span { color: var(--lime); margin-left: 5px }
+.engine, .status { display: flex; gap: 9px; align-items: center; font-size: 13px }
+.engine { color: var(--muted) }
+.status { font-weight: 500; border-left: 1px solid var(--line); padding-left: 24px }
+.status:before, .legend span:before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color, #ffd479);
+}
+.status[data-active=true]:before { --color: #53e6a0; box-shadow: 0 0 0 4px #53e6a015 }
+#settings { border: 1px solid var(--line); width: 38px; height: 38px; border-radius: 10px }
+#settings svg { width: 20px; height: 20px }
+.toolbar { padding: 30px 0 24px; gap: 10px }
+h1 { font-size: 30px; font-weight: 650; letter-spacing: -1px; line-height: 1.15; margin-right: auto }
+#start { min-width: 164px; margin-left: 4px }
+#notice {
+  background: #352722;
+  color: #ffd1b4;
+  border: 1px solid #623f30;
+  padding: 6px 10px 6px 18px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 10px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 2.75fr) minmax(274px, 1fr);
+  gap: 20px;
+}
+.panel { border: 1px solid var(--line); background: var(--panel); border-radius: 16px; overflow: hidden }
+.panel-head { height: var(--head); padding: 0 19px; gap: 10px }
+.panel-head > svg { color: #adb7c4; width: 20px; height: 20px }
+h2 { font-size: 16px; letter-spacing: -.25px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#resolution { font-size: 12px; color: var(--muted); flex: none; margin-left: 4px }
+#calibrate { font-size: 13px; color: #e0e5eb; padding: 0 11px; height: 32px; border-radius: 8px; gap: 7px; margin-left: auto; font-weight: 500 }
+#calibrate svg { width: 16px }
+.feed, .map { display: flex; flex-direction: column }
+#stage { display: grid; place-items: center; position: relative; background: #07090b; width: 100%; aspect-ratio: 16 / 9; flex: 1 0 auto }
+#stage > video, #stage canvas, #map { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+#overlay.pinning { cursor: crosshair; touch-action: none }
+#empty { color: var(--muted); position: absolute; font-size: 15px }
+#busy { position: absolute; bottom: 18px; background: #080b10df; font-size: 13px; padding: 8px 14px; border-radius: 7px; pointer-events: none }
+#estimate { position: absolute; top: 10px; right: 10px; background: #080b10df; font-size: 12px; padding: 5px 9px; border-radius: 6px; pointer-events: none }
+#estimate::before { content: ""; display: inline-block; width: 20px; border-top: 2px dashed var(--lime); margin: 0 7px 3px 0 }
+#controls, .legend, #pinControls { min-height: var(--foot); padding: 0 14px; gap: 11px }
+#controls .icon { color: #e9edf4 }
+#controls #repeat[aria-pressed=true] { color: var(--lime) }
+#controls .time { font-size: 13px; color: #949dac; font-variant-numeric: tabular-nums; white-space: nowrap }
+#current { color: #f2f5f8 }
+#seek {
+  --played: 0%;
+  margin: 0 6px 0 10px;
+  flex: 1;
+  min-width: 32px;
+  appearance: none;
+  height: 20px;
+  background: linear-gradient(to right, var(--lime) var(--played), #3c424d var(--played)) center/100% 4px no-repeat;
+  cursor: pointer;
+}
+#seek::-webkit-slider-thumb { appearance: none; background: var(--lime); border-radius: 50%; width: 11px; height: 11px }
+#seek::-moz-range-thumb { background: var(--lime); border: 0; border-radius: 50%; width: 11px; height: 11px }
+#controls #fullscreen, #instruction { margin-left: auto }
+#pinControls { padding-block: 8px; flex-wrap: wrap; gap: 7px }
+#pinControls button { font-size: 13px; height: 34px; padding: 0 12px }
+#instruction { margin: 0 auto 0 0; color: var(--lime); font-weight: 500 }
+.map .panel-head { border-bottom: 1px solid var(--line); padding-right: 12px }
+#mapExpand { margin-left: auto }
+.court {
+  flex: 1;
+  position: relative;
+  background-color: #10151b;
+  background-image: radial-gradient(#252d37 .8px, transparent 1px);
+  background-size: 15px 15px;
+  background-position: center;
+}
+#mapHint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #10151bdb;
+  padding: 24px;
+  text-align: center;
+  color: #d1d7df;
+}
+.legend { display: flex; align-items: center; justify-content: center; gap: clamp(18px, 2.1vw, 40px); border-top: 1px solid var(--line) }
+.legend span { display: flex; gap: 8px; align-items: center; color: #d1d7df; font-size: 13px }
+.legend span:before { width: 9px; height: 9px }
+.lime { --color: var(--lime) }
+.near { --color: var(--near) }
+.far { --color: var(--far) }
+.violet { --color: #b29aff }
+.metrics { display: grid; grid-template-columns: repeat(4,1fr); margin: 20px 0 28px; padding: 23px 0 }
+.metrics > div { display: flex; align-items: center; gap: 16px; padding: 0 clamp(20px, 2.6vw, 52px); font-size: 13px; color: var(--muted) }
+.metrics > div + div { border-left: 1px solid var(--line) }
+.metrics svg { padding: 11px; height: 46px; width: 46px; border-radius: 13px; color: var(--color); background: color-mix(in srgb, var(--color) 10%, transparent) }
+.metrics strong { display: block; color: var(--text); font-size: 23px; letter-spacing: -.5px; margin-top: 4px; line-height: 1.2; font-variant-numeric: tabular-nums }
+.metrics small { color: var(--muted); letter-spacing: 0; font-weight: 500; font-size: 15px }
+.panel:fullscreen { width: 100%; height: 100%; border-radius: 0 }
+.panel:fullscreen #stage { aspect-ratio: auto }
+dialog { background: var(--panel); color: var(--text); border-radius: 16px; padding: 22px 24px 24px; width: min(410px, 94%); border: 1px solid #363e48 }
+dialog::backdrop { background: #06090dbb; backdrop-filter: blur(5px) }
+dialog .bar, dialog label, .models div { display: flex; justify-content: space-between; align-items: center }
+dialog .bar { margin-bottom: 12px }
+dialog h2 { font-size: 21px }
+dialog label { padding: 10px 0; cursor: pointer }
+dialog p, .models { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 }
+dialog input { width: 18px; height: 18px; accent-color: var(--lime); cursor: pointer }
+.models { margin: 20px 0; border-top: 1px solid var(--line); padding-top: 15px; line-height: 2 }
+.models span { color: #d0d6df; overflow-wrap: anywhere; max-width: 68%; text-align: right }
+#sample { width: 100% }
+@media (min-width: 901px) and (max-height: 850px) {
+  :root { --head: 48px; --foot: 46px }
+  .wrap { width: min(94%, max(1000px, calc((100vh - 347px) * 2.42 + 24px)), 1380px) }
+  header .bar { height: 60px }
+  .toolbar { padding: 18px 0 }
+  h1 { font-size: 27px }
+  .workspace { gap: 16px }
+  .metrics { margin: 16px 0; padding: 15px 0 }
+}
+@media (max-width: 1000px) {
+  .metrics > div { gap: 10px; padding: 0 16px }
+  .metrics strong { font-size: 20px }
+  .metrics svg { width: 38px; height: 38px; padding: 8px }
+  #resolution { display: none }
+}
+@media (max-width: 900px) {
+  :root { --head: 48px; --foot: 48px }
+  .wrap { width: 94% }
+  .workspace { gap: 14px; grid-template-columns: minmax(0, 2.5fr) minmax(202px, 1fr) }
+  .legend { gap: 12px; padding: 0 8px }
+  .legend span { font-size: 12px; gap: 5px }
+  .toolbar { padding: 19px 0 }
+  h1 { font-size: 25px }
+  .metrics { margin-top: 14px; padding: 16px 0 }
+  .metrics > div { padding: 0 12px }
+  .metrics strong { font-size: 18px }
+  .panel-head { padding: 0 12px }
+  #controls { gap: 6px; padding: 0 8px }
+  #seek { margin-inline: 4px }
+}
+@media (max-width: 720px) {
+  .wrap { width: calc(100% - 28px) }
+  header .bar { height: 60px; gap: 12px }
+  .brand { font-size: 22px }
+  .brand svg { width: 36px; margin-right: 6px }
+  .status { border: 0; padding: 0 }
+  .engine { display: none }
+  .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 8px; padding: 18px 0 14px }
+  #start { grid-area: 1 / 2; min-width: 0; margin: 0 }
+  .toolbar button { font-size: 13px; padding: 0 8px; gap: 6px; height: 39px }
+  h1 { font-size: 24px }
+  main { display: flex; flex-direction: column; padding-bottom: 20px }
+  .workspace { display: contents }
+  .panel { border-radius: 12px }
+  #calibrate { padding: 0 8px; font-size: 12px }
+  #controls { gap: 2px }
+  #controls .time { font-size: 12px }
+  #seek { margin-inline: 9px 4px }
+  #instruction { width: 100%; margin: 4px auto }
+  h2 { font-size: 14px }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; margin: 12px 0; gap: 20px 0 }
+  .metrics > div { font-size: 12px }
+  .metrics > div:nth-child(odd) { border-left: 0 }
+  .metrics small { font-size: 13px }
+  .metrics svg { height: 34px; width: 34px; padding: 7px }
+  .map { order: 1; height: 430px }
+  .legend { gap: 32px }
+}

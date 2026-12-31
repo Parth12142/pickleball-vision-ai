@@ -830,6 +830,7 @@ def run_pipeline_worker(
                 "events": audit,
                 "score_source": "rally_events",
                 "score_review_version": 2,
+                "court_view_version": clip_score_review.COURT_VIEW_VERSION,
                 "timeline_frames": len(frame_rules),
                 "max_frames": summary["max_frames"],
                 "truncated": summary["truncated"],

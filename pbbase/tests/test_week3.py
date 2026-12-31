@@ -409,65 +409,49 @@ class TestWeek3MinimapAndBounce(unittest.TestCase):
         )
         bx, by = minimap.court_to_canvas(*apron_ball)
         px, py = minimap.court_to_canvas(*apron_player)
-        np.testing.assert_array_equal(canvas[by, bx], (255, 255, 255))
+        self.assertEqual(minimap.current.xy, apron_ball)
+        self.assertTrue(minimap.current.estimated)
+        # No calibrated camera was supplied, so the marker is a hollow ring.
+        np.testing.assert_array_equal(canvas[by, bx], empty[by, bx])
+        self.assertGreater(int(canvas[by, bx + minimap.radius, 1]), 215)
         self.assertFalse(np.array_equal(canvas[py, px], empty[py, px]))
 
+    def test_minimap_clears_invalid_and_unobserved_ball_immediately(self):
+        minimap = CourtMinimap()
+        empty = minimap.render()
+        for sample in ({"interpolated": True}, {"minimap_court_ft": (1e308, 10.0)},
+                       {"minimap_court_ft": (float("nan"), 10.0)}, None):
+            minimap.render(ball={"minimap_court_ft": (10.0, 10.0)})
+            np.testing.assert_array_equal(minimap.render(ball=sample), empty)
+            self.assertIsNone(minimap.current)
+            self.assertFalse(minimap.ball_trail)
 
-    def test_minimap_holds_invalid_and_unobserved_ball_until_timeout(self):
-        minimap = CourtMinimap(freeze_hold_frames=5)
-        minimap.render(ball={"minimap_court_ft": (9.0, 10.0)})
-        minimap.render(ball={"minimap_court_ft": (10.0, 10.0)})
-        trail = minimap.ball_trail.copy()
-        invalid_samples = [
-            {"minimap_court_ft": (10.0, 40.0)},
-            {"interpolated": True},
-            {"minimap_court_ft": (1e308, 10.0)},
-            {"minimap_court_ft": (float("nan"), 10.0)},
-            None,
-        ]
-        x, y = minimap.court_to_canvas(*trail[-1])
-        for sample in invalid_samples:
-            held = minimap.render(ball=sample)
-            self.assertEqual(minimap.ball_trail, trail)
-            np.testing.assert_array_equal(held[y, x], (15, 20, 25))
-
-        np.testing.assert_array_equal(minimap.render(), minimap._static_base)
-        self.assertFalse(minimap.ball_trail)
-
-    def test_minimap_advances_on_interpolated_ball_and_preserves_trail_across_short_gap(self):
+    def test_minimap_uses_exact_positions_and_breaks_on_jump_or_gap(self):
         minimap = CourtMinimap()
         minimap.render(ball={"minimap_court_ft": (5.0, 10.0)})
         minimap.render(ball={"minimap_court_ft": (7.0, 10.0), "interpolated": True})
-        np.testing.assert_allclose(minimap.ball_trail, [(5.0, 10.0), (6.6, 10.0)])
-
+        self.assertEqual(minimap.ball_trail, [(5.0, 10.0), (7.0, 10.0)])
+        self.assertTrue(minimap.current.estimated)
+        minimap.render(ball={"minimap_court_ft": (10.0, 40.0)})
+        self.assertEqual(minimap.ball_trail, [(10.0, 40.0)])
         minimap.render()
-        canvas = minimap.render(ball={
+        minimap.render(ball={
             "minimap_court_ft": (float("nan"), 10.0),
             "ground_shadow_ft": (9.6, 10.0),
-            "interpolated": True,
         })
-        np.testing.assert_allclose(minimap.ball_trail, [(5.0, 10.0), (6.6, 10.0), (9.0, 10.0)])
-        x, y = minimap.court_to_canvas(9.0, 10.0)
-        np.testing.assert_array_equal(canvas[y, x], (255, 255, 255))
+        self.assertEqual(minimap.ball_trail, [(9.6, 10.0)])
 
-    def test_minimap_reacquires_smoothly_and_starts_a_new_trail(self):
+    def test_minimap_reacquires_without_inventing_intermediate_frames(self):
         minimap = CourtMinimap()
+        empty = minimap.render()
         minimap.render(ball={"minimap_court_ft": (5.0, 10.0)})
-        for _ in range(5):
-            minimap.render()
-        self.assertEqual(minimap.ball_trail, [(5.0, 10.0)])
-        minimap.render()
-        self.assertFalse(minimap.ball_trail)
+        for _ in range(6):
+            np.testing.assert_array_equal(minimap.render(), empty)
         target = {"minimap_court_ft": np.array([11.0, 10.0])}
-        for x in (7.0, 9.0, 11.0):
-            canvas = minimap.render(ball=target)
-            self.assertEqual(minimap.ball_trail[-1], (x, 10.0))
-            px, py = minimap.court_to_canvas(x, 10.0)
-            np.testing.assert_array_equal(canvas[py, px], (255, 255, 255))
-
-        self.assertEqual(minimap.ball_trail, [(7.0, 10.0), (9.0, 10.0), (11.0, 10.0)])
+        minimap.render(ball=target)
+        self.assertEqual(minimap.ball_trail, [(11.0, 10.0)])
         minimap.reset()
-        np.testing.assert_array_equal(minimap.render(), minimap._static_base)
+        np.testing.assert_array_equal(minimap.render(), empty)
 
     def test_3d_reconstructor_splits_high_lob_descent_after_gap(self):
         """High lob exiting top of frame should still fit a 3D gravity descent into a far OUT bounce."""
@@ -548,7 +532,7 @@ class TestWeek3MinimapAndBounce(unittest.TestCase):
         anim = BroadcastAnimator(cal, trail_len=20, total_frames=30, fps=24.0, clip_lab=True)
         blank = np.zeros((756, 1344, 3), dtype=np.uint8)
 
-        # Frame 0: interior ball + far out-of-bounds players (must not spill outside bottom-left panel)
+        # Frame 0: interior ball + far out-of-bounds players (must not spill outside left panel)
         players = [
             {"slot": "P1", "court_ft": [-15.0, 60.0]},
             {"slot": "P4", "court_ft": [35.0, -15.0]},
@@ -556,8 +540,9 @@ class TestWeek3MinimapAndBounce(unittest.TestCase):
         vis0 = anim._draw_wireframe_minimap(
             blank.copy(), players, {"minimap_court_ft": [6.2, 5.2], "track_id": 1}, frame_idx=0
         )
-        # Pixels well above/right of the minimap panel remain untouched black
-        self.assertEqual(int(vis0[:320, :].sum()), 0)
+        # Center the Clip Lab panel clear of the top HUD and bottom playback controls.
+        self.assertEqual(int(vis0[:150, :].sum()), 0)
+        self.assertEqual(int(vis0[-150:, :].sum()), 0)
         self.assertEqual(int(vis0[:, 260:].sum()), 0)
 
         # Frame 1: confirmed OUT bounce > 7 ft away must bypass jump filter and snap display ball directly
@@ -582,7 +567,7 @@ class TestWeek3MinimapAndBounce(unittest.TestCase):
         )
         self.assertGreater(int(green_mask.sum()), 25)
 
-        # Frame 2-3: consistent relocation > step_limit re-acquires cleanly on 2nd frame instead of freezing
+        # Frame 2-3: a large relocation must begin a new trail without lag
         anim._draw_wireframe_minimap(blank.copy(), players, {"minimap_court_ft": [15.0, 32.0], "track_id": 1}, frame_idx=2)
         anim._draw_wireframe_minimap(blank.copy(), players, {"minimap_court_ft": [15.2, 32.5], "track_id": 1}, frame_idx=3)
         self.assertAlmostEqual(anim._minimap_display_ball[0], 15.2, delta=0.1)

@@ -26,6 +26,7 @@ from pbbase.court.homography import CourtCalibrator
 from pbbase.court.camera_stabilizer import PerFrameCourtStabilizer
 from pbbase.court.painted_lines import recover_opening_court, refine_painted_lines
 from pbbase.court.minimap import CourtMinimap
+from pbbase.court.ball_view import build_court_track
 from pbbase.court.scene_cut import BroadcastSceneMonitor
 from pbbase.feedback_store import preserve_review_before_tracking
 from pbbase.models.detector import PlayerDetector, BallDetector, _merge_ball_candidates, inference_device
@@ -328,6 +329,7 @@ class BasePerceptionPipeline:
         self.ball_tracker.reset()
         self.bounce_detector.reset()
         self.court_minimap.reset()
+        self.court_minimap.track = None
         pose_enricher = getattr(self, "pose_enricher", None)
         if pose_enricher is None:
             pose_enricher = PlayerPoseEnricher(stride=3, device=self.device)
@@ -368,6 +370,8 @@ class BasePerceptionPipeline:
         previous_time = None
         scene_monitor = BroadcastSceneMonitor()
         camera_stabilizer = PerFrameCourtStabilizer()
+        reference_corners = None
+        reference_transforms = {}
         prev_court_visible = True
         court_tiles: List[Tuple[int, int, int, int, str]] = []
         tiled_frames_run = 0
@@ -410,6 +414,7 @@ class BasePerceptionPipeline:
                 elif paint_alignment is not None:
                     self.court_calibrator.calibrate(refined, image_size=(w, h))
                 if self.court_calibrator.result.calibrated:
+                    reference_corners = np.array(self.court_calibrator.result.corners_px, dtype=np.float32)
                     scene_monitor.configure(self.court_calibrator.result.corners_px, (w, h))
                     camera_stabilizer.lock_reference(frame, self.court_calibrator.result.corners_px)
                     if self.tiled_far_net:
@@ -460,6 +465,10 @@ class BasePerceptionPipeline:
                 stab = camera_stabilizer.update(
                     frame, self.court_calibrator, [p["box"] for p in raw_players if p.get("box")]
                 )
+                if stab.active and stab.corners_px and reference_corners is not None:
+                    # The flight camera pose stays in the original image space.
+                    reference_transforms[frame_idx] = cv2.getAffineTransform(
+                        np.asarray(stab.corners_px[:3], dtype=np.float32), reference_corners[:3])
                 if stab.active and self.tiled_far_net:
                     court_tiles = compute_court_tiles(self.court_calibrator, (h, w))
             active_players = self.player_tracker.update(raw_players, (h, w), timestamp_s, self.court_calibrator, frame=frame)
@@ -739,9 +748,33 @@ class BasePerceptionPipeline:
         for r in telemetry_stream:
             b = r.get("ball")
             if b is not None and b.get("pixel"):
+                transform = reference_transforms.get(r["frame_idx"])
+                if transform is not None:
+                    stable = transform @ (*b["pixel"], 1.0)
+                    b["reference_pixel"] = stable.round(3).tolist()
                 ball_pts_history.append((b["pixel"][0], b["pixel"][1], b.get("speed_px_per_frame", 0.0), b.get("track_id")))
             else:
                 ball_pts_history.append(None)
+
+        corners_list = [[round(x, 1), round(y, 1)] for x, y in self.court_calibrator.result.corners_px]
+        court_schema = {
+            "calibrated": self.court_calibrator.result.calibrated,
+            "reprojection_rmse_ft": round(self.court_calibrator.result.reprojection_rmse_ft, 4),
+            "pose_calibrated": self.court_calibrator.result.pose_calibrated,
+            "camera_pos_ft": [round(v, 2) for v in self.court_calibrator.result.camera_pos_ft] if self.court_calibrator.result.camera_pos_ft else None,
+            "dimensions_ft": {
+                "width": 20.0,
+                "length": 44.0,
+                "net_y": 22.0,
+                "nvz_depth": 7.0,
+            },
+            "corners_px": corners_list,
+        }
+        if paint_alignment is not None:
+            court_schema["paint_alignment"] = paint_alignment
+
+        if reference_transforms and reference_corners is not None:
+            court_schema["reference_corners_px"] = reference_corners.tolist()
 
         # =====================================================================
         # PASS 2: Render H.264 Preview Video with Parallax-Free 3D Minimap HUD
@@ -755,6 +788,10 @@ class BasePerceptionPipeline:
 
             self.court_minimap.configure_for_frame(w, h)
             self.court_minimap.reset()
+            self.court_minimap.track = build_court_track({
+                "court": court_schema, "resolution": [w, h], "fps": nominal_fps,
+                "telemetry_stream": telemetry_stream, "bounces": all_bounces, "contact_timeline": contacts,
+            }) if do_render_minimap else None
             cap_vis = cv2.VideoCapture(video_path)
             cumulative_bounces = 0
             active_camera_bounces: List[Dict[str, Any]] = []
@@ -771,11 +808,6 @@ class BasePerceptionPipeline:
                 rec_bounce = rec.get("bounce")
                 if rec_bounce is not None:
                     cumulative_bounces += 1
-                    if rec_bounce.get("is_ground_bounce", True) and rec_bounce.get("court_ft"):
-                        self.court_minimap.add_bounce(
-                            (float(rec_bounce["court_ft"][0]), float(rec_bounce["court_ft"][1])),
-                            r_idx,
-                        )
                     if rec_bounce.get("pixel"):
                         active_camera_bounces.append({
                             "frame_idx": r_idx,
@@ -808,23 +840,6 @@ class BasePerceptionPipeline:
             print(f"[BasePerceptionPipeline] Saved H.264 preview to: {out_preview}")
 
         elapsed_total = time.time() - t0
-
-        corners_list = [[round(x, 1), round(y, 1)] for x, y in self.court_calibrator.result.corners_px]
-        court_schema = {
-            "calibrated": self.court_calibrator.result.calibrated,
-            "reprojection_rmse_ft": round(self.court_calibrator.result.reprojection_rmse_ft, 4),
-            "pose_calibrated": self.court_calibrator.result.pose_calibrated,
-            "camera_pos_ft": [round(v, 2) for v in self.court_calibrator.result.camera_pos_ft] if self.court_calibrator.result.camera_pos_ft else None,
-            "dimensions_ft": {
-                "width": 20.0,
-                "length": 44.0,
-                "net_y": 22.0,
-                "nvz_depth": 7.0,
-            },
-            "corners_px": corners_list,
-        }
-        if paint_alignment is not None:
-            court_schema["paint_alignment"] = paint_alignment
 
         bench_schema = {
             "ball_detection_rate_pct": round((frames_with_ball / max(1, frame_idx)) * 100, 1),

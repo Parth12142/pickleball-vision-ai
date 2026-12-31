@@ -78,9 +78,9 @@ User Clip (.mp4 / .mov / .webm)
 - **Painted-Line Auto-Refinement & Opening Court Recovery** (`painted_lines.py`): Snaps initial corners to painted court lines (baselines, sidelines, kitchen lines, centerlines) and scans forward if Frame 0 is obscured.
 - **Per-Frame Handheld Camera Stabilization** (`camera_stabilizer.py`): Tracks background court landmarks (masking out player boxes) to dynamically adapt homography on slight pans/shake.
 - **Broadcast Scene-Cut Gating** (`scene_cut.py`): Detects replays, close-ups, and camera cuts; pauses/resets stateful trackers when the main court view disappears.
-- **Broadcast Video Compositor & 2D Minimap** (`broadcast_fx.py`, `broadcast_minimap.py`, `minimap.py`):
+- **Broadcast Video Compositor & 2D Minimap** (`broadcast_fx.py`, `ball_view.py`, `minimap.py`):
   - Top broadcast scoreboard HUD (supports predicted `EST.` vs confirmed calls, `POINT!`, `SIDE-OUT!`, `2ND SERVER`, `REVIEW PENDING`, `No rally`, two-bounce indicator).
-  - Court-space 2D orthographic minimap (`BroadcastMinimap`) with dead-ball idle suppression, parallax-free ball trail, bounce anchors, and adaptive portrait/landscape placement.
+  - A single `CourtMinimap` for previews and broadcast video shares the current frame's estimated court coordinates with Ball X-ray. It highlights the region under the ball, shows travel direction, anchors recorded bounces, and clears the marker during gaps and idle play.
   - Speed-colored ball trajectory ribbon and animated ground-bounce shockwave rings (`IN` vs `OUT`).
 
 ### 3.2 Object Detection, Multi-Player & Micro-Ball Tracking (`pbbase/models/`, `pbbase/tracking/`)
@@ -339,5 +339,4 @@ python3 -m pytest -q pbbase/tests/
 - **Recently added / in-progress capabilities**:
   - Per-feature processing-time instrumentation across `pipeline.py`, `serve.py`, `clip_score_review.py`, and the Clip Lab + Home frontend panels.
   - Unified **Rally & Scoring Board** (`rally-calls.js`, `clip-lab.js`, `index.html`, `style.css`) merging "Check each rally" and "Edit scoring details".
-  - `pbbase/rules/dead_ball_watchdog.py` (dead-ball stall detection & last-hit best-guess resolver) and `pbbase/court/broadcast_minimap.py` (refactored court-space broadcast minimap).
-- **Known test note**: `pbbase/tests/test_week3.py::TestWeek3MinimapAndBounce::test_broadcast_minimap_green_ball_bounce_anchor_and_clipping` currently expects `MINIMAP_BALL_GREEN` exported from `pbbase/court/broadcast_fx.py` (after the minimap refactor into `broadcast_minimap.py`).
+  - `pbbase/rules/dead_ball_watchdog.py` (dead-ball stall detection & last-hit best-guess resolver) and `pbbase/court/ball_view.py` (shared display positions and confidence flags).

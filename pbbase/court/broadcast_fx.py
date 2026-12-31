@@ -7,7 +7,7 @@ Combines clean TV-grade court vector graphics with the Phase 3 USAP Scoreboard:
   - Smooth Savitzky-Golay + Catmull-Rom neon magenta ball ribbon locked cleanly to the orb
   - Savitzky-Golay ground BOUNCE effects: green sub-court zone flash, expanding concentric
     red-orange shockwave rings, and crisp BOUNCE badge
-  - Bottom-left court minimap with synced player, ball, and landing positions
+  - Left-side court minimap with synced player, ball, and landing positions
   - Sleek bottom-right USAP Autonomous Scoreboard (`0-0-2` call, team scores, active
     server/receiver boxes, side-outs, 2-Bounce progress pips, and Kitchen NVZ status)
 """
@@ -17,7 +17,7 @@ import math
 import cv2
 import numpy as np
 
-from pbbase.court.broadcast_minimap import BroadcastMinimap
+from pbbase.court.minimap import CourtMinimap, MINIMAP_BALL_GREEN as MINIMAP_BALL_GREEN
 from pbbase.court.homography import CourtCalibrator, CourtGeometry
 from pbbase.rules.score_timeline import NO_RALLY_LABEL
 
@@ -116,12 +116,12 @@ class BroadcastAnimator:
     """
     Minimalist Broadcast Animation & Live USAP Scoreboard Renderer.
     Renders smoothed Savitzky-Golay ball paths, ground bounce zone animations,
-    rotating player foot rings, bottom-left wireframe minimap, and bottom-right scoreboard.
+    rotating player foot rings, left-side court map, and bottom-right scoreboard.
     """
 
     def __init__(self, calibrator: CourtCalibrator, trail_len: int = 20, total_frames: int = 300,
                  fps: float = 30.0, clip_name: str = "", *, clip_lab: bool = False,
-                 minimap_depth_calibrated: Optional[bool] = None) -> None:
+                 court_track=None) -> None:
         self.calibrator = calibrator
         self.trail_len = trail_len
         self.total_frames = total_frames
@@ -129,10 +129,12 @@ class BroadcastAnimator:
         self.clip_name = clip_name
         self.clip_lab = clip_lab
         self.cumulative_bounces = 0
-        self.ball_trail_px: List[Optional[Tuple[float, float]]] = []
+        self.ball_trail_px: List[Tuple[float, float]] = []
         self.smoothed_feet: Dict[str, Tuple[float, float]] = {}
         self.active_bounces: List[Dict[str, Any]] = []
-        self._minimap = BroadcastMinimap(fps, trail_len, minimap_depth_calibrated)
+        self._minimap = CourtMinimap(fps=fps, trail_len=trail_len, track=court_track,
+                                     bounce_duration=max(1, round(fps * 0.85)))
+        self._map_size = None
         self._has_top_left_scorebug: Optional[bool] = None
 
     def reset(self) -> None:
@@ -352,29 +354,18 @@ class BroadcastAnimator:
         """
         fh, fw = frame.shape[:2]
         is_hi_res = max(fw, fh) >= 1800
-        cur_pt: Optional[Tuple[float, float]] = None
-        trail_pt: Optional[Tuple[float, float]] = None
-        if ball is not None and ball.get("pixel"):
-            cur_pt = (float(ball["pixel"][0]), float(ball["pixel"][1]))
-            tp = ball.get("trail_pixel") or ball["pixel"]
-            trail_pt = (float(tp[0]), float(tp[1]))
+        if not ball or not ball.get("pixel"):
+            self.ball_trail_px.clear()
+            return frame
+        cur_pt = (float(ball["pixel"][0]), float(ball["pixel"][1]))
+        tp = ball.get("trail_pixel") or ball["pixel"]
+        trail_pt = (float(tp[0]), float(tp[1]))
         self.ball_trail_px.append(trail_pt)
 
         if len(self.ball_trail_px) > self.trail_len:
             self.ball_trail_px = self.ball_trail_px[-self.trail_len :]
 
-        recent: List[Tuple[float, float]] = []
-        for pt in reversed(self.ball_trail_px):
-            if pt is None:
-                if len(recent) > 0:
-                    break
-                continue
-            recent.append(pt)
-        recent.reverse()
-
-        if cur_pt is not None and len(recent) >= 1:
-            recent[-1] = cur_pt
-
+        recent = [*self.ball_trail_px[:-1], cur_pt]
         if len(recent) >= 2:
             smooth_pts = _catmull_rom_spline(recent, samples_per_seg=5)
             n_pts = len(smooth_pts)
@@ -389,12 +380,11 @@ class BroadcastAnimator:
             # Keep trail subtle (~45% opacity) so the ball and bounce contact stay unobstructed
             cv2.addWeighted(trail_over, 0.45, frame, 0.55, 0.0, frame)
 
-        if cur_pt is not None and ball is not None:
-            bx, by = int(round(cur_pt[0])), int(round(cur_pt[1]))
-            r = max(7, int(round(8 * ui_scale)))
-            # Hollow precision reticle so the physical pickleball remains 100% visible frame-by-frame
-            cv2.circle(frame, (bx, by), r + 1, (18, 36, 22), max(2, int(round(2 * ui_scale))), cv2.LINE_AA)
-            cv2.circle(frame, (bx, by), r, (40, 235, 210), max(1, int(round(1.5 * ui_scale))), cv2.LINE_AA)
+        bx, by = int(round(cur_pt[0])), int(round(cur_pt[1]))
+        r = max(7, int(round(8 * ui_scale)))
+        # Keep the center of the camera detection visible.
+        cv2.circle(frame, (bx, by), r + 1, (18, 36, 22), max(2, int(round(2 * ui_scale))), cv2.LINE_AA)
+        cv2.circle(frame, (bx, by), r, (40, 235, 210), max(1, int(round(1.5 * ui_scale))), cv2.LINE_AA)
 
         return frame
 
@@ -408,8 +398,18 @@ class BroadcastAnimator:
         play_state: Optional[str] = None,
         timestamp_s: Optional[float] = None,
     ) -> np.ndarray:
-        return self._minimap.render(frame, players, ball, frame_idx, bounce_event, play_state,
-                                    BROADCAST_PLAYER_COLORS, timestamp_s=timestamp_s)
+        height, width = frame.shape[:2]
+        if self._map_size != (width, height):
+            self._minimap.configure_for_frame(width, height)
+            self._map_size = (width, height)
+        canvas = self._minimap.render(players, ball, frame_idx, bounce=bounce_event, phase=play_state,
+                                      player_colors=BROADCAST_PLAYER_COLORS, timestamp_s=timestamp_s)
+        position = "middle-left" if self.clip_lab else "bottom-left"
+        return self._minimap.compose_onto_frame(frame, canvas, position=position, margin=14, alpha=1)
+
+    @property
+    def _minimap_display_ball(self):
+        return self._minimap.current.xy if self._minimap.current else None
 
     def _draw_telemetry_header_hud(
         self,
@@ -691,6 +691,12 @@ class BroadcastAnimator:
         vis = self._draw_court_wireframe(vis, line_w=2 if fw >= 1280 else 1)
         vis = self._draw_player_halos(vis, players, frame_idx)
         vis = self._draw_bounce_impact_fx(vis, frame_idx)
+        if self._minimap.track is not None:
+            point = self._minimap.track.get(frame_idx)
+            if not point or not point.follows(self._minimap.current):
+                self.ball_trail_px.clear()
+            if not point and ball and ball.get("interpolated"):
+                ball = None
         vis = self._draw_ball_ribbon(vis, ball, ui_scale=ui_scale)
         vis = self._draw_wireframe_minimap(vis, players, ball, frame_idx, bounce_event=bounce_event,
                                            play_state=(rule_frame or {}).get("play_state"), timestamp_s=timestamp_s)

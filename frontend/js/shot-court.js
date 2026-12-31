@@ -1,13 +1,13 @@
 import { OrbitControls, PerspectiveCamera, Vector3 } from './vendor/three-camera.js';
 
 const ink = { A: '#66f4c7', B: '#ffad69', track: '#a6c8ff' };
+const playerInk = { P1: '#af5ff5', P2: '#23d7f5', P3: '#f5465f', P4: '#ffaf19' };
 const radius = 70;
 const defaultTarget = new Vector3(0, 1, 0);
 const views = {
   baseline: [0, 0.54, 1],
   far: [0, 0.54, -1],
   side: [1, 0.22, 0],
-  top: [0, 1, 0.001],
 };
 
 // The tracker uses feet from the far-left corner, with height above the floor.
@@ -28,8 +28,8 @@ function plausiblePoint(xy, z = 0) {
   return (
     Array.isArray(xy) && xy.length === 2
     && Number.isFinite(xy[0]) && Number.isFinite(xy[1])
-    && xy[0] >= -8 && xy[0] <= 28
-    && xy[1] >= -10 && xy[1] <= 54
+    && xy[0] >= -12 && xy[0] <= 32
+    && xy[1] >= -16 && xy[1] <= 60
     && Number.isFinite(z) && z >= 0 && z <= 25
   );
 }
@@ -50,6 +50,8 @@ export function createCourt(canvas, onSelect, onHover) {
   let flatBounds = { minX: -4, maxX: 24, minY: -5, maxY: 49 };
   let rally, active, ball, framePlayers = [];
   let overview = false;
+  let angle = 'top';
+  const plan = () => angle === 'top' || rally?.flat;
   let showPlayers = true;
   let bounds = [];
   let targets = [];
@@ -75,8 +77,15 @@ export function createCourt(canvas, onSelect, onHover) {
   function setView(view, animate = true) {
     const dir = views[view] || views.baseline;
     cancelAnim();
+    const wasPlan = plan();
+    angle = view;
+    orbit.enabled = !plan();
+    if (plan()) {
+      draw();
+      return;
+    }
     const goalPos = new Vector3(...dir).setLength(radius).add(defaultTarget);
-    if (!animate || !width || !height) {
+    if (wasPlan || !animate || !width || !height) {
       orbit.target.copy(defaultTarget);
       camera.position.copy(goalPos);
       orbit.update();
@@ -109,11 +118,11 @@ export function createCourt(canvas, onSelect, onHover) {
     framePlayers = [];
     selectedTarget = null;
     hoveredKey = null;
-    orbit.enabled = !rally.flat;
+    orbit.enabled = !plan();
     bounds = [world(0, 0), world(20, 0), world(20, 44), world(0, 44), world(10, 22, 6)];
-    let minX = -3, maxX = 23, minY = -4, maxY = 48;
-    for (const point of [...rally.paths.flatMap(path => path.points), ...rally.bounces]) {
-      const z = rally.flat ? 0 : (point.z ?? 0);
+    let minX = -3, maxX = 23, minY = -8, maxY = 52;
+    for (const point of [...rally.paths.flatMap(path => path.points), ...rally.bounces, ...(rally.markers || [])]) {
+      const z = point.z ?? 0;
       if (!plausiblePoint(point.xy, z)) continue;
       bounds.push(world(point.xy[0], point.xy[1], z));
       minX = Math.min(minX, point.xy[0] - 2);
@@ -148,18 +157,18 @@ export function createCourt(canvas, onSelect, onHover) {
   }
 
   function perspScale(x, y, z = 0) {
-    if (rally.flat) return 1;
+    if (plan()) return 1;
     const d = Math.max(12, -camZ(x, y, z));
     return clamp(radius / d, 0.65, 1.55);
   }
 
   function project(x, y, z = 0) {
-    if (rally.flat) {
+    if (plan()) {
       const spanX = Math.max(26, flatBounds.maxX - flatBounds.minX);
       const spanY = Math.max(52, flatBounds.maxY - flatBounds.minY);
       const cx = (flatBounds.minX + flatBounds.maxX) / 2;
       const cy = (flatBounds.minY + flatBounds.maxY) / 2;
-      const scale = Math.min((width - 28) / spanX, (height - 40) / spanY);
+      const scale = Math.min((width - 70) / spanX, (height - 26) / spanY);
       return [width / 2 + (x - cx) * scale, height / 2 + (y - cy) * scale];
     }
     const p = world(x, y, z).project(camera);
@@ -242,9 +251,20 @@ export function createCourt(canvas, onSelect, onHover) {
     for (const [a, b] of [[0, 15], [29, 44]]) {
       line([project(10, a), project(10, b)], white, 1.2);
     }
-    if (rally.flat) {
-      const tape = [project(-1, 22), project(21, 22)];
-      line(tape, '#eefbff', 2);
+    if (ball?.region && !overview) {
+      const [x0, y0, x1, y1] = ball.region;
+      line(rect(x0, x1, y0, y1), null, 0, '#bcff5c38');
+    }
+    if (plan()) {
+      line([project(-1, 22), project(21, 22)], '#eefbff', 2);
+      context.fillStyle = '#b1cbd3';
+      context.textAlign = 'right';
+      context.textBaseline = 'middle';
+      context.font = '600 11px system-ui, sans-serif';
+      for (const [label, y] of [['FAR', 8], ['NEAR', 36]]) {
+        const [left, top] = project(0, y);
+        context.fillText(label, left - 22, top);
+      }
     }
   }
 
@@ -285,14 +305,14 @@ export function createCourt(canvas, onSelect, onHover) {
     if (!showPlayers || !framePlayers.length) return;
     for (const player of framePlayers) {
       const [px, py] = player.xy;
-      const color = ink[player.team] || ink.track;
+      const color = playerInk[player.slot] || ink[player.team] || ink.track;
       const base = project(px, py, 0);
       const ps = perspScale(px, py, 0);
       // Ground footprint ring always lies on the court surface.
       dot(base, 5.2 * ps, color + '26', color + 'b0', 1.2);
       const label = player.slot || (player.team ? 'T' + player.team : 'P');
       const renderFigure = () => {
-        if (rally.flat) {
+        if (plan()) {
           dot(base, 6, color + '38', color, 1.6);
           context.font = '600 9.5px system-ui, sans-serif';
           context.textAlign = 'center';
@@ -312,7 +332,7 @@ export function createCourt(canvas, onSelect, onHover) {
         context.fillStyle = '#e8f7fbee';
         context.fillText(label, head[0], head[1] - Math.max(4, 5 * s));
       };
-      if (rally.flat) {
+      if (plan()) {
         renderFigure();
       } else {
         drawables.push({ depth: camZ(px, py, 2.4), render: renderFigure });
@@ -323,17 +343,19 @@ export function createCourt(canvas, onSelect, onHover) {
   function queuePath(path, drawables) {
     const focused = active === path.first;
     const baseAlpha = active == null || focused ? 1 : 0.45;
-    const color = overview ? (ink[path.team] || ink.track) : (ink[path.team] || ink.A);
+    const color = !overview && plan() ? '#daff57' : (ink[path.team] || ink.track);
+    const duration = plan() ? 0.54 : 1.1;
     const visible = !overview && ball
-      ? path.points.filter(p => p.frame <= ball.frame && p.t >= ball.t - 1.1)
+      ? path.points.filter(p => p.frame <= ball.frame && p.t >= ball.t - duration)
       : path.points;
     if (visible.length < 2) return;
-    const pts = visible.map(p => project(p.xy[0], p.xy[1], rally.flat ? 0 : p.z));
+    const pts = visible.map(p => project(p.xy[0], p.xy[1], plan() ? 0 : p.z));
     const size = focused ? 3.3 : 2.1;
-    const chevronIndex = overview && visible.length >= 4 ? Math.floor(visible.length * 0.55) : -1;
+    const chevronIndex = visible.length >= 4 && (overview || ball?.direction)
+      ? Math.floor(visible.length * 0.55) : -1;
 
     // Subtle vertical height drop-lines on the focused 3D arc so height reads from any angle.
-    if (!rally.flat && focused && visible.length >= 3) {
+    if (!plan() && focused && visible.length >= 3) {
       const step = Math.max(2, Math.floor(visible.length / 5));
       for (let i = step; i < visible.length - 1; i += step) {
         const pt = visible[i];
@@ -367,10 +389,10 @@ export function createCourt(canvas, onSelect, onHover) {
         data: path,
       });
       const fade = !overview && ball
-        ? clamp(0.25 + 0.75 * (1 - (ball.t - p1.t) / 1.1), 0.25, 1)
+        ? clamp(0.25 + 0.75 * (1 - (ball.t - p1.t) / duration), 0.25, 1)
         : 1;
       const segAlpha = baseAlpha * fade;
-      const isFilled = p1.filled || p0.filled;
+      const isFilled = p1.estimated || p0.estimated || p1.filled || p0.filled;
       const drawArrow = i === chevronIndex;
       const renderSeg = () => {
         context.save();
@@ -382,7 +404,7 @@ export function createCourt(canvas, onSelect, onHover) {
         if (drawArrow) chevron(seg[0], seg[1], color, size);
         context.restore();
       };
-      if (rally.flat) {
+      if (plan()) {
         renderSeg();
       } else {
         const mx = (p0.xy[0] + p1.xy[0]) / 2;
@@ -397,7 +419,7 @@ export function createCourt(canvas, onSelect, onHover) {
     const contacts = rally.contacts || [];
     for (const c of contacts) {
       if (!overview && (!ball || c.t > ball.t || ball.t - c.t > 1.0)) continue;
-      const z = rally.flat ? 0 : (c.z ?? 0);
+      const z = plan() ? 0 : (c.z ?? 0);
       const screen = project(c.xy[0], c.xy[1], z);
       const ps = perspScale(c.xy[0], c.xy[1], z);
       const color = ink[c.team] || ink.track;
@@ -416,7 +438,7 @@ export function createCourt(canvas, onSelect, onHover) {
         diamond(screen, (overview ? 4.2 : 5.5) * ps, '#0b1b23', color);
         context.restore();
       };
-      if (rally.flat) {
+      if (plan()) {
         renderContact();
       } else {
         drawables.push({ depth: camZ(c.xy[0], c.xy[1], z) + 0.05, render: renderContact });
@@ -425,7 +447,7 @@ export function createCourt(canvas, onSelect, onHover) {
   }
 
   function queueNetCrossings(drawables) {
-    if (rally.flat) return;
+    if (plan()) return;
     const crossings = rally.net_crossings || [];
     for (const c of crossings) {
       if (c.clearance_in == null) continue;
@@ -489,7 +511,7 @@ export function createCourt(canvas, onSelect, onHover) {
         }
         context.restore();
       };
-      if (rally.flat) {
+      if (plan()) {
         renderBounce();
       } else {
         drawables.push({ depth: camZ(point.xy[0], point.xy[1], 0) + 0.03, render: renderBounce });
@@ -499,10 +521,10 @@ export function createCourt(canvas, onSelect, onHover) {
 
   function queueBall(drawables) {
     if (!ball) return;
-    const z = rally.flat ? 0 : (ball.z ?? 0);
+    const z = plan() ? 0 : (ball.z ?? 0);
     const screen = project(ball.xy[0], ball.xy[1], z);
     const ps = perspScale(ball.xy[0], ball.xy[1], z);
-    if (!rally.flat) {
+    if (!plan() && ball.z != null) {
       const shadow = project(ball.xy[0], ball.xy[1], 0);
       const sps = perspScale(ball.xy[0], ball.xy[1], 0);
       dot(shadow, 4.2 * sps, '#051a20b8');
@@ -519,10 +541,14 @@ export function createCourt(canvas, onSelect, onHover) {
     }
     const renderBall = () => {
       dot(screen, 13 * ps, '#e6fa6433');
+      if (ball.estimated || ball.filled) {
+        dot(screen, 6.4 * ps, '#0b1b23', '#ecff67', 2.2);
+        return;
+      }
       dot(screen, 6.4 * ps, '#ecff67', '#243424', 1.4);
       dot([screen[0] - 1.5 * ps, screen[1] - 2 * ps], 1.7 * ps, 'white');
     };
-    if (rally.flat) {
+    if (plan()) {
       renderBall();
     } else {
       drawables.push({ depth: camZ(ball.xy[0], ball.xy[1], z) + 0.12, render: renderBall });
@@ -533,11 +559,11 @@ export function createCourt(canvas, onSelect, onHover) {
     if (!width || !height || !rally) return;
     context.clearRect(0, 0, width, height);
     context.lineCap = context.lineJoin = 'round';
-    if (!rally.flat) fitCamera();
+    if (!plan()) fitCamera();
     drawFloor();
     targets = [];
     const drawables = [];
-    if (!rally.flat) queueNet(drawables);
+    if (!plan()) queueNet(drawables);
     queuePlayers(drawables);
     if (overview) {
       for (const path of rally.paths) if (path.first !== active) queuePath(path, drawables);
@@ -547,7 +573,7 @@ export function createCourt(canvas, onSelect, onHover) {
     queueNetCrossings(drawables);
     queueBounces(drawables);
     queueBall(drawables);
-    if (!rally.flat) {
+    if (!plan()) {
       drawables.sort((a, b) => a.depth - b.depth);
       for (const item of drawables) item.render();
     }
@@ -595,7 +621,7 @@ export function createCourt(canvas, onSelect, onHover) {
   canvas.onpointermove = event => {
     if (press && Math.hypot(event.clientX - press[0], event.clientY - press[1]) > 4) press = null;
     const hit = event.buttons ? null : nearest(event);
-    canvas.style.cursor = event.buttons ? 'grabbing' : hit ? 'pointer' : 'grab';
+    canvas.style.cursor = hit ? 'pointer' : plan() ? 'default' : event.buttons ? 'grabbing' : 'grab';
     const nextKey = hit?.key || null;
     if (nextKey !== hoveredKey) {
       hoveredKey = nextKey;
@@ -624,7 +650,7 @@ export function createCourt(canvas, onSelect, onHover) {
       onSelect(null, null);
     }
   };
-  setView('baseline', false);
+  setView('top', false);
 
   return {
     setView,
