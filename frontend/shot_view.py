@@ -178,6 +178,9 @@ def build_shot_view(telemetry, rally_contacts, windows):
             point = track.get(frame)
             if point is None:
                 continue
+            if point.estimated_strike and frame not in hits:
+                # End the previous hitter's path without inventing a scored contact.
+                launch = {"frame_idx": frame, "team": None, "time": point.t}
             bounce = landings.get(frame) if point.bounce else None
             xy, z = list(point.xy), point.z
             location, region = court_region(xy)
@@ -190,7 +193,9 @@ def build_shot_view(telemetry, rally_contacts, windows):
                 "launch": launch["frame_idx"] if launch else None,
             }
             speed = (bounce.get("speed_mph") if bounce else None) or ball.get("speed_mph")
-            if _pos_num(speed):
+            if point.area_only:
+                sample["area_only"] = True
+            if not point.depth_repaired and _pos_num(speed):
                 sample["speed"] = round(float(speed), 1)
             if bounce:
                 sample.update(_bounce_call(xy))

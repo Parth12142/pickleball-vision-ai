@@ -1,7 +1,7 @@
 # Pickleball Vision AI (PickleViz) — Presentation & Demo Guide
 
 - **Audience:** Mixed (stakeholders, product/design, ML & backend engineers)
-- **Source of truth:** [`guid/PROJECT_GUIDE.md`](./PROJECT_GUIDE.md) (revision `fe7e354`, December 4, 2026)
+- **Guide used for this presentation:** [project context](../../PROJECT_CONTEXT.md) (revision `fe7e354`, December 4, 2026)
 
 ---
 
@@ -14,7 +14,7 @@
    ```
 2. Open two browser tabs:
    - Tab 1: `http://localhost:3000` (Homepage Showcase + Clip Lab)
-   - Tab 2: Pre-loaded verified output videos in [`output_perfect/`](../output_perfect/) (safe backup if live processing is slow):
+   - Tab 2: Pre-loaded verified output videos in [`output_perfect/`](../../../output_perfect/) (safe backup if live processing is slow):
      - `upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4` (latest net-fault fix)
      - `upload_79f7579517abd582583c1397.mp4`
      - `upload_03783d2afe03d9a648d03bd7.mp4`
@@ -68,7 +68,7 @@
   - Scoreboard updating on confirmed events (`0-0-2` → `0-0-1` side-out).
 
 ### Demo Step 2 — Additional Verified Outputs & Clip Lab Workflow
-- Play [`output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4`](../output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4) to show the latest net-fault recovery fix.
+- Play [`output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4`](../../../output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4) to show the latest net-fault recovery fix.
 - In **Clip Lab**, show:
   - Uploading a clip, checking/adjusting the 4 court corners, and setting the starting score if the clip starts mid-game.
   - Opening a saved review JSON to inspect rally boundaries, why uncertain endings are flagged for review, and how a user can edit an outcome and **re-render the video from saved telemetry** without re-running the AI models.
@@ -118,7 +118,7 @@ Uploaded video + timestamps + 4 court corners
 
 ### Slide 6 — The Data Leakage Discovery & Zero-Leakage Pipeline
 - **What the early audit found:** In the raw Roboflow split, **522 of 823 validation images** had an exact-hash duplicate in training (~97% near-duplicates!). Standard random splitting inflated validation metrics.
-- **How [`pbbase/data/build_datasets.py`](../pbbase/data/build_datasets.py) solved it:**
+- **How [`pbbase/data/build_datasets.py`](../../../pbbase/data/build_datasets.py) solved it:**
   1. Grouped Roboflow augmentation siblings (`.rf.`) and video frame sequences (`_mp4-`).
   2. Computed 64-bit `dHash` fingerprints + union-find merging (Hamming distance ≤ 4).
   3. Deterministic MD5 group split (80/10/10), keeping **only 1 copy per source stem** in `val` and `test`.
@@ -142,21 +142,21 @@ Uploaded video + timestamps + 4 court corners
 ### Slide 8 — Court Calibration & 3D Height Problem
 - **Standard USAP plane:** `20 ft` wide × `44 ft` long (`Y=0` far baseline, `Y=22` net, `Y=44` near baseline; kitchen at `Y=15` and `Y=29`).
 - **Why 2D homography isn't enough for the ball:** Inverse homography assumes a point is on the floor. Works great for player feet, but an **airborne ball** projects several feet behind where it actually is.
-- **Solution:** [`pbbase/court/painted_lines.py`](../pbbase/court/painted_lines.py) refines calibration against painted lines, and [`pbbase/tracking/ball_3d_tracker.py`](../pbbase/tracking/ball_3d_tracker.py) uses OpenCV `solvePnP` + camera rays + fitted ball arcs to estimate height and clean up the minimap.
+- **Solution:** [`pbbase/court/painted_lines.py`](../../../pbbase/court/painted_lines.py) refines calibration against painted lines, and [`pbbase/tracking/ball_3d_tracker.py`](../../../pbbase/tracking/ball_3d_tracker.py) uses OpenCV `solvePnP` + camera rays + fitted ball arcs to estimate height and clean up the minimap.
 
 ### Slide 9 — Player Tracking (`P1`–`P4`) & Micro-Ball Trajectory
-- **Players ([`player_tracker.py`](../pbbase/tracking/player_tracker.py)):**
+- **Players ([`player_tracker.py`](../../../pbbase/tracking/player_tracker.py)):**
   - Bottom-center of bounding box = estimated foot point; court envelope filters referees/spectators.
   - Hungarian bipartite matching (`scipy.optimize.linear_sum_assignment`) combining motion prediction, IoU, court position, HSV shirt color, and a net barrier (prevents IDs jumping across the net).
-- **Ball ([`ball_trajectory.py`](../pbbase/tracking/ball_trajectory.py)):**
+- **Ball ([`ball_trajectory.py`](../../../pbbase/tracking/ball_trajectory.py)):**
   - Velocity gating rejects false positives (white shoes, court lines, signs).
   - Parabolic interpolation bridges short occlusions (e.g., paddle/body blocks) and marks interpolated frames separately from raw detections so scoring knows what was directly observed.
 
 ### Slide 10 — Bounce Detection & The Rules FSM
-- **Bounces ([`bounce_detector.py`](../pbbase/tracking/bounce_detector.py), [`bounce_replay.py`](../pbbase/tracking/bounce_replay.py)):**
+- **Bounces ([`bounce_detector.py`](../../../pbbase/tracking/bounce_detector.py), [`bounce_replay.py`](../../../pbbase/tracking/bounce_replay.py)):**
   - Detects approach-to-floor + direction reversal, refined with Savitzky-Golay smoothing & acceleration.
   - Perspective-aware player proximity separates true bounces from paddle hits.
-- **Scoring & Doubles Rules ([`pbbase/rules/`](../pbbase/rules/)):**
+- **Scoring & Doubles Rules ([`pbbase/rules/`](../../../pbbase/rules/)):**
   - `Team A` = near side, `Team B` = far side; automatic doubles starts at `0-0-2` (or user-entered mid-game state).
   - `rally_restart.py` splits rallies by detecting serves without falsely splitting on baseline returns.
   - `general_scoring.py` & `score_timeline.py` evaluate net stops, clear out landings, unreturned bounces, and a narrow second-server side-out fallback.

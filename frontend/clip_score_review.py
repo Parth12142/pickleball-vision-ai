@@ -31,7 +31,7 @@ from pbbase.rules.score_timeline import (
 from pbbase.rules.serve_landing import SERVE_REVIEW_REASON
 from pbbase.tracking.contacts import last_touch, observed_contacts
 
-COURT_VIEW_VERSION = 2
+COURT_VIEW_VERSION = 4
 
 REASONS = (
     "OUT_OF_BOUNDS", "NET_FAULT", "DOUBLE_BOUNCE", "UNRETURNED_WINNER",

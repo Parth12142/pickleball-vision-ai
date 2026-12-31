@@ -9,6 +9,7 @@ from math import dist, isfinite
 
 import cv2
 
+from .flight_depth import height_at_depth, recover_depth
 from .homography import CourtGeometry as Court
 
 IDLE_STATES = frozenset({
@@ -63,6 +64,8 @@ class CourtPoint:
     filled: bool = False
     estimated: bool = False
     direction: str = ""
+    depth_repaired: bool = False
+    estimated_strike: bool = False
 
     def reachable_from(self, other):
         if other is None or self.frame != other.frame + 1:
@@ -72,7 +75,14 @@ class CourtPoint:
             return False
         return dist(other.xy, self.xy) <= 1 + 150 * dt
 
+    @property
+    def area_only(self):
+        return self.depth_repaired and self.z is None
+
     def follows(self, other):
+        # Region-only estimates never form a trail or imply a direction.
+        if self.area_only or (other and other.area_only):
+            return False
         return self.reachable_from(other) and (
             (self.z is None) == (other.z is None) or self.bounce or other.bounce)
 
@@ -134,7 +144,7 @@ def _position(ball, camera, scale):
     return ray, z, uncertain
 
 
-def court_point(frame, t, ball, bounce=None, camera=None, scale=1.0):
+def court_point(frame, t, ball, bounce=None, camera=None, scale=1.0, *, depth_height=None):
     ball = ball or {}
     track = ball.get("track_id")
     if bounce and bounce.get("is_ground_bounce", True):
@@ -143,7 +153,11 @@ def court_point(frame, t, ball, bounce=None, camera=None, scale=1.0):
             return CourtPoint(frame, t, landing, 0, track, bounce=True)
     if not ball:
         return None
-    position = _position(ball, camera, scale)
+    if depth_height is not None:
+        pixel = finite_pair(ball.get("reference_pixel")) or finite_pair(ball.get("pixel"))
+        position = _ray_xy(camera, pixel, depth_height), depth_height, True
+    else:
+        position = _position(ball, camera, scale)
     if not position or position[0] is None:
         return None
     xy, z, uncertain = position
@@ -154,11 +168,40 @@ def court_point(frame, t, ball, bounce=None, camera=None, scale=1.0):
     confidence = ball.get("conf")
     estimated = bool(uncertain or filled or ball.get("continuity_recovered") or ball.get("gap_redetected")
                      or (isinstance(confidence, (float, int)) and confidence < 0.35))
-    return CourtPoint(frame, t, tuple(round(x, 3) for x in xy), z, track, filled=filled, estimated=estimated)
+    return CourtPoint(frame, t, tuple(round(x, 3) for x in xy), z, track, filled=filled,
+                      estimated=estimated, depth_repaired=depth_height is not None)
+
+
+def _region_estimate(camera, row, t):
+    """A consistent service box can survive a bad 3D fit after a recorder pause."""
+    b = row.get("ball") or {}
+    pixel = finite_pair(b.get("reference_pixel")) or finite_pair(b.get("pixel"))
+    fitted = finite_pair(b.get("minimap_court_ft"))
+    z = b.get("height_ft")
+    if (not camera or not pixel or not fitted or not finite_pair(b.get("pixel"))
+            or b.get("interpolated") or b.get("coast_frame") or b.get("gap_redetected")
+            or not isinstance(b.get("conf"), (float, int)) or b["conf"] < .55
+            or not isinstance(z, (float, int)) or not 0 < z <= 14 or row.get("discontinuity")):
+        return None
+    # Compare the detector ray at fitted height with its intersection at
+    # fitted depth. Require both interpretations to land in the same box.
+    alt = height_at_depth(camera, pixel, fitted[1], limit=14)
+    if alt is None:
+        return None
+    a, bxy = _ray_xy(camera, pixel, z), _ray_xy(camera, pixel, alt)
+    if not a or not bxy or dist(bxy, fitted) > 1.5:
+        return None
+    region = court_region(a)[1]
+    if not region or court_region(bxy)[1] != region or court_region(fitted)[1] != region:
+        return None
+    xy = tuple(round((u + v) / 2, 3) for u, v in zip(a, bxy))
+    return CourtPoint(row["frame_idx"], t, xy, None, b.get("track_id"),
+                      estimated=True, depth_repaired=True)
 
 
 def build_court_track(telemetry, times=None, *, idle_frames=()):
     """Index only displayable samples. Never extrapolate or invent detections."""
+    from pbbase.tracking.contacts import observed_contacts
     from pbbase.tracking.timing import stream_times
 
     if not (telemetry.get("court") or {}).get("calibrated"):
@@ -169,6 +212,8 @@ def build_court_track(telemetry, times=None, *, idle_frames=()):
     camera = _camera(telemetry)
     scale = camera.get_court_pixel_scale() if camera else 1.0
     landings = {b["frame_idx"]: b for b in telemetry.get("bounces", ()) if b.get("is_ground_bounce", True)}
+    contacts = observed_contacts(telemetry) if camera else (telemetry.get("contact_timeline") or ())
+    heights, strikes = recover_depth(rows, times, camera, contacts, landings, idle_frames)
     points = {}
     pending = []
     previous = None
@@ -179,8 +224,12 @@ def build_court_track(telemetry, times=None, *, idle_frames=()):
             pending.clear()
             previous = None
             continue
-        point = court_point(frame, t, row.get("ball"), landings.get(frame), camera, scale)
+        point = court_point(frame, t, row.get("ball"), landings.get(frame), camera, scale,
+                            depth_height=heights.get(frame))
         if point is None:
+            estimate = _region_estimate(camera, row, t)
+            if estimate:
+                points[frame] = estimate
             pending.clear()
             previous = None
             continue
@@ -208,8 +257,21 @@ def build_court_track(telemetry, times=None, *, idle_frames=()):
             if not point.reachable_from(previous):
                 previous = None
                 continue
+        if frame in strikes:
+            point = replace(point, estimated_strike=True)
         points[frame] = point
         previous = point
+    # Require at least three consecutive direct observations. A single
+    # outlier or a pair of coincident false detections still leaves a gap.
+    estimates = [p for p in points.values() if p.area_only]
+    supported = set()
+    for a, b, c in zip(estimates, estimates[1:], estimates[2:]):
+        if (b.reachable_from(a) and c.reachable_from(b)
+                and court_region(a.xy) == court_region(b.xy) == court_region(c.xy)):
+            supported.update((a.frame, b.frame, c.frame))
+    for p in estimates:
+        if p.frame not in supported:
+            del points[p.frame]
     # Ignore an isolated spike on an otherwise continuous track. A landing
     # is an independent observation and must never be removed by this gate.
     for frame in list(points):
@@ -221,8 +283,8 @@ def build_court_track(telemetry, times=None, *, idle_frames=()):
             del points[frame]
     # A short displacement gives a steadier heading than two noisy detections.
     # Never extend it beyond the current frame or across a contact or track break.
-    hits = {c["frame_idx"] for c in telemetry.get("contact_timeline") or ()
-            if c.get("kind") in ("paddle_hit", "volley", "serve")}
+    hits = strikes | {c["frame_idx"] for c in contacts
+                      if c.get("kind") in ("paddle_hit", "volley", "serve")}
     for frame, point in points.items():
         start = point
         while not start.bounce and start.frame not in hits:

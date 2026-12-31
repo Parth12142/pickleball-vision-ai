@@ -17,7 +17,10 @@ yolo26n.pt
 # Datasets and Archives (Datasets built via scripts)
 datasets/
 pickleball-base
-archive/
+/archive/*
+!/archive/frontend-v1/
+!/archive/workbench/
+!/archive/session-exports/
 scratch/
 *.zip
 *.tar.gz
@@ -43,3 +46,7 @@ data/*.json
 # Local Clip Lab upload links and original filenames
 /website-runs/*
 !/website-runs/README.md
+
+# Local tooling caches
+/.pytest_cache/
+/.ruff_cache/

@@ -23,7 +23,7 @@ This file coordinates work between the **Antigravity (AGY) Swarm** and the exter
 - `pbbase/rules/match_tracker.py`
 - `run_base.py`
 - `pbbase/tests/test_rules_review.py`
-- `AGENT_COLLAB.md` (this coordination file)
+- `docs/history/AGENT_COLLAB.md` (this coordination file)
 
 *(All pre-existing uncommitted changes in the repo are preserved.)*
 
@@ -59,7 +59,7 @@ agy_bridge_review:
 
 ## 8. AI Biomechanical Coach & Website Integration (2026-12-01)
 - **Backend (`pbbase/coach/`, `run_coach.py`, `config.yaml`, `pbbase/tests/test_coach.py`)**:
-  - Implemented complete modular AI Coach engine per `docs/AI_COACH_IMPLEMENTATION_GUIDE.md` & `docs/AI_COACH_FULL_CODE.md` (RTMPose 2D + One-Euro filter + YOLO-Pose fallback, MotionBERT 3D lifter with graceful 2D fallback, self-referential $L_{\text{ref}}$ body scale + torso fallback + 15% depth-shift warning, normalized wrist-speed peak contact detection, scale-invariant angles/ratios with view-honesty filtering, configurable feedback engine, Schema `v1.2.0` JSON + H.264 skeleton HUD video).
+  - Implemented complete modular AI Coach engine per `docs/AI_COACH_IMPLEMENTATION_GUIDE.md` & `pbbase/coach/` (RTMPose 2D + One-Euro filter + YOLO-Pose fallback, MotionBERT 3D lifter with graceful 2D fallback, self-referential $L_{\text{ref}}$ body scale + torso fallback + 15% depth-shift warning, normalized wrist-speed peak contact detection, scale-invariant angles/ratios with view-honesty filtering, configurable feedback engine, Schema `v1.2.0` JSON + H.264 skeleton HUD video).
   - Unit tests: 129 passed, 2 skipped.
 - **Website Integration (`frontend/index.html`, `frontend/css/style.css`, `frontend/js/coach.mjs`, `frontend/serve.py`, `scripts/serve_coach.py`)**:
   - Integrated clean Day/Night AI Coach UI under `#page-ai-coach` with interactive wrist-speed curve scrubbing, H.264 skeleton HUD playback controls, dynamic camera-view reliability matrix, and `/api/coach/sample`, `/api/coach/analyze`, `/api/coach/analyze-sample` routes.

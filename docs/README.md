@@ -1,40 +1,32 @@
-# 📚 PickleBallVisualizer — Engineering & Architecture Documentation
+# PickleBallVisualizer documentation
 
-Welcome to the central documentation hub for **PickleBallVisualizer**. This repository houses all technical specifications, architectural designs, dataset preparation pipelines, model training workflows, and execution logs organized week-by-week according to the [5-Week Master Implementation Plan](file:///home/pce118/Desktop/pickleball-vision-ai-main/5_WEEK_TASK_MASTER_LIST.md).
+Start with the [root README](../README.md) to run the project or the [project context](PROJECT_CONTEXT.md) for the architecture, training history, and reproduction commands.
 
----
+## Features and implementation
 
-## 🗺️ 5-Week Implementation Roadmap
+| Topic | Guides | Code |
+| --- | --- | --- |
+| Pipeline, telemetry JSON, and rendered overlays | [Output and telemetry reference](reference/OUTPUT_EXPLANATION.md) | [Pipeline](../pbbase/pipeline.py), [CLI](../run_base.py) |
+| Ball tracking, bounces, and minimap | [Velocity checks](reference/VELOCITY_CHECKING_EXPLAINED.md), [bounce tracking](BOUNCE_TRACKING.md), [minimap](MINIMAP_SYSTEM.md) | [Tracking](../pbbase/tracking/), [court](../pbbase/court/), [X-ray](../frontend/shot_view.py) |
+| Rally boundaries, scoring, and manual review | [Scoreboard](SCOREBOARD_SYSTEM.md), [Clip Lab saved runs](../website-runs/README.md) | [Rules engine](../pbbase/rules/), [review backend](../frontend/clip_score_review.py) |
+| Stroke analysis and live pose coaching | [Stroke Lab](STROKE_LAB.md), [AI coach implementation](AI_COACH_IMPLEMENTATION_GUIDE.md) | [Coach package](../pbbase/coach/), [live app](../live/) |
+| Datasets and model training | [Data sources](PROJECT_CONTEXT.md#2-data-sources-and-yolo-labels), [training runs](PROJECT_CONTEXT.md#4-how-the-models-were-trained) | [Dataset preparation](../pbbase/data/), [model code](../pbbase/models/), [Colab notebooks](../notebooks/) |
 
-| Phase | Timeline | Primary Objective | Status | Documentation |
-| :--- | :--- | :--- | :---: | :--- |
-| **Phase 1 (Week 1)** | Days 1–5 (Nov 3–16, 2026) | **Base Perception Engine & Colab A100 Training** (15 Tasks) | ✅ **100% Complete** | [`docs/week1/README.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/docs/week1/README.md) |
-| **Phase 1 (Week 2)** | Days 6–10 (Nov 17–23, 2026) | **Base Model Fine-Tuning & Tracking Stabilization** (7 Tasks) | ✅ **100% Complete** | [`docs/week2/README.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/docs/week2/README.md) |
-| **Phase 2 (Week 3)** | Days 11–13 (Nov 24–26, 2026) | **Court Minimap & Parabolic Bounce Kinematics** (5 Tasks) | ✅ **100% Complete** | [`docs/week3/README.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/docs/week3/README.md) |
-| **Phase 3 (Week 4)** | Days 14–18 (Nov 27–Dec 03, 2026) | **Rules Engine & Autonomous Scoring (USAP 0-0-2)** (6 Tasks) | 📅 Planned | `docs/week4/README.md` |
-| **Phase 4 (Week 5)** | Days 19–23 (Dec 04–10, 2026) | **AI Coach Biomechanics & Broadcast Graphics** (6 Tasks) | 📅 Planned | `docs/week5/README.md` |
+## Tests and validation
 
----
+| Evidence | Where to look |
+| --- | --- |
+| Automated Python tests and manual evaluation labels | [Python tests](../pbbase/tests/), [ground truth](../tests/ground_truth.json), [rally boundaries](../tests/rally_boundaries.json) |
+| Pipeline runtime and model accuracy | [Run accuracy ledger](../RUN_ACCURACY_REPORT.md), [base model benchmark](../reports/BASE_MODEL_ACCURACY_REPORT.md) |
+| Rally and scoring reliability | [Rally reliability benchmark](../reports/RALLY_RELIABILITY_REPORT.md), [scoring baseline](../reports/SCORING_BASELINE.md), [Step 6 evaluation](../reports/STEP6_VALIDATION.md) |
+| Unseen video and display checks | [Unseen video validation](UNSEEN_VIDEO_VALIDATION.md), [project health report](../HEALTH_REPORT.md) |
+| Experiments and saved evidence | [Reports directory](../reports/) |
 
-## 📁 Documentation Structure
+## Planning and history
 
-```
-docs/
-├── README.md                      # Documentation index (this file)
-├── week1/
-│   └── README.md                  # Week 1 Complete Guide (Setup, Dataset & A100 Training)
-├── week2/
-│   └── README.md                  # Week 2 Complete Guide (Multi-Scale, Tracking & Telemetry)
-└── week3/
-    └── README.md                  # Week 3 Complete Guide (Minimap & Parabolic Bounces)
+- [Five-week plan](planning/5_WEEK_TASK_MASTER_LIST.md) and [future ideas](planning/FUTURE_IDEAS.md).
+- Weekly notes for [Week 1](week1/README.md), [Week 2](week2/README.md), [Week 3](week3/README.md), and Week 4 ([Day 14](week4/day14.md), [Day 15](week4/day15.md), [Day 16](week4/day16.md)).
+- [Presentations](history/presentations/), [coordination notes](history/AGENT_COLLAB.md), and [session exports](../archive/session-exports/).
+- [Early frontend](../archive/frontend-v1/), [legacy implementation](../archive/legacy_v0/), and [one-off workbench artifacts](../archive/workbench/).
 
-reports/
-├── WEEK2_COMPREHENSIVE_REPORT.md  # Week 2 Empirical Verification Report
-└── WEEK3_BOUNCE_MINIMAP_REPORT.md # Week 3 Empirical Verification Report
-```
-
----
-
-## 🛡️ Core Project Guardrail
-> **Phase 1 & Phase 2 Strictly Enforce Zero Hardcoded Rules:**  
-> Weeks 1–3 focus exclusively on spatial vision, object detection, metric tracking, court geometry, and physical collision kinematics. Zero referee scoring logic (0-0-2), line calls, or kitchen fault penalties exist in the codebase until Phase 3 (Week 4).
+Put implementation guides in this directory, schemas and detailed references in [reference](reference/), plans in [planning](planning/), historical material in [history](history/), and measured results in [reports](../reports/). Add a link here when you add a guide or benchmark that people will need to find again.

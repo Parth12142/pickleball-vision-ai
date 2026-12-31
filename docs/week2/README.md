@@ -11,13 +11,13 @@
 
 | Task ID | Workstream | Task Description | Deliverable / Target File | Status | Focus & Target |
 | :---: | :---: | :--- | :--- | :---: | :--- |
-| **`W2-01`** | **Training** | Hyperparameter sweep for ball model | [`pbbase/models/train_ball.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/models/train_ball.py), [`notebooks/train_ball_sweep_colab_a100.ipynb`](file:///home/pce118/Desktop/pickleball-vision-ai-main/notebooks/train_ball_sweep_colab_a100.ipynb) | ✅ **Done** | AdamW LR, weight decay, HSV, scale, blur tuning |
-| **`W2-02`** | **Detection**| Multi-scale ball inference | [`pbbase/models/detector.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/models/detector.py) | ✅ **Done** | Adaptive far-court ROI zoom & patch candidate fusion |
-| **`W2-03`** | **Tracking** | Ball trajectory: velocity gating, parabolic gap filling | [`pbbase/tracking/ball_trajectory.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/ball_trajectory.py) | ✅ **Done** | Ballistic occlusion coasting & retroactive parabolic fitting |
-| **`W2-04`** | **Tracking** | Hungarian bipartite player tracker with spectator rejection | [`pbbase/tracking/player_tracker.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/player_tracker.py) | ✅ **Done** | Court perimeter envelope, zero partner ID swaps |
-| **`W2-05`** | **Pipeline** | Define unified perception JSON schema (players, ball, court) | [`pbbase/pipeline.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/pipeline.py), [`pbbase/data/schema.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/data/schema.py) | ✅ **Done** | Standardized Unified Perception Schema v1.0.0 |
+| **`W2-01`** | **Training** | Hyperparameter sweep for ball model | [`pbbase/models/train_ball.py`](../../pbbase/models/train_ball.py), [`notebooks/train_ball_sweep_colab_a100.ipynb`](../../notebooks/train_ball_sweep_colab_a100.ipynb) | ✅ **Done** | AdamW LR, weight decay, HSV, scale, blur tuning |
+| **`W2-02`** | **Detection**| Multi-scale ball inference | [`pbbase/models/detector.py`](../../pbbase/models/detector.py) | ✅ **Done** | Adaptive far-court ROI zoom & patch candidate fusion |
+| **`W2-03`** | **Tracking** | Ball trajectory: velocity gating, parabolic gap filling | [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) | ✅ **Done** | Ballistic occlusion coasting & retroactive parabolic fitting |
+| **`W2-04`** | **Tracking** | Hungarian bipartite player tracker with spectator rejection | [`pbbase/tracking/player_tracker.py`](../../pbbase/tracking/player_tracker.py) | ✅ **Done** | Court perimeter envelope, zero partner ID swaps |
+| **`W2-05`** | **Pipeline** | Define unified perception JSON schema (players, ball, court) | [`pbbase/pipeline.py`](../../pbbase/pipeline.py), [`pbbase/data/schema.py`](../../pbbase/data/schema.py) | ✅ **Done** | Standardized Unified Perception Schema v1.0.0 |
 | **`W2-06`** | **QA** | Validate on full rallies: ball detection rate and ID switches | Validation Results | ⏳ Next | Target: $>92\%$ ball detection, 0 ID switches |
-| **`W2-07`** | **QA** | Re-run master evaluator and update accuracy report | [`reports/BASE_MODEL_ACCURACY_REPORT.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/reports/BASE_MODEL_ACCURACY_REPORT.md) | 📅 Planned | Milestone: Fully stabilized base perception engine |
+| **`W2-07`** | **QA** | Re-run master evaluator and update accuracy report | [`reports/BASE_MODEL_ACCURACY_REPORT.md`](../../reports/BASE_MODEL_ACCURACY_REPORT.md) | 📅 Planned | Milestone: Fully stabilized base perception engine |
 
 ---
 
@@ -48,7 +48,7 @@ Leaderboard results are ranked by **mAP@0.50** and **Recall**, and automatically
 | **3** | `sweep_trial_3_motion_blur_invariance` | Motion & Rotation | `lr0=0.0015`, `weight_decay=0.0003`, `scale=0.6`, `degrees=15.0` |
 
 ### 3. Cloud Colab A100 Notebook
-- [`notebooks/train_ball_sweep_colab_a100.ipynb`](file:///home/pce118/Desktop/pickleball-vision-ai-main/notebooks/train_ball_sweep_colab_a100.ipynb)
+- [`notebooks/train_ball_sweep_colab_a100.ipynb`](../../notebooks/train_ball_sweep_colab_a100.ipynb)
 - Configured to train at native $1312\times 1312$ resolution using Automatic Mixed Precision (AMP) on an NVIDIA A100 GPU (40GB / 80GB VRAM).
 - Exports winning checkpoint directly to `weights/ball_yolo26_tuned.pt`.
 
@@ -58,7 +58,7 @@ Leaderboard results are ranked by **mAP@0.50** and **Recall**, and automatically
 
 Distant pickleballs on the far court typically subtend only **6 to 12 pixels** across a 1080p frame. While native 1312p inference captures the vast majority of rally frames, contrast degradation or motion across the net mesh can occasionally suppress raw detection confidence.
 
-**Task W2-02** introduces high-recall multi-scale inference in `BallDetector` ([`pbbase/models/detector.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/models/detector.py)).
+**Task W2-02** introduces high-recall multi-scale inference in `BallDetector` ([`pbbase/models/detector.py`](../../pbbase/models/detector.py)).
 
 ### 1. Multi-Scale Architecture
 ```
@@ -106,7 +106,7 @@ During rapid pickleball rallies, micro-balls frequently suffer temporary 1–3 f
 - Motion blur during high-speed paddle smashes (40–60+ MPH).
 - Dynamic player body or paddle transit.
 
-**Task W2-03** upgrades [`pbbase/tracking/ball_trajectory.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/ball_trajectory.py) with kinematic velocity prediction, ballistic occlusion coasting, and retroactive parabolic arc interpolation.
+**Task W2-03** upgrades [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) with kinematic velocity prediction, ballistic occlusion coasting, and retroactive parabolic arc interpolation.
 
 ### 1. Mathematical Kinematics & Gating
 - **Momentum Prediction**:
@@ -141,7 +141,7 @@ When the ball is re-acquired at frame $t_{\text{end}}$ following a $K$-frame occ
 
 In doubles pickleball broadcasts, court-side spectators, bench sitters, and referees frequently trigger false person detections. Additionally, when doubles partners cross paths or stack in the kitchen, tracking algorithms based solely on Euclidean distance risk swapping player IDs.
 
-**Task W2-04** upgrades [`pbbase/tracking/player_tracker.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/player_tracker.py) with:
+**Task W2-04** upgrades [`pbbase/tracking/player_tracker.py`](../../pbbase/tracking/player_tracker.py) with:
 1. **Court Perimeter Envelope Spectator Rejection**:
    - Evaluates player ground foot contact in calibrated metric coordinates $(X_{\text{ft}}, Y_{\text{ft}})$.
    - Enforces the athletic perimeter ($X \in [-6.0, 26.0]\text{ ft}, Y \in [-8.0, 52.0]\text{ ft}$), automatically rejecting off-court spectators and bench sitters.
@@ -163,8 +163,8 @@ In doubles pickleball broadcasts, court-side spectators, bench sitters, and refe
 To establish a strict, production-grade interface between base perception and downstream engines (2D Court Minimap in Week 3, Autonomous USAP Rules in Week 4, and Broadcast Biomechanics in Week 5), **Task W2-05** defines the **Unified Perception JSON Schema v1.0.0**.
 
 ### 1. Schema Modules & Artifacts
-- **Contract Specification**: [`pbbase/data/schema.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/data/schema.py)
-- **Comprehensive Guide**: [`OUTPUT_EXPLANATION.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/OUTPUT_EXPLANATION.md)
+- **Contract Specification**: [`pbbase/data/schema.py`](../../pbbase/data/schema.py)
+- **Comprehensive Guide**: [`OUTPUT_EXPLANATION.md`](../reference/OUTPUT_EXPLANATION.md)
 - **Validation Engine**: `validate_telemetry_schema(data)` enforces key completeness, data types, physical coordinate ranges, and player/ball structure.
 
 ### 2. Standardized Hierarchy

@@ -2,7 +2,7 @@
 ## How Physics Prevents Ball Teleportation, Rejects Sneaker Decoys, and Computes Real-World MPH
 
 > **Target Audience**: Computer Vision Engineers, Data Scientists, and Presentation Team  
-> **Core Module**: [`pbbase/tracking/ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) & [`pbbase/court/homography.py`](pbbase/court/homography.py)  
+> **Core Module**: [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) & [`pbbase/court/homography.py`](../../pbbase/court/homography.py)  
 > **Key Concept**: Pure object detectors (like YOLO) have no concept of time or physical motion. Kinematic velocity gating is the "reality check" layer that bridges single-frame visual detection with physical laws (inertia, gravity, and maximum speed limits).
 
 ---
@@ -77,7 +77,7 @@ $$v_{x, \text{raw}} = x_t - x_{t-1}, \quad v_{y, \text{raw}} = y_t - y_{t-1}$$
 To eliminate single-frame camera shake and pixel quantization noise, the tracker smooths the velocity vector using Exponential Moving Average (EMA):
 $$\mathbf{v}_t = 0.75 \cdot \mathbf{v}_{\text{raw}} + 0.25 \cdot \mathbf{v}_{t-1}$$
 
-*(See [`ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) Line 469).*
+*(See [`ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) Line 469).*
 
 ---
 
@@ -89,7 +89,7 @@ $$\text{pred\_y} = y_{\text{last}} + v_y + \frac{1}{2} g_y$$
 
 * $g_y \approx +0.55\text{ px/f}^2$ represents downward vertical gravity in image pixel space.
 
-*(See [`ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) Lines 400–401).*
+*(See [`ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) Lines 400–401).*
 
 ---
 
@@ -187,12 +187,12 @@ if dist > max_step_ft_per_frame:
 
 | Feature | Primary File | Key Lines | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Momentum Prediction** | [`pbbase/tracking/ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) | `L400–L401` | Predicts next ball $(x, y)$ using velocity and gravity |
-| **Velocity Distance Gate** | [`pbbase/tracking/ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) | `L404, L412` | Rejects detections exceeding max jump threshold ($85\text{--}95\text{ px}$) |
-| **Tight-Gate Blur Rescue** | [`pbbase/tracking/ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) | `L414–L420` | Rescues blurry, low-confidence balls within $38\text{ px}$ of flight path |
-| **Velocity EMA Smoothing** | [`pbbase/tracking/ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) | `L469` | Blends $75\%$ current velocity $+ 25\%$ previous velocity |
-| **MPH Speed Conversion** | [`pbbase/tracking/ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) | `L448–L452` | Converts feet/frame into real-world miles per hour |
-| **Player Kinematic Check** | [`scripts/validate_rally.py`](scripts/validate_rally.py) | `L66–L75` | Flags impossible player leaps ($>3.5\text{ ft/frame}$) as ID swaps |
+| **Momentum Prediction** | [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) | `L400–L401` | Predicts next ball $(x, y)$ using velocity and gravity |
+| **Velocity Distance Gate** | [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) | `L404, L412` | Rejects detections exceeding max jump threshold ($85\text{--}95\text{ px}$) |
+| **Tight-Gate Blur Rescue** | [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) | `L414–L420` | Rescues blurry, low-confidence balls within $38\text{ px}$ of flight path |
+| **Velocity EMA Smoothing** | [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) | `L469` | Blends $75\%$ current velocity $+ 25\%$ previous velocity |
+| **MPH Speed Conversion** | [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py) | `L448–L452` | Converts feet/frame into real-world miles per hour |
+| **Player Kinematic Check** | [`scripts/validate_rally.py`](../../scripts/validate_rally.py) | `L66–L75` | Flags impossible player leaps ($>3.5\text{ ft/frame}$) as ID swaps |
 
 ---
 

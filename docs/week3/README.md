@@ -11,11 +11,11 @@
 
 | Task ID | Workstream | Task Description | Primary Deliverable | Status | Focus & Key Methodology |
 | :---: | :---: | :--- | :--- | :---: | :--- |
-| **`W3-01`** | **Geometry** | 2D Orthographic Top-Down Court Minimap | [`pbbase/court/minimap.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/court/minimap.py) | ✅ **Done** | USAP 20×44 ft regulation geometry, bidirectional coordinate projection |
-| **`W3-02`** | **Kinematics**| Vertical Trajectory Derivative Filter for Bounce Detection | [`pbbase/tracking/bounce_detector.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/bounce_detector.py) | ✅ **Done** | Inflection filter on $d^2y/dt^2$ & velocity sign reversal, torso volley filter |
-| **`W3-03`** | **Kinematics**| Sub-Pixel Impact Localization of Ball Bounces | [`pbbase/tracking/bounce_detector.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/bounce_detector.py) | ✅ **Done** | 5-pt quadratic fit $t^* = -b/(2a)$, sub-pixel $(u^*, v^*)$ & $(X^*, Y^*)_{\text{ft}}$ |
-| **`W3-04`** | **Geometry** | Overlay Ball Trajectory & Bounce Landing Spots on Minimap | [`pbbase/court/minimap.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/court/minimap.py), [`pbbase/pipeline.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/pipeline.py) | ✅ **Done** | Fading velocity trail, expanding ripple rings, and video HUD blending |
-| **`W3-05`** | **QA** | Full Rally Validation & Test Suite on Match Video | [`scripts/validate_week3.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/scripts/validate_week3.py), [`pbbase/tests/test_week3.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tests/test_week3.py) | ✅ **Done** | 7 rally bounces detected, 30/30 unit tests pass, schema v1.0.0 compliant |
+| **`W3-01`** | **Geometry** | 2D Orthographic Top-Down Court Minimap | [`pbbase/court/minimap.py`](../../pbbase/court/minimap.py) | ✅ **Done** | USAP 20×44 ft regulation geometry, bidirectional coordinate projection |
+| **`W3-02`** | **Kinematics**| Vertical Trajectory Derivative Filter for Bounce Detection | [`pbbase/tracking/bounce_detector.py`](../../pbbase/tracking/bounce_detector.py) | ✅ **Done** | Inflection filter on $d^2y/dt^2$ & velocity sign reversal, torso volley filter |
+| **`W3-03`** | **Kinematics**| Sub-Pixel Impact Localization of Ball Bounces | [`pbbase/tracking/bounce_detector.py`](../../pbbase/tracking/bounce_detector.py) | ✅ **Done** | 5-pt quadratic fit $t^* = -b/(2a)$, sub-pixel $(u^*, v^*)$ & $(X^*, Y^*)_{\text{ft}}$ |
+| **`W3-04`** | **Geometry** | Overlay Ball Trajectory & Bounce Landing Spots on Minimap | [`pbbase/court/minimap.py`](../../pbbase/court/minimap.py), [`pbbase/pipeline.py`](../../pbbase/pipeline.py) | ✅ **Done** | Fading velocity trail, expanding ripple rings, and video HUD blending |
+| **`W3-05`** | **QA** | Full Rally Validation & Test Suite on Match Video | [`scripts/validate_week3.py`](../../scripts/validate_week3.py), [`pbbase/tests/test_week3.py`](../../pbbase/tests/test_week3.py) | ✅ **Done** | 7 rally bounces detected, 30/30 unit tests pass, schema v1.0.0 compliant |
 
 ---
 
@@ -192,7 +192,7 @@ composed = minimap.compose_onto_frame(
 ## 🔬 Task W3-05: Rally Validation & Test Suite
 
 ### 1. Empirical Rally Audit (`clips/match1.mp4`, 289 frames)
-Running [`scripts/validate_week3.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/scripts/validate_week3.py) against match video audited the entire rally:
+Running [`scripts/validate_week3.py`](../../scripts/validate_week3.py) against match video audited the entire rally:
 
 ```
 ========================================================================
@@ -232,7 +232,7 @@ All **30 unit tests pass** with 0 errors in 0.028s.
 
 ## 🔗 Related Documentation & Deliverables
 
-- Detailed Verification Report: [`reports/WEEK3_BOUNCE_MINIMAP_REPORT.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/reports/WEEK3_BOUNCE_MINIMAP_REPORT.md)
-- 5-Week Master Task List: [`5_WEEK_TASK_MASTER_LIST.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/5_WEEK_TASK_MASTER_LIST.md)
-- Week 2 Technical Guide: [`docs/week2/README.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/docs/week2/README.md)
-- Week 1 Technical Guide: [`docs/week1/README.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/docs/week1/README.md)
+- Detailed Verification Report: [`reports/WEEK3_BOUNCE_MINIMAP_REPORT.md`](../../reports/WEEK3_BOUNCE_MINIMAP_REPORT.md)
+- 5-Week Master Task List: [`5_WEEK_TASK_MASTER_LIST.md`](../planning/5_WEEK_TASK_MASTER_LIST.md)
+- Week 2 Technical Guide: [`docs/week2/README.md`](../week2/README.md)
+- Week 1 Technical Guide: [`docs/week1/README.md`](../week1/README.md)

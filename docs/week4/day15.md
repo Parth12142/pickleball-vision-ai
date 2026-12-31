@@ -6,16 +6,16 @@
 
 ## Architecture Delivered on Day 2
 
-1. **[`pbbase/rules/scoring_fsm.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py)** (`W4-01` complete + `W4-02` core progression):
+1. **[`pbbase/rules/scoring_fsm.py`](../../pbbase/rules/scoring_fsm.py)** (`W4-01` complete + `W4-02` core progression):
    - Added win-by-2 game completion logic (`target_score` = 11/15/21, `win_by` = 2) with explicit `GAME_WON` state and post-match guardrails.
    - Added regulation midpoint side-switch flag (`side_switch_score = (target_score // 2) + 1`, i.e., `6` pts in an 11-pt game).
-   - Added progression metrics (`rally_count`, `side_out_count`, `half_inning_index`, `current_server_streak`), batch rally replay [`play_rallies()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py), and full checkpoint rollback via [`undo_last_rally()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py).
-   - Enhanced [`seed_from_telemetry_players()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py) with `initial_ball_court_ft` origin disambiguation so real match clips accurately lock onto the side physically serving on Frame 0.
+   - Added progression metrics (`rally_count`, `side_out_count`, `half_inning_index`, `current_server_streak`), batch rally replay [`play_rallies()`](../../pbbase/rules/scoring_fsm.py), and full checkpoint rollback via [`undo_last_rally()`](../../pbbase/rules/scoring_fsm.py).
+   - Enhanced [`seed_from_telemetry_players()`](../../pbbase/rules/scoring_fsm.py) with `initial_ball_court_ft` origin disambiguation so real match clips accurately lock onto the side physically serving on Frame 0.
 
-2. **[`pbbase/rules/match_tracker.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/match_tracker.py)** (`W4-02` telemetry stream integration):
-   - Implemented [`MatchScoreTracker`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/match_tracker.py) and [`FrameRuleSnapshot`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/match_tracker.py) to emit synchronized frame-by-frame USAP scorebug state (`0..N` frames) directly from Weeks 1–3 telemetry JSON.
+2. **[`pbbase/rules/match_tracker.py`](../../pbbase/rules/match_tracker.py)** (`W4-02` telemetry stream integration):
+   - Implemented [`MatchScoreTracker`](../../pbbase/rules/match_tracker.py) and [`FrameRuleSnapshot`](../../pbbase/rules/match_tracker.py) to emit synchronized frame-by-frame USAP scorebug state (`0..N` frames) directly from Weeks 1–3 telemetry JSON.
 
-3. **[`scripts/render_week4_day2.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/scripts/render_week4_day2.py)** & [`encode_h264()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/pipeline.py#L484-L510):
+3. **[`scripts/render_week4_day2.py`](../../scripts/render_week4_day2.py)** & [`encode_h264()`](../../pbbase/pipeline.py#L484-L510):
    - Half-way visual verification output rendered on `clips/match1.mp4` (`289` frames) -> [`outputs/match1_week4_day2.mp4`](file:///home/pce118/Desktop/pickleball-vision-ai-main/outputs/match1_week4_day2.mp4) and [`outputs/match1_week4_day2_telemetry.json`](file:///home/pce118/Desktop/pickleball-vision-ai-main/outputs/match1_week4_day2_telemetry.json).
    - **Verified progression on `match1.mp4`**:
      - `f.0` (`t=0.00s`): **Team A (`P1` RIGHT, `[14.36, 43.83]ft`)** serves `0-0-2` diagonally toward **Team B (`P4` RIGHT, target `[0..10, 0..15]ft`)**.

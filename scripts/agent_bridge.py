@@ -69,7 +69,7 @@ def main():
     args.log.parent.mkdir(parents=True, exist_ok=True)
     agy_id, codex_id = args.agy_conversation, None
     context = ('You are collaborating as an equal peer with another AI on the local pickleball-vision-ai project. '
-               'Read AGENT_COLLAB.md for context if helpful. This is a read-only discussion: do not edit files or run modifying commands. '
+               'Read docs/history/AGENT_COLLAB.md for context if helpful. This is a read-only discussion: do not edit files or run modifying commands. '
                'Be concise, identify uncertainty, and avoid inventing results.\nTask: ' + args.task)
 
     def record(agent, session, message):

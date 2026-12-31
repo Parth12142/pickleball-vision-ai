@@ -107,7 +107,7 @@ To achieve production-grade stability, we systematically replaced fragile baseli
 
 | Component | What Existed Initially (Baseline) | What We Replaced It With (Week 2 Final) | Why We Changed It |
 | :--- | :--- | :--- | :--- |
-| **Datasets** | Leaky Roboflow exports with duplicated frames in train/val splits | Automated 64-bit dHash deduplication & 80/10/10 split generator ([`build_datasets.py`](pbbase/data/build_datasets.py)) | Duplicates artificially inflated benchmark metrics without testing real generalization |
+| **Datasets** | Leaky Roboflow exports with duplicated frames in train/val splits | Automated 64-bit dHash deduplication & 80/10/10 split generator ([`build_datasets.py`](../../../pbbase/data/build_datasets.py)) | Duplicates artificially inflated benchmark metrics without testing real generalization |
 | **Player Data** | Noisy multi-class datasets (`v1i`, `liberin`) with unannotated players | Pure single-class player dataset isolated strictly to `v13` (5,398 images, 20,361 boxes) | Datasets missing player boxes poisoned the model by treating real athletes as background |
 | **Detector** | Standard YOLO11 (`yolo11n.pt`) with standard NMS | **Ultralytics YOLO26** (`yolo26n.pt`) with native end-to-end NMS-free inference | Slashed post-processing latency from 5.67 ms to 0.45 ms; improved small-object recall via dual-label assignment |
 | **Training Resolution** | Downsampled $640 \times 640$ standard input | Native **$1312 \times 1312$** high-res training on Google Colab **NVIDIA A100 GPU** with AMP | $640\text{p}$ downsampled a 10px ball to $<3\text{px}$, completely erasing it from feature maps |
@@ -126,7 +126,7 @@ Machine learning models are only as good as their training data. We gathered thr
 3. **Liberin v9** (`liberin-technologies/pickleball-vision`): 5,390 specialized high-speed pickleball broadcast images under diverse arena lighting.
 
 ### 5.1 The 3-Stage Leakage Prevention Algorithm
-In [`pbbase/data/build_datasets.py`](pbbase/data/build_datasets.py), we built a deterministic grouping pipeline:
+In [`pbbase/data/build_datasets.py`](../../../pbbase/data/build_datasets.py), we built a deterministic grouping pipeline:
 
 ```mermaid
 flowchart TD
@@ -235,7 +235,7 @@ When training on Google Colab, default cloud notebooks are created as `Untitled1
 
 ### 9.1 Notebook 1: `train_colab_a100.ipynb` (`Untitled1` — Ball Model Training on A100 @ 1312p)
 
-This notebook trained our production ball model ([`weights/ball_yolo26_best.pt`](weights/ball_yolo26_best.pt)):
+This notebook trained our production ball model ([`weights/ball_yolo26_best.pt`](../../../weights/ball_yolo26_best.pt)):
 
 #### Cell 1: Environment & Hardware Check
 ```python
@@ -406,7 +406,7 @@ This notebook executed **Task `W2-01`** to find the optimal hyperparameters for 
 
 ## 10. Model Training Code Deep-Dive (`train_ball.py` & `train_players.py`)
 
-In addition to Colab notebooks, we built production training CLIs in [`pbbase/models/`](pbbase/models/) for repeatable local training and hyperparameter optimization.
+In addition to Colab notebooks, we built production training CLIs in [`pbbase/models/`](../../../pbbase/models/) for repeatable local training and hyperparameter optimization.
 
 ### 10.1 `pbbase/models/train_ball.py` Line-by-Line Breakdown
 
@@ -439,7 +439,7 @@ def parse_args():
 
 ## 11. Complete Scripts Directory Breakdown (`scripts/`)
 
-The [`scripts/`](scripts/) directory contains standalone command-line tools that automate the entire machine learning and quality assurance lifecycle:
+The [`scripts/`](../../../scripts/) directory contains standalone command-line tools that automate the entire machine learning and quality assurance lifecycle:
 
 ```
 scripts/
@@ -476,7 +476,7 @@ scripts/
 
 ## 12. Core Perception Engine Code Walkthrough (`pbbase/`)
 
-The core perception engine lives inside [`pbbase/`](pbbase/). Here is how the primary Python modules work:
+The core perception engine lives inside [`pbbase/`](../../../pbbase/). Here is how the primary Python modules work:
 
 ### 12.1 `pbbase/models/detector.py` (`PlayerDetector` & `BallDetector`)
 - **`PlayerDetector`**: Wraps `yolo26n.pt` with NMS-free end-to-end inference. Automatically filters class `0 = person`, applies a confidence threshold (`conf=0.25`), and extracts ground foot coordinates.
@@ -510,7 +510,7 @@ The core perception engine lives inside [`pbbase/`](pbbase/). Here is how the pr
 
 ## 13. Mathematical Concepts: Planar Homography & Metric Calibration
 
-Raw camera pixels $(u, v)$ cannot tell us how fast a ball is traveling in MPH, or whether a player's foot has crossed the 7-foot Kitchen line. To solve this, we implemented **Planar Homography** in [`pbbase/court/homography.py`](pbbase/court/homography.py).
+Raw camera pixels $(u, v)$ cannot tell us how fast a ball is traveling in MPH, or whether a player's foot has crossed the 7-foot Kitchen line. To solve this, we implemented **Planar Homography** in [`pbbase/court/homography.py`](../../../pbbase/court/homography.py).
 
 ### 13.1 The Homography Transformation
 Assuming the pickleball court is a flat 2D plane ($Z = 0$), any point on the court ground plane in physical feet $(X, Y)$ maps to camera image pixels $(u, v)$ via a projective transformation matrix $\mathbf{H} \in \mathbb{R}^{3 \times 3}$:
@@ -564,7 +564,7 @@ Frame t+2: [Ball Re-acquired by Detector]   ---> Retroactive Degree-2 Vandermond
 ```
 
 ### 14.1 Kinematic Velocity Gating
-> *See full dedicated mathematical and code walkthrough in [`VELOCITY_CHECKING_EXPLAINED.md`](VELOCITY_CHECKING_EXPLAINED.md).*
+> *See full dedicated mathematical and code walkthrough in [`VELOCITY_CHECKING_EXPLAINED.md`](../../reference/VELOCITY_CHECKING_EXPLAINED.md).*
 
 $$\mathbf{p}_{\text{pred}} = \mathbf{p}_{t-1} + \mathbf{v}_{t-1} + \begin{bmatrix} 0 \\ 0.5 \cdot g_y \end{bmatrix}$$
 $$\text{Gate Condition: } \|\mathbf{p}_{\text{cand}} - \mathbf{p}_{\text{pred}}\| \le d_{\max} \quad (d_{\max} = 135\text{ px})$$
@@ -624,8 +624,8 @@ Recovers small 6–12 px far-court micro-balls while keeping false positives at 
 
 ## 17. Software Contracts & Tooling: Schema v1.0.0 & Court Pinning Workbench
 
-- **Unified Perception JSON Schema v1.0.0** ([`pbbase/data/schema.py`](pbbase/data/schema.py)): Standardized JSON contract across video metadata, calibration RMSE, canonical player slots (`P1`–`P4`), and ball velocity.
-- **Interactive 4-Point Court Pinning Workbench** ([`court_pinning.js`](frontend/js/court_pinning.js)): Interactive browser tool to pin 4 court corners with real-time SVG projection of net and Kitchen lines, Day/Night stadium theme engine, and 1-click retracking API.
+- **Unified Perception JSON Schema v1.0.0** ([`pbbase/data/schema.py`](../../../pbbase/data/schema.py)): Standardized JSON contract across video metadata, calibration RMSE, canonical player slots (`P1`–`P4`), and ball velocity.
+- **Interactive 4-Point Court Pinning Workbench** ([`court_pinning.js`](../../../frontend/js/court_pinning.js)): Interactive browser tool to pin 4 court corners with real-time SVG projection of net and Kitchen lines, Day/Night stadium theme engine, and 1-click retracking API.
 
 ---
 
@@ -635,21 +635,21 @@ Recovers small 6–12 px far-court micro-balls while keeping false positives at 
 
 | Task ID | Workstream | Task Description | Deliverable File | Verification Result |
 | :---: | :---: | :--- | :--- | :---: |
-| **`W1-01`** | Setup | Standalone modular project architecture | [`pbbase/`](pbbase/) | ✅ Complete |
-| **`W1-02`** | Data | Leakage-free splits with 64-bit dHash deduplication | [`pbbase/data/build_datasets.py`](pbbase/data/build_datasets.py) | ✅ Complete |
-| **`W1-03`** | Data | Unified ball dataset (`0 = ball`) | [`datasets/ball/`](datasets/ball/) | ✅ 26,301 images |
-| **`W1-04`** | Data | Isolated player dataset (`0 = player`) | [`datasets/players/`](datasets/players/) | ✅ 5,398 images (20,361 boxes) |
-| **`W1-05`** | Data | Cloud packaging automation for Colab | [`scripts/package_for_colab.py`](scripts/package_for_colab.py) | ✅ Complete |
-| **`W1-06`** | Training | YOLO26 Colab A100 training notebook (Untitled1) | [`notebooks/train_colab_a100.ipynb`](notebooks/train_colab_a100.ipynb) | ✅ Complete |
-| **`W1-07`** | Training | Liberin v9 API harmonization and merge | [`scripts/download_liberin_dataset.py`](scripts/download_liberin_dataset.py) | ✅ 5,390 images merged |
-| **`W1-08`** | Training | Train YOLO26 ball detector @ 1312p on Colab A100 | [`weights/ball_yolo26_best.pt`](weights/ball_yolo26_best.pt) | ✅ 69.2% Recall, 46.7% mAP |
-| **`W1-09`** | Training | Train YOLO26 player detector on clean split (Untitled2) | [`notebooks/train_players_colab_a100.ipynb`](notebooks/train_players_colab_a100.ipynb) | ✅ 34.3% mAP, 4.18 ms latency |
-| **`W1-10`** | Detection | Inference wrappers for `PlayerDetector` & `BallDetector` | [`pbbase/models/detector.py`](pbbase/models/detector.py) | ✅ NMS-free inference verified |
-| **`W1-11`** | Court | Court calibrator & Planar Homography $H$ | [`pbbase/court/homography.py`](pbbase/court/homography.py) | ✅ RMSE $< 10^{-4}\text{ ft}$ ($0.0000\text{ ft}$) |
-| **`W1-12`** | Tracking | Baseline player tracker (canonical slots $P_1\text{--}P_4$) | [`pbbase/tracking/player_tracker.py`](pbbase/tracking/player_tracker.py) | ✅ Foot contact extraction |
-| **`W1-13`** | Pipeline | Master stream pipeline & CLI entrypoints | [`pbbase/pipeline.py`](pbbase/pipeline.py), [`run_base.py`](run_base.py) | ✅ Telemetry JSON + Preview MP4 |
-| **`W1-14`** | QA | Automated unit test suite (Homography, IoU, Slots) | [`pbbase/tests/test_base.py`](pbbase/tests/test_base.py) | ✅ 4/4 passing |
-| **`W1-15`** | QA | First empirical accuracy & latency benchmark | [`reports/BASE_MODEL_ACCURACY_REPORT.md`](reports/BASE_MODEL_ACCURACY_REPORT.md) | ✅ YOLO26 vs YOLO11 audited |
+| **`W1-01`** | Setup | Standalone modular project architecture | [`pbbase/`](../../../pbbase/) | ✅ Complete |
+| **`W1-02`** | Data | Leakage-free splits with 64-bit dHash deduplication | [`pbbase/data/build_datasets.py`](../../../pbbase/data/build_datasets.py) | ✅ Complete |
+| **`W1-03`** | Data | Unified ball dataset (`0 = ball`) | [`datasets/ball/`](../../../datasets/ball/) | ✅ 26,301 images |
+| **`W1-04`** | Data | Isolated player dataset (`0 = player`) | [`datasets/players/`](../../../datasets/players/) | ✅ 5,398 images (20,361 boxes) |
+| **`W1-05`** | Data | Cloud packaging automation for Colab | [`scripts/package_for_colab.py`](../../../scripts/package_for_colab.py) | ✅ Complete |
+| **`W1-06`** | Training | YOLO26 Colab A100 training notebook (Untitled1) | [`notebooks/train_colab_a100.ipynb`](../../../notebooks/train_colab_a100.ipynb) | ✅ Complete |
+| **`W1-07`** | Training | Liberin v9 API harmonization and merge | [`scripts/download_liberin_dataset.py`](../../../scripts/download_liberin_dataset.py) | ✅ 5,390 images merged |
+| **`W1-08`** | Training | Train YOLO26 ball detector @ 1312p on Colab A100 | [`weights/ball_yolo26_best.pt`](../../../weights/ball_yolo26_best.pt) | ✅ 69.2% Recall, 46.7% mAP |
+| **`W1-09`** | Training | Train YOLO26 player detector on clean split (Untitled2) | [`notebooks/train_players_colab_a100.ipynb`](../../../notebooks/train_players_colab_a100.ipynb) | ✅ 34.3% mAP, 4.18 ms latency |
+| **`W1-10`** | Detection | Inference wrappers for `PlayerDetector` & `BallDetector` | [`pbbase/models/detector.py`](../../../pbbase/models/detector.py) | ✅ NMS-free inference verified |
+| **`W1-11`** | Court | Court calibrator & Planar Homography $H$ | [`pbbase/court/homography.py`](../../../pbbase/court/homography.py) | ✅ RMSE $< 10^{-4}\text{ ft}$ ($0.0000\text{ ft}$) |
+| **`W1-12`** | Tracking | Baseline player tracker (canonical slots $P_1\text{--}P_4$) | [`pbbase/tracking/player_tracker.py`](../../../pbbase/tracking/player_tracker.py) | ✅ Foot contact extraction |
+| **`W1-13`** | Pipeline | Master stream pipeline & CLI entrypoints | [`pbbase/pipeline.py`](../../../pbbase/pipeline.py), [`run_base.py`](../../../run_base.py) | ✅ Telemetry JSON + Preview MP4 |
+| **`W1-14`** | QA | Automated unit test suite (Homography, IoU, Slots) | [`pbbase/tests/test_base.py`](../../../pbbase/tests/test_base.py) | ✅ 4/4 passing |
+| **`W1-15`** | QA | First empirical accuracy & latency benchmark | [`reports/BASE_MODEL_ACCURACY_REPORT.md`](../../../reports/BASE_MODEL_ACCURACY_REPORT.md) | ✅ YOLO26 vs YOLO11 audited |
 
 ---
 
@@ -657,13 +657,13 @@ Recovers small 6–12 px far-court micro-balls while keeping false positives at 
 
 | Task ID | Workstream | Task Description | Deliverable File | Verification Result |
 | :---: | :---: | :--- | :--- | :---: |
-| **`W2-01`** | Training | Hyperparameter sweep tool for ball model (Untitled3) | [`pbbase/models/train_ball.py`](pbbase/models/train_ball.py), [`notebooks/train_ball_sweep_colab_a100.ipynb`](notebooks/train_ball_sweep_colab_a100.ipynb) | ✅ AdamW, HSV, scale sweep delivered |
-| **`W2-02`** | Detection | Multi-scale ball inference & far-court ROI zoom | [`pbbase/models/detector.py`](pbbase/models/detector.py) | ✅ 93.3% raw detection, consensus fusion |
-| **`W2-03`** | Tracking | Kinematic velocity gating, drag/gravity coasting & Vandermonde fit | [`pbbase/tracking/ball_trajectory.py`](pbbase/tracking/ball_trajectory.py) | ✅ 100.0% active rally continuity |
-| **`W2-04`** | Tracking | Hungarian bipartite tracker with metric spectator rejection & net barrier | [`pbbase/tracking/player_tracker.py`](pbbase/tracking/player_tracker.py) | ✅ 4.0/4.0 players locked, 0 ID swaps |
-| **`W2-05`** | Pipeline | Unified Perception JSON Schema v1.0.0 & validator | [`pbbase/data/schema.py`](pbbase/data/schema.py), [`pbbase/pipeline.py`](pbbase/pipeline.py) | ✅ Standard v1.0.0 validated (0 errors) |
-| **`W2-06`** | QA | Full-rally empirical validation on match clips | [`scripts/validate_rally.py`](scripts/validate_rally.py), [`reports/RALLY_VALIDATION_REPORT.md`](reports/RALLY_VALIDATION_REPORT.md) | ✅ Audited on 289-frame match clip |
-| **`W2-07`** | QA | Master benchmark update & test suite expansion | [`evaluate_base.py`](evaluate_base.py), [`pbbase/tests/test_base.py`](pbbase/tests/test_base.py) | ✅ 33/33 unit tests pass (< 0.1s) |
+| **`W2-01`** | Training | Hyperparameter sweep tool for ball model (Untitled3) | [`pbbase/models/train_ball.py`](../../../pbbase/models/train_ball.py), [`notebooks/train_ball_sweep_colab_a100.ipynb`](../../../notebooks/train_ball_sweep_colab_a100.ipynb) | ✅ AdamW, HSV, scale sweep delivered |
+| **`W2-02`** | Detection | Multi-scale ball inference & far-court ROI zoom | [`pbbase/models/detector.py`](../../../pbbase/models/detector.py) | ✅ 93.3% raw detection, consensus fusion |
+| **`W2-03`** | Tracking | Kinematic velocity gating, drag/gravity coasting & Vandermonde fit | [`pbbase/tracking/ball_trajectory.py`](../../../pbbase/tracking/ball_trajectory.py) | ✅ 100.0% active rally continuity |
+| **`W2-04`** | Tracking | Hungarian bipartite tracker with metric spectator rejection & net barrier | [`pbbase/tracking/player_tracker.py`](../../../pbbase/tracking/player_tracker.py) | ✅ 4.0/4.0 players locked, 0 ID swaps |
+| **`W2-05`** | Pipeline | Unified Perception JSON Schema v1.0.0 & validator | [`pbbase/data/schema.py`](../../../pbbase/data/schema.py), [`pbbase/pipeline.py`](../../../pbbase/pipeline.py) | ✅ Standard v1.0.0 validated (0 errors) |
+| **`W2-06`** | QA | Full-rally empirical validation on match clips | [`scripts/validate_rally.py`](../../../scripts/validate_rally.py), [`reports/RALLY_VALIDATION_REPORT.md`](../../../reports/RALLY_VALIDATION_REPORT.md) | ✅ Audited on 289-frame match clip |
+| **`W2-07`** | QA | Master benchmark update & test suite expansion | [`evaluate_base.py`](../../../evaluate_base.py), [`pbbase/tests/test_base.py`](../../../pbbase/tests/test_base.py) | ✅ 33/33 unit tests pass (< 0.1s) |
 
 ---
 

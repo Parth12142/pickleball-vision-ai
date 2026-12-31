@@ -14,7 +14,7 @@ from scripts.benchmark_rallies import _predict, measure_clip
 
 cv2.setNumThreads(2)
 folder = Path("datasets/step6")
-scratch = Path("tmp/pickviz-timing-recheck")
+scratch = Path(__file__).resolve().parent
 manifest = json.loads((folder / "independent_200_rallies.json").read_bytes())
 report = {}
 for path in sorted(scratch.glob("step6_g*.json")):

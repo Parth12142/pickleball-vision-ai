@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 serve.py — Pickviz Web & Database Server (PostgreSQL + SQLAlchemy)
-Serves `frontent-new/` at http://localhost:3001, mounts `/outputs/` & `/results/`,
+Serves the archived frontend at http://localhost:3001, mounts `/outputs/` & `/results/`,
 and provides REST API endpoints for Sign Up, Login, and Subscription Management:
   - POST /api/auth/signup
   - POST /api/auth/login
@@ -30,7 +30,7 @@ import urllib.parse
 from datetime import datetime
 
 PORT = int(os.environ.get("PORT", 3001))
-ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
@@ -43,7 +43,7 @@ from sqlalchemy import Column, DateTime, Integer, String, create_engine, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 PORT = int(os.environ.get("PORT", 3001))
-ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FRONTEND_DIR = os.path.abspath(os.path.dirname(__file__))
 SECRET_KEY = os.environ.get("PICKLEBALL_SECRET_KEY", "pickleball-vision-ai-secret-key-2026")
 

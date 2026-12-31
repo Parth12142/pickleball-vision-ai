@@ -94,7 +94,7 @@ Three separate datasets were gathered and processed:
 3. **Liberin v9** (`liberin/pickleball`): 5,390 specialized high-speed pickleball broadcast images.
 
 ### 3.2 Leakage Control & Deduplication
-To guarantee that model evaluation reflects real-world generalization, we engineered a multi-stage leakage prevention pipeline in [`pbbase/data/build_datasets.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/data/build_datasets.py):
+To guarantee that model evaluation reflects real-world generalization, we engineered a multi-stage leakage prevention pipeline in [`pbbase/data/build_datasets.py`](../../pbbase/data/build_datasets.py):
 - **Augmentation Stem Grouping**: Stripped `.rf.` hashes to guarantee augmented duplicates remain in the same split as original frames.
 - **Video Source Grouping**: Grouped consecutive frames from the same video source (e.g. `_mp4-` prefix) into atomic units.
 - **Perceptual Hashing (64-bit dHash)**: Computed 64-bit difference hashes for all images. Near-duplicates with a Hamming distance $\le 4$ were clustered using a Union-Find disjoint-set data structure.
@@ -113,8 +113,8 @@ To guarantee that model evaluation reflects real-world generalization, we engine
   - **Exclusion Policy**: Liberin was excluded from player training to avoid non-player broadcast artifacts.
 
 ### 3.4 Packaging Automation
-- [`scripts/package_for_colab.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/scripts/package_for_colab.py): Packaged ball dataset into `datasets/ball_dataset.zip`.
-- [`scripts/package_players_for_colab.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/scripts/package_players_for_colab.py): Packaged player dataset into `datasets/players_clean_dataset.zip` (282.3 MB).
+- [`scripts/package_for_colab.py`](../../scripts/package_for_colab.py): Packaged ball dataset into `datasets/ball_dataset.zip`.
+- [`scripts/package_players_for_colab.py`](../../scripts/package_players_for_colab.py): Packaged player dataset into `datasets/players_clean_dataset.zip` (282.3 MB).
 
 ---
 
@@ -126,28 +126,28 @@ A pickleball is tiny: only 2.87 inches in diameter. When captured in a 1080p bro
 To preserve ball features, we trained at **1312×1312 input resolution**. Because native 1312p requires substantial VRAM, training was conducted on a cloud **NVIDIA A100 GPU (40GB/80GB VRAM)** using Automatic Mixed Precision (AMP).
 
 ### 4.2 Ball Model Training (`ball_yolo26_best.pt`)
-- **Notebook**: [`notebooks/train_colab_a100.ipynb`](file:///home/pce118/Desktop/pickleball-vision-ai-main/notebooks/train_colab_a100.ipynb)
+- **Notebook**: [`notebooks/train_colab_a100.ipynb`](../../notebooks/train_colab_a100.ipynb)
 - **Base Checkpoint**: `yolo26n.pt`
 - **Resolution**: `imgsz=1312`
 - **Batch Size**: 16
 - **Epochs**: 50 (with early stopping patience = 12)
 - **Optimizer**: AdamW with cosine learning rate scheduling
 - **Output Weights**: `weights/ball_yolo26_best.pt` (5.6 MB)
-- **Empirical Validation**: Achieved **92.2% ball detection rate** across 289 frames on [`clips/match1.mp4`](file:///home/pce118/Desktop/pickleball-vision-ai-main/clips/match1.mp4).
+- **Empirical Validation**: Achieved **92.2% ball detection rate** across 289 frames on [`clips/match1.mp4`](../../clips/match1.mp4).
 
 ### 4.3 Player Model Training (`player_yolo26_best.pt`)
-- **Notebook**: [`notebooks/train_players_colab_a100.ipynb`](file:///home/pce118/Desktop/pickleball-vision-ai-main/notebooks/train_players_colab_a100.ipynb)
-- **Local CLI**: [`pbbase/models/train_players.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/models/train_players.py)
+- **Notebook**: [`notebooks/train_players_colab_a100.ipynb`](../../notebooks/train_players_colab_a100.ipynb)
+- **Local CLI**: [`pbbase/models/train_players.py`](../../pbbase/models/train_players.py)
 - **Resolution**: `imgsz=640` (players are large objects occupying substantial pixel area)
 - **Batch Size**: 32
 - **Epochs**: 40
-- **Integration**: [`pbbase/models/detector.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/models/detector.py) implements intelligent loading: automatically loads `weights/player_yolo26_best.pt` when present, otherwise falling back smoothly to `weights/yolo26n.pt`.
+- **Integration**: [`pbbase/models/detector.py`](../../pbbase/models/detector.py) implements intelligent loading: automatically loads `weights/player_yolo26_best.pt` when present, otherwise falling back smoothly to `weights/yolo26n.pt`.
 
 ---
 
 ## 5. Spatial Court Calibration & Homography
 
-The court calibrator ([`pbbase/court/homography.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/court/homography.py)) bridges 2D video pixel space and 3D real-world court physical space.
+The court calibrator ([`pbbase/court/homography.py`](../../pbbase/court/homography.py)) bridges 2D video pixel space and 3D real-world court physical space.
 
 ### 5.1 Official Court Physical Specifications
 - **Court Width ($W$)**: 20.0 feet (6.10 m)
@@ -168,7 +168,7 @@ $$s \begin{bmatrix} u \\ v \\ 1 \end{bmatrix} = H \begin{bmatrix} X \\ Y \\ 1 \e
 ## 6. Tracking Subsystems & Kinematic Gating
 
 ### 6.1 Canonical 4-Player Doubles Tracking (`CanonicalPlayerTracker`)
-Located in [`pbbase/tracking/player_tracker.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/player_tracker.py):
+Located in [`pbbase/tracking/player_tracker.py`](../../pbbase/tracking/player_tracker.py):
 - **Fixed Slot Constraint**: Maintains exactly 4 canonical player IDs ($P_1, P_2, P_3, P_4$) representing doubles play.
 - **Foot Contact Estimation**: Player ground contact is derived from the bottom-center of the bounding box:
   $$(u_{\text{foot}}, v_{\text{foot}}) = \left( \frac{x_1 + x_2}{2}, y_2 \right)$$
@@ -178,7 +178,7 @@ Located in [`pbbase/tracking/player_tracker.py`](file:///home/pce118/Desktop/pic
 - **Empirical Tracking Performance**: **4.0 / 4.0 players tracked continuously** across full rallies.
 
 ### 6.2 Micro-Ball Trajectory & Velocity Gating (`BallTrajectoryTracker`)
-Located in [`pbbase/tracking/ball_trajectory.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/ball_trajectory.py):
+Located in [`pbbase/tracking/ball_trajectory.py`](../../pbbase/tracking/ball_trajectory.py):
 - **High-Resolution Inference**: Runs at $1312\times 1312$ resolution.
 - **Kinematic Jump Gating**: Rejects false-positive detections by applying a maximum pixel jump threshold ($80\text{ px/frame}$). Candidates exceeding physical acceleration bounds are discarded.
 - **Multi-Frame Smoothing & Coaster**: Maintains trajectory continuity across up to 3 occluded frames.
@@ -199,7 +199,7 @@ Located in [`pbbase/tracking/ball_trajectory.py`](file:///home/pce118/Desktop/pi
 Orchestrates frame reading, court calibration, model inferences, tracking state updates, telemetry serialization, and visual rendering in a single clean pass.
 
 ### 7.2 Central Configuration (`config.yaml`)
-Pipeline parameters are decoupled from code into [`config.yaml`](file:///home/pce118/Desktop/pickleball-vision-ai-main/config.yaml):
+Pipeline parameters are decoupled from code into [`config.yaml`](../../config.yaml):
 ```yaml
 clip: "clips/match1.mp4"
 
@@ -241,7 +241,7 @@ Every execution produces clean, frame-by-frame JSON telemetry containing:
 - Frame index, timestamp, and processing latency.
 - Exact player bounding boxes, confidence scores, foot coordinates in pixels, and ground positions in feet.
 - Ball coordinates $(u, v)$, confidence, estimated height (ft), and 2D velocity (mph).
-- Full schema specification documented in [`OUTPUT_EXPLANATION.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/OUTPUT_EXPLANATION.md).
+- Full schema specification documented in [`OUTPUT_EXPLANATION.md`](../reference/OUTPUT_EXPLANATION.md).
 
 ### 7.4 Diagnostic Overlay Video (`outputs/match1_base_preview.mp4`)
 - Clean semi-transparent player bounding cards labeled $P_1$ through $P_4$.
@@ -253,7 +253,7 @@ Every execution produces clean, frame-by-frame JSON telemetry containing:
 ## 8. Quality Assurance, Latency Profiling & Benchmarks
 
 ### 8.1 Automated Unit Tests
-Suite defined in [`pbbase/tests/test_base.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tests/test_base.py):
+Suite defined in [`pbbase/tests/test_base.py`](../../pbbase/tests/test_base.py):
 - `test_homography_reprojection`: Validates forward and backward transformation accuracy ($RMSE < 10^{-4}$ ft).
 - `test_iou_computation`: Validates IoU calculation across orthogonal and overlapping boxes.
 - `test_player_tracker_slots`: Validates canonical 4-player slot persistence under coordinate perturbations.
@@ -273,8 +273,8 @@ Measured across full rally processing on `clips/match1.mp4`:
 
 ### 8.3 Feature Accuracy & Metric Ledger
 Execution metrics are logged automatically to:
-- [`outputs/timing_log.csv`](file:///home/pce118/Desktop/pickleball-vision-ai-main/outputs/timing_log.csv): Tracks timestamp, clip, frames, stage latencies (`court_ms`, `player_ms`, `ball_ms`, `render_ms`), and accuracy percentages.
-- [`RUN_ACCURACY_REPORT.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/RUN_ACCURACY_REPORT.md): Visual Markdown report summarizing the latest run and historical benchmarks.
+- [`outputs/timing_log.csv`](../../outputs/timing_log.csv): Tracks timestamp, clip, frames, stage latencies (`court_ms`, `player_ms`, `ball_ms`, `render_ms`), and accuracy percentages.
+- [`RUN_ACCURACY_REPORT.md`](../../RUN_ACCURACY_REPORT.md): Visual Markdown report summarizing the latest run and historical benchmarks.
 
 ---
 
@@ -284,21 +284,21 @@ Every task in the 5-Week Master Implementation Plan for Week 1 has been delivere
 
 | Task ID | Workstream | Description | Primary Deliverable | Status |
 | :---: | :---: | :--- | :--- | :---: |
-| **`W1-01`** | **Setup** | Fresh standalone project structure and modular packaging | [`pbbase/`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/) | ✅ **Done** |
-| **`W1-02`** | **Data** | 64-bit dHash deduplication & leakage-free 80/10/10 split generator | [`pbbase/data/build_datasets.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/data/build_datasets.py) | ✅ **Done** |
+| **`W1-01`** | **Setup** | Fresh standalone project structure and modular packaging | [`pbbase/`](../../pbbase/) | ✅ **Done** |
+| **`W1-02`** | **Data** | 64-bit dHash deduplication & leakage-free 80/10/10 split generator | [`pbbase/data/build_datasets.py`](../../pbbase/data/build_datasets.py) | ✅ **Done** |
 | **`W1-03`** | **Data** | Unified ball dataset (26,301 images, class 0 = `ball`) | `datasets/ball/` | ✅ **Done** |
 | **`W1-04`** | **Data** | Isolated player dataset (5,398 images, class 0 = `player`) | `datasets/players/` | ✅ **Done** |
-| **`W1-05`** | **Data** | One-command ball dataset packager for cloud training | [`scripts/package_for_colab.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/scripts/package_for_colab.py) | ✅ **Done** |
-| **`W1-06`** | **Training** | Colab A100 training notebook for YOLO26 | [`notebooks/train_colab_a100.ipynb`](file:///home/pce118/Desktop/pickleball-vision-ai-main/notebooks/train_colab_a100.ipynb) | ✅ **Done** |
-| **`W1-07`** | **Training** | Liberin v9 API download & harmonization | [`scripts/download_liberin_dataset.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/scripts/download_liberin_dataset.py) | ✅ **Done** |
-| **`W1-08`** | **Training** | Train YOLO26 ball model on Colab A100 (1312p, AMP) | [`weights/ball_yolo26_best.pt`](file:///home/pce118/Desktop/pickleball-vision-ai-main/weights) | ✅ **Done** |
-| **`W1-09`** | **Training** | Train YOLO26 player detector pipeline (5,398 images) | [`notebooks/train_players_colab_a100.ipynb`](file:///home/pce118/Desktop/pickleball-vision-ai-main/notebooks/train_players_colab_a100.ipynb), [`pbbase/models/train_players.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/models/train_players.py) | ✅ **Done** |
-| **`W1-10`** | **Detection**| YOLO26 inference wrappers for `PlayerDetector` & `BallDetector` | [`pbbase/models/detector.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/models/detector.py) | ✅ **Done** |
-| **`W1-11`** | **Court** | Court calibrator & planar homography matrix $H$ ($RMSE < 10^{-4}$ ft) | [`pbbase/court/homography.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/court/homography.py) | ✅ **Done** |
-| **`W1-12`** | **Tracking** | Baseline 4-player doubles tracker ($P_1\text{–}P_4$) & foot contact | [`pbbase/tracking/player_tracker.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tracking/player_tracker.py) | ✅ **Done** |
-| **`W1-13`** | **Pipeline** | Master streaming pipeline CLI (video $\to$ JSON telemetry + MP4) | [`pbbase/pipeline.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/pipeline.py), [`run_base.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/run_base.py) | ✅ **Done** |
-| **`W1-14`** | **QA** | Automated unit test suite (homography, IoU, tracking slots, colors) | [`pbbase/tests/test_base.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/tests/test_base.py) | ✅ **Done** |
-| **`W1-15`** | **QA** | First benchmark: empirical accuracy & latency evaluation | [`reports/BASE_MODEL_ACCURACY_REPORT.md`](file:///home/pce118/Desktop/pickleball-vision-ai-main/reports/BASE_MODEL_ACCURACY_REPORT.md) | ✅ **Done** |
+| **`W1-05`** | **Data** | One-command ball dataset packager for cloud training | [`scripts/package_for_colab.py`](../../scripts/package_for_colab.py) | ✅ **Done** |
+| **`W1-06`** | **Training** | Colab A100 training notebook for YOLO26 | [`notebooks/train_colab_a100.ipynb`](../../notebooks/train_colab_a100.ipynb) | ✅ **Done** |
+| **`W1-07`** | **Training** | Liberin v9 API download & harmonization | [`scripts/download_liberin_dataset.py`](../../scripts/download_liberin_dataset.py) | ✅ **Done** |
+| **`W1-08`** | **Training** | Train YOLO26 ball model on Colab A100 (1312p, AMP) | [`weights/ball_yolo26_best.pt`](../../weights) | ✅ **Done** |
+| **`W1-09`** | **Training** | Train YOLO26 player detector pipeline (5,398 images) | [`notebooks/train_players_colab_a100.ipynb`](../../notebooks/train_players_colab_a100.ipynb), [`pbbase/models/train_players.py`](../../pbbase/models/train_players.py) | ✅ **Done** |
+| **`W1-10`** | **Detection**| YOLO26 inference wrappers for `PlayerDetector` & `BallDetector` | [`pbbase/models/detector.py`](../../pbbase/models/detector.py) | ✅ **Done** |
+| **`W1-11`** | **Court** | Court calibrator & planar homography matrix $H$ ($RMSE < 10^{-4}$ ft) | [`pbbase/court/homography.py`](../../pbbase/court/homography.py) | ✅ **Done** |
+| **`W1-12`** | **Tracking** | Baseline 4-player doubles tracker ($P_1\text{–}P_4$) & foot contact | [`pbbase/tracking/player_tracker.py`](../../pbbase/tracking/player_tracker.py) | ✅ **Done** |
+| **`W1-13`** | **Pipeline** | Master streaming pipeline CLI (video $\to$ JSON telemetry + MP4) | [`pbbase/pipeline.py`](../../pbbase/pipeline.py), [`run_base.py`](../../run_base.py) | ✅ **Done** |
+| **`W1-14`** | **QA** | Automated unit test suite (homography, IoU, tracking slots, colors) | [`pbbase/tests/test_base.py`](../../pbbase/tests/test_base.py) | ✅ **Done** |
+| **`W1-15`** | **QA** | First benchmark: empirical accuracy & latency evaluation | [`reports/BASE_MODEL_ACCURACY_REPORT.md`](../../reports/BASE_MODEL_ACCURACY_REPORT.md) | ✅ **Done** |
 
 ---
 

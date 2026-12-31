@@ -192,7 +192,8 @@ class CourtMinimap:
         else:
             t = timestamp_s if timestamp_s is not None else frame_idx / self.fps
             point = court_point(frame_idx, t, ball, bounce)
-        if not point or not point.follows(self.current) or phase in ("PADDLE_CONTACT", "SERVE_CONTACT"):
+        if (not point or point.estimated_strike or not point.follows(self.current)
+                or phase in ("PADDLE_CONTACT", "SERVE_CONTACT")):
             self.trail.clear()
         self.current = point
         canvas = self._static_base.copy()
@@ -203,6 +204,8 @@ class CourtMinimap:
             if point.bounce:
                 self.add_bounce(point.xy, frame_idx)
                 subtitle = "Bounce"
+            elif point.area_only:
+                subtitle = "Area estimate"
             else:
                 subtitle = "Estimate" if point.estimated else "Tracked"
                 if point.direction:

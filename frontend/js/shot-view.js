@@ -324,6 +324,7 @@ async function showShotView(result, rallies, jumpToCall, frameAtPlayhead) {
           info.push(formatBounceBadge(point));
         } else {
           if (point.filled) info.push('Interpolated');
+          else if (point.area_only) info.push('Area estimate');
           else if (point.z == null) info.push('2D estimate');
           else if (point.estimated) info.push('Estimate');
           if (point.z != null) info.push('~' + point.z.toFixed(1) + ' ft high');

@@ -182,11 +182,15 @@ def update_run_accuracy_report(
     rmse_val = float(summary["court_reprojection_rmse_ft"])
     calib_status = "✅ 4-Corner Fit Converged" if (summary["court_calibrated"] and rmse_val < 0.05) else "⚠️ Check Calibration"
 
+    output_guide = os.path.relpath(
+        os.path.join(PROJECT_ROOT, "docs/reference/OUTPUT_EXPLANATION.md"),
+        start=os.path.dirname(os.path.abspath(report_path)),
+    )
     md_content = f"""# 🏓 PickleBallVisualizer — Run Accuracy & Performance Report
 
 > **Last Updated**: `{now_str}`  
 > **Total Pipeline Runs Recorded**: `{len(history)}`  
-> **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
+> **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`]({output_guide}) for full visual overlay and JSON schema definitions.
 
 ---
 

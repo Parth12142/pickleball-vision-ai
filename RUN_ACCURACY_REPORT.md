@@ -2,7 +2,7 @@
 
 > **Last Updated**: `2026-12-28 15:35:13`  
 > **Total Pipeline Runs Recorded**: `119`  
-> **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
+> **Output Guide & Telemetry Specification**: See [`OUTPUT_EXPLANATION.md`](docs/reference/OUTPUT_EXPLANATION.md) for full visual overlay and JSON schema definitions.
 
 ---
 

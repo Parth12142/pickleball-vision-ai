@@ -1,13 +1,46 @@
-# Pickleball Vision AI — project history and technical guide
+# PickViz project context
 
-- **Project names** — PickleViz, PickleBallVisualizer, and Pickleball Vision AI
-- **Main checkout** — `/home/pce118/Desktop/pickleball-vision-ai`
-- **Documented revision** — `fe7e354` on `main`, December 4, 2026
-- **Training and experiment checkout** — `/home/pce118/Desktop/pickleball-vision-ai-main`
+PickViz, also called PickleBallVisualizer or Pickleball Vision AI, analyzes pickleball video. The match pipeline tracks the court, players, and ball, finds contacts and rally boundaries, and proposes scoring decisions for review. It exports telemetry, an annotated MP4, and a score audit. Clip Lab provides upload and review workflows. Stroke Lab and PickViz Live provide pose-based coaching.
 
-PickleViz takes a pickleball video from one stationary camera behind a baseline and tracks the court, players, and ball. It uses that evidence to find bounces, separate rallies, and update a scoreboard when it can establish an outcome. It exports an annotated video at the input's playback speed, machine-readable frame data, and a record of how each score change was decided. The score is calculated from play and the opening state. Broadcast graphics in the input are outside the scoring path.
+## Start here
 
-This guide uses the [beginner-friendly project PDF](/home/pce118/Downloads/Pickleball_Vision_AI_Guide.pdf), the original Colab notebooks with recorded output, model metadata, dataset split reports, Git history, and local clip tests. Where older guides describe different settings, the table names the notebook or artifact the settings came from. Reproduction commands are provided alongside the historical runs. The repository's [GitHub remote](https://github.com/Parth12142/pickleball-vision-ai) and [GitLab remote](https://gitlab.anasource.com/Parth12142/pickviz) are recorded in the checkout.
+Run commands from the repository root with the dependencies in [requirements.txt](../requirements.txt). Use the [README](../README.md) for installation and detailed workflows, or the [documentation index](README.md) to find a feature guide or a benchmark.
+
+| Task | Entry point | Main implementation |
+| --- | --- | --- |
+| Analyze a match | `python run_base.py --clip clips/match1.mp4` | [CLI](../run_base.py), [pipeline](../pbbase/pipeline.py), [detectors](../pbbase/models/), [tracking](../pbbase/tracking/) |
+| Review a clip in Classic or Simple | `python frontend/serve.py`, then open port 3000 at `/` or `/simple/` | [Server](../frontend/serve.py), [Classic assets](../frontend/), [Simple assets](../frontend_simple/) |
+| Inspect map placement and Ball X-ray | Open a completed clip and choose **Ball X-ray** | [X-ray backend](../frontend/shot_view.py), [shared court track](../pbbase/court/ball_view.py), [flight checks](../pbbase/court/flight_depth.py) |
+| Trace scoring and manual corrections | Open the rally and scoring board or inspect the score-review JSON | [Rules](../pbbase/rules/), [review and render](../frontend/clip_score_review.py), [scoreboard guide](SCOREBOARD_SYSTEM.md) |
+| Analyze a single stroke | `python run_coach.py --clip clips/forehand1.mp4` | [Coach CLI](../run_coach.py), [biomechanics modules](../pbbase/coach/), [Stroke Lab](STROKE_LAB.md) |
+| Start live pose and tracking | `python -m live.serve`, then open port 3100 on localhost | [Live app](../live/), [live tracker](../live/tracking.py) |
+| Train, label, or evaluate | [Colab notebooks](../notebooks/), [helper scripts](../scripts/), [model evaluator](../evaluate_base.py) | [Dataset preparation](../pbbase/data/), [model checkpoints](../weights/), [benchmark reports](../reports/) |
+| Run automated checks | `python -m pytest -q pbbase/tests` | [Python tests](../pbbase/tests/), [labeled evaluation fixtures](../tests/) |
+
+## Data flow and source of truth
+
+1. [Video ingest](../pbbase/video_ingest.py) handles uploaded video. [Calibration](../pbbase/court/homography.py) maps the court into feet. Four manual corner pins can override automatic calibration. [config.yaml](../config.yaml) controls CLI defaults. [court_calibrations.json](../court_calibrations.json) stores saved court pins.
+2. [Perception](../pbbase/pipeline.py) produces per-frame ball and player observations, contact candidates, and timestamps. [The telemetry schema](../pbbase/data/schema.py) and [output guide](reference/OUTPUT_EXPLANATION.md) describe the record. Use presentation timestamps to compare events with variable-frame-rate playback.
+3. [Scoring](../pbbase/rules/general_scoring.py) combines serve, contact, bounce, and direction evidence. Team A is near the camera and Team B is far. A doubles match can begin at `0-0-2` when the opening side is established. For mid-game footage, supply the opening scores, serving side, and server number. An uncertain call enters review. Manual corrections can re-render the saved telemetry without rerunning detection.
+4. [Clip Lab](../frontend/serve.py) accepts uploads, queues analysis, and serves artifacts. Relevant routes include `/api/clips/upload`, `/api/run-pipeline`, `/api/pipeline-status`, `/api/score-review`, `/api/score-review-preview`, and `/api/clip-xray`. The server can use PostgreSQL via `DATABASE_URL` and has a local SQLite fallback.
+5. [Rendering](../frontend/clip_score_review.py) uses FFmpeg for previews. Ball X-ray and the rendered minimap share court positions. When the observations support only an area estimate, the display omits height, speed, and heading. See the [display audit](../HEALTH_REPORT.md) for the evidence and known limits.
+
+## Where inputs, outputs, and archival material live
+
+| Location | Contents |
+| --- | --- |
+| [clips](../clips/) and [evaluation clips](../clips/evaluation/) | Source video and older evaluation previews |
+| [weights](../weights/) and `datasets/` | Local checkpoints and dataset splits. Use the training section below to reproduce a split. |
+| [output-JSON](../output-JSON/) and [outputs](../outputs/) | Telemetry, score-review JSON, rendered video, and timing outputs |
+| [website-runs](../website-runs/README.md) and `.score-feedback/` | Local upload index and saved review feedback |
+| [reports](../reports/), [PDF exports](../reports/pdfs/), and [scoring samples](../reports/scoring-samples/) | Evaluation evidence, exported documents, and saved comparison runs |
+| [archive](../archive/) | Early frontend, legacy perception stack, one-off scripts and scratch evidence, and raw session exports |
+
+The archived frontend still has an independent server entry point. The legacy training code, one-off report scripts, and Colab training workflows can require historical inputs or environments. Keep their measurements tied to the documented run. Use the current source files and captured tests to confirm current behavior.
+
+## Verification after the repository cleanup
+
+On December 31, 2026, the Python suite passed 2,462 tests and 9 subtests. A 24-frame match run wrote telemetry, a score review, and an H.264 minimap preview. The stroke CLI analyzed `forehand1.mp4`. Classic, Simple, Live, the standalone coach, and the archived frontend served their local pages. Live also analyzed one sample frame. The evaluator regenerated reports using cached model validation and saved telemetry. This run covered syntax and file structure for the notebooks, archived tools, and one-off scripts. Training and historical experiment reruns require their original inputs and environments.
 
 ## Contents
 
@@ -36,7 +69,7 @@ This guide uses the [beginner-friendly project PDF](/home/pce118/Downloads/Pickl
 | November 24–December 1 | Expanded demo footage and fixed minimap timing. Integrated Clip Lab, review overlays, live pose, Stroke Lab, and telemetry/preview output paths. | `39c8996`, `be5f219`, `c20ed9d`, `e51824a`, [README](../README.md) |
 | December 2–4 | Added human ground truth and a scorer benchmark. Fixed false rally splits, recovered terminal ball observations, added review controls, preserved variable-frame-rate playback, and verified the new net recovery. | `0f82525`, `58cf70f`, `53ba7c6`, `1ba762a`, `4905545`, `fe7e354`, [scoring history](../output_perfect/PickViz_chat_context.txt) |
 
-The five-week plan covers intended work as well as completed work. Use the current code and saved logs when determining which parts reached the application. [Five-week master list](../5_WEEK_TASK_MASTER_LIST.md) · [Early project presentation](../PRESENTATION_START_TO_WEEK2.md)
+The five-week plan covers intended work as well as completed work. Use the current code and saved logs when determining which parts reached the application. [Five-week master list](planning/5_WEEK_TASK_MASTER_LIST.md) · [Early project presentation](history/presentations/PRESENTATION_START_TO_WEEK2.md)
 
 ## 2. Data sources and YOLO labels
 
@@ -175,7 +208,7 @@ The inverse homography assumes the point is on the floor. It works naturally for
 
 - **Players.** The detector proposes person boxes. Their bottom-center points approximate shoe-ground contact, then a calibrated court envelope filters spectators. The tracker uses predicted motion, overlap, court position and shirt color (HSV appearance) to assign detections globally to P1–P4. Near and far constraints limit assignments that jump through the net. Brief coasting keeps identity across an occlusion. The prototype used ByteTrack. The project added a court-aware association loop to encode pickleball's four slots, position, and appearance constraints. [Player tracker](../pbbase/tracking/player_tracker.py) · [SciPy assignment reference](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html)
 - **Ball.** The full-frame specialist detector gives candidate centers and confidence. For lower-resolution clips (width up to 800 pixels) the Clip Lab worker chooses a 640-pixel ball input, otherwise 1312. The worker uses 1280 for players and a player confidence threshold of 0.18. Those are runtime settings. The training recipes are in Section 4. Optional far-court crops let the net-area micro-ball occupy more pixels while the full-frame pass preserves context. Overlapping candidates are merged. Narrow crop replays for faults can run even when routine full-video multiscale inference is off. [Detector](../pbbase/models/detector.py) · [Worker](../frontend/serve.py) · [Config](../config.yaml)
-- **Trajectory.** Velocity gating gives priority to detections consistent with the recent track. It suppresses jumps to shoes, signs and stray balls. The track can coast for a few frames when the ball is hidden. Short gaps can be interpolated when evidence resumes on both sides. The pipeline marks interpolated observations, removes unsupported coast tails and short ghost tracks, and keeps weak observations out of score-critical evidence. Search boundaries are relaxed when a well-supported exit trajectory leaves the court envelope. [Ball trajectory](../pbbase/tracking/ball_trajectory.py) · [Pipeline](../pbbase/pipeline.py) · [Velocity and false-positive examples](../VELOCITY_CHECKING_EXPLAINED.md)
+- **Trajectory.** Velocity gating gives priority to detections consistent with the recent track. It suppresses jumps to shoes, signs and stray balls. The track can coast for a few frames when the ball is hidden. Short gaps can be interpolated when evidence resumes on both sides. The pipeline marks interpolated observations, removes unsupported coast tails and short ghost tracks, and keeps weak observations out of score-critical evidence. Search boundaries are relaxed when a well-supported exit trajectory leaves the court envelope. [Ball trajectory](../pbbase/tracking/ball_trajectory.py) · [Pipeline](../pbbase/pipeline.py) · [Velocity and false-positive examples](reference/VELOCITY_CHECKING_EXPLAINED.md)
 
 ### 5.3 Bounces, minimap, and time
 
@@ -242,7 +275,7 @@ To compare future versions, use fresh end-to-end clips grouped by match and reco
 
 ### 9.1 The application
 
-The main frontend uses HTML, CSS and JavaScript under [`frontend/`](../frontend/). `frontend/serve.py` is the Python HTTP server and local pipeline entry point, default port 3000. It uses SQLAlchemy for application data, can connect to PostgreSQL through `DATABASE_URL`, and has a local SQLite fallback. Clip files, telemetry and output MP4s are stored on disk. `frontent-new/` is an earlier alternate frontend workspace. The Git history also shows isolated UI experiments that were removed from the main workflow.
+The main frontend uses HTML, CSS and JavaScript under [`frontend/`](../frontend/). `frontend/serve.py` is the Python HTTP server and local pipeline entry point, default port 3000. It uses SQLAlchemy for application data, can connect to PostgreSQL through `DATABASE_URL`, and has a local SQLite fallback. Clip files, telemetry and output MP4s are stored on disk. The [earlier frontend](../archive/frontend-v1/) is archived. The Git history also shows isolated UI experiments that were removed from the main workflow.
 
 | Operation | Current files or routes |
 |---|---|
@@ -415,8 +448,8 @@ For a failing new upload, first verify visible court pins and the decoded input 
 | Training notebooks and originals | [`notebooks/`](../notebooks/), [Untitled1](/home/pce118/Downloads/Untitled1.ipynb), [Untitled2](/home/pce118/Downloads/Untitled2.ipynb), [Untitled3](/home/pce118/Downloads/Untitled3.ipynb). The local copies preserve the code and saved outputs. Shareable personal Colab URLs were unavailable. |
 | User-provided source guide | [Pickleball Vision AI Guide PDF](/home/pce118/Downloads/Pickleball_Vision_AI_Guide.pdf), [matching beginner-friendly Markdown source](/home/pce118/Downloads/Pickleball_Vision_AI_Beginner_Friendly_Technical_Guide.md) |
 | Human labels and evaluation reports | [`tests/ground_truth.json`](../tests/ground_truth.json), [`reports/`](../reports/), [`RUN_ACCURACY_REPORT.md`](../RUN_ACCURACY_REPORT.md) |
-| Source and output folders | [`clips/`](../clips/), [`testing clips/`](<../testing clips/>), [`output-JSON/`](../output-JSON/), [`outputs/`](../outputs/), [`score_ouptut/`](../score_ouptut/), [`output_perfect/`](../output_perfect/). `score_ouptut` is the directory's spelling on disk. The main `data/` directory has telemetry links. Training datasets belong under `datasets/`. |
-| Source of latest net-fault example | [`clips/upload_bfa057dc7829017b255d78d3.webm`](../clips/upload_bfa057dc7829017b255d78d3.webm), [fixed preview](../output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4), [audit](../output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed_score_review.json) |
+| Source and output folders | [`clips/`](../clips/), [evaluation clips](../clips/evaluation/), [`output-JSON/`](../output-JSON/), [`outputs/`](../outputs/), [historical scoring samples](../reports/scoring-samples/), [`output_perfect/`](../output_perfect/). `score_ouptut` is the directory's spelling on disk. The main `data/` directory has telemetry links. Training datasets belong under `datasets/`. |
+| Source of latest net-fault example | Original recording `clips/upload_bfa057dc7829017b255d78d3.webm` (local file), [fixed preview](../output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed.mp4), [audit](../output_perfect/upload_bfa057dc7829017b255d78d3_net_fault_fixed_score_review.json) |
 | Earlier accepted website outputs | [`upload_79f7579517abd582583c1397.mp4`](../output_perfect/upload_79f7579517abd582583c1397.mp4), [`upload_03783d2afe03d9a648d03bd7.mp4`](../output_perfect/upload_03783d2afe03d9a648d03bd7.mp4), [`upload_c87c649ab83fc339d52839f4.mp4`](../output_perfect/upload_c87c649ab83fc339d52839f4.mp4), [`upload_4080cb970764ace81f9c7810.mp4`](../output_perfect/upload_4080cb970764ace81f9c7810.mp4). The first two have matching score-review JSON files in the same folder. |
 
 ### 11.2 External references

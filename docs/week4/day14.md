@@ -6,17 +6,17 @@
 
 ## Architecture Delivered Today
 
-Created the new Phase 3 Rules Engine package [`pbbase/rules/`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/__init__.py) cleanly decoupled from Weeks 1–3 zero-rule perception modules:
+Created the new Phase 3 Rules Engine package [`pbbase/rules/`](../../pbbase/rules/__init__.py) cleanly decoupled from Weeks 1–3 zero-rule perception modules:
 
-- [`pbbase/rules/__init__.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/__init__.py): Package exports for Phase 3 rules modules.
-- [`pbbase/rules/scoring_fsm.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py):
-  - [`SERVICE_QUADRANT_BOUNDS_FT`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py#L24-L31): Exact USAP diagonal service-court bounding boxes in feet (`X in [0, 20]`, `Y in [0, 44]` avoiding the 7-ft NVZ `[15, 29]`), handling opposing player perspectives (`Team A` facing North `Y -> 0`, `Team B` facing South `Y -> 44`).
-  - [`TeamCourtState`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py#L35-L78): Per-team score, Right/Left court occupancy, court swapping on serve points, and continuous USAP parity invariant validation (`verify_parity_invariant()`).
-  - [`ScoringFSM`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py#L139-L333):
+- [`pbbase/rules/__init__.py`](../../pbbase/rules/__init__.py): Package exports for Phase 3 rules modules.
+- [`pbbase/rules/scoring_fsm.py`](../../pbbase/rules/scoring_fsm.py):
+  - [`SERVICE_QUADRANT_BOUNDS_FT`](../../pbbase/rules/scoring_fsm.py#L24-L31): Exact USAP diagonal service-court bounding boxes in feet (`X in [0, 20]`, `Y in [0, 44]` avoiding the 7-ft NVZ `[15, 29]`), handling opposing player perspectives (`Team A` facing North `Y -> 0`, `Team B` facing South `Y -> 44`).
+  - [`TeamCourtState`](../../pbbase/rules/scoring_fsm.py#L35-L78): Per-team score, Right/Left court occupancy, court swapping on serve points, and continuous USAP parity invariant validation (`verify_parity_invariant()`).
+  - [`ScoringFSM`](../../pbbase/rules/scoring_fsm.py#L139-L333):
     - Initializes match strictly at official `0-0-2` (`is_opening_half_inning = True`, single Server `#2` in Right/Even court).
-    - Tracks first-server (`#1`) and second-server (`#2`) alternation inside each half-inning and diagonal receiver selection via [`get_serve_context()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py#L172-L194).
-    - Advances court state and swaps serving team boxes on [`advance_rally()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py#L196-L248).
-    - Seeds directly from real Weeks 2–3 perception frames via [`seed_from_telemetry_players()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py#L251-L299) and verifies live court alignment via [`validate_player_alignment()`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/rules/scoring_fsm.py#L301-L334).
+    - Tracks first-server (`#1`) and second-server (`#2`) alternation inside each half-inning and diagonal receiver selection via [`get_serve_context()`](../../pbbase/rules/scoring_fsm.py#L172-L194).
+    - Advances court state and swaps serving team boxes on [`advance_rally()`](../../pbbase/rules/scoring_fsm.py#L196-L248).
+    - Seeds directly from real Weeks 2–3 perception frames via [`seed_from_telemetry_players()`](../../pbbase/rules/scoring_fsm.py#L251-L299) and verifies live court alignment via [`validate_player_alignment()`](../../pbbase/rules/scoring_fsm.py#L301-L334).
 
 ```mermaid
 stateDiagram-v2

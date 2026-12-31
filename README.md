@@ -1,6 +1,6 @@
 # 🏓 PickleBallVisualizer — Core Perception Engine
 
-A fresh, pure computer vision base perception system for pickleball. It accurately detects and tracks **players**, the **ball**, and **court planar geometry** with **ZERO hard-coded scoring rules, referee decisions, or scoreboard logic**.
+PickleBallVisualizer tracks players, the ball, and court geometry from pickleball video. The perception pipeline produces telemetry for rally review, scoring, visualization, and coaching.
 
 ---
 
@@ -28,47 +28,20 @@ Video Clip ──► Court Homography (H) ──► Player Tracker (P1-P4) ─�
 
 ---
 
-## 📁 Repository Structure
+## Where to find things
 
-```
-pickleball-base/
-├── pbbase/
-│   ├── court/               # Court geometry & homography projection
-│   │   ├── homography.py
-│   │   └── __init__.py
-│   ├── models/              # YOLO inference wrappers & training scripts
-│   │   ├── detector.py
-│   │   ├── train_ball.py
-│   │   └── __init__.py
-│   ├── tracking/            # Canonical player tracking & ball trajectory
-│   │   ├── player_tracker.py
-│   │   ├── ball_trajectory.py
-│   │   └── __init__.py
-│   ├── data/                # Dataset curation & leakage-free splitting
-│   │   ├── build_datasets.py
-│   │   └── __init__.py
-│   ├── tests/               # Unit tests
-│   │   └── test_base.py
-│   ├── pipeline.py          # Unified streaming pipeline orchestrator
-│   └── patch_env.py         # POSIX SemLock sandbox compatibility patch
-├── datasets/                # Clean train/val/test splits (v13 + v1i)
-│   ├── ball/
-│   └── players/
-├── clips/                   # Test match clips
-│   ├── match1.mp4
-│   ├── MicrosoftTeams-video.mp4
-│   └── rally_sample.mp4
-├── weights/                 # Model checkpoints
-│   ├── ball_colab_dukcv.pt
-│   └── yolo26n.pt           # YOLO26 Nano (NMS-Free End-to-End)
-├── outputs/                 # Output preview MP4s & structured JSON telemetry
-├── reports/                 # Empirical accuracy benchmark reports
-├── run_base.py              # CLI entry point to run perception on clips
-├── evaluate_base.py         # Master empirical accuracy benchmark suite
-└── README.md
-```
+Start with the [project context](docs/PROJECT_CONTEXT.md) for the full system map or the [documentation index](docs/README.md) to find a specific guide or benchmark.
 
----
+| Looking for | Start here |
+| --- | --- |
+| Run a clip or change defaults | [Quick start](#-quick-start), [CLI](run_base.py), [configuration](config.yaml) |
+| Clip Lab, score review, or Ball X-ray | [Web server](frontend/serve.py), [browser code](frontend/js/), [Simple interface](frontend_simple/) |
+| Detection, tracking, and court geometry | [Pipeline](pbbase/pipeline.py), [models](pbbase/models/), [tracking](pbbase/tracking/), [court](pbbase/court/) |
+| Rally boundaries, calls, and scoring | [Rules engine](pbbase/rules/), [scoreboard guide](docs/SCOREBOARD_SYSTEM.md) |
+| Stroke analysis and live coaching | [Coach code](pbbase/coach/), [coach CLI](run_coach.py), [live pose app](live/) |
+| Training, labeling, and validation tools | [Notebooks](notebooks/), [scripts](scripts/), [model weights](weights/) |
+| Tests, labels, and evaluation results | [Python tests](pbbase/tests/), [evaluation labels](tests/), [reports](reports/), [run accuracy report](RUN_ACCURACY_REPORT.md) |
+| Input clips and saved runs | [Clips](clips/), [rendered outputs](outputs/), [telemetry JSON](output-JSON/), [Clip Lab run folders](website-runs/README.md) |
 
 ## 🚀 Quick Start
 
@@ -141,7 +114,7 @@ cannot award points or switch servers in Clip Lab.
 The command-line automatic mode still estimates the serving side at `0-0-2`.
 
 ```bash
-python run_base.py --clip clips/match1.mp4 --out-dir score_ouptut
+python run_base.py --clip clips/match1.mp4 --out-dir outputs/match1-review
 ```
 
 In Clip Lab, supported calls update the scoreboard first and open
@@ -342,10 +315,18 @@ show the estimated 3D flight when the clip has usable height data.
 - A hollow marker or dashed trail signals less certain tracking. A tracking gap
   clears the ball. Use the frame buttons to compare with the camera reticle.
 
-The two displays read the same frame positions from `pbbase/court/ball_view.py`.
-The camera pixel constrains a ray, and the fitted height determines where the
-ball lies along it. An error in height can still put the ball on the wrong side
-of the net. The display does not change score decisions.
+New analyses apply the same tracking checks automatically on both court halves.
+The minimap and X-ray share positions from `pbbase/court/ball_view.py`. When the
+height appears wrong or missing, `pbbase/court/flight_depth.py` uses the measured
+ball pixels, elapsed time, player reach and recorded bounces to check possible
+flights. An inferred strike starts a new trail. These estimates leave scores and
+recorded bounces unchanged.
+
+**Area estimate** means several consecutive detections support the same court
+area despite conflicting height measurements. Use the highlighted area for
+orientation. Height, speed and direction are hidden for those frames. A single
+camera cannot measure exact airborne depth. If the court lines do not align,
+check the corner pins before relying on the map.
 
 An existing MP4 keeps the overlay it was encoded with. To get the new map while
 keeping the old review, upload the original as a new clip and select **Fresh run**.

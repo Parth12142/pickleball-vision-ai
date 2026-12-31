@@ -39,11 +39,11 @@ All 368 displayed frames showed four player markers. The percentages measure vis
 
 We produced a CPU test report and a six-page implementation and user guide with calibration screenshots and a fillable sheet for comparing ball models.
 
-- [CPU test report](../output/pdf/Pickviz-Live-Tracking-Report.pdf)
-- [Implementation and user guide](../output/pdf/Pickviz-Live-Implementation-and-User-Guide.pdf)
+- [CPU test report](pdfs/Pickviz-Live-Tracking-Report.pdf)
+- [Implementation and user guide](pdfs/Pickviz-Live-Implementation-and-User-Guide.pdf)
 
 ## Next test
 
 Record a rally with a fixed camera. Label the ball and players by hand and compare both models on the same frames before switching.
 
-**Test reference.** The source clip was `upload_28ff2ed1cb5ce6330a7bff85.mp4`. The live preview used the YOLO26s ball model at 1312 pixels and YOLO26n player model at 1280 pixels. The performance test used a recording. The screenshot in the [PDF report](../output/pdf/Pickviz-Daily-Report-2026-12-30.pdf) comes from the separate sample clip `match1.mp4`.
+**Test reference.** The source clip was `upload_28ff2ed1cb5ce6330a7bff85.mp4`. The live preview used the YOLO26s ball model at 1312 pixels and YOLO26n player model at 1280 pixels. The performance test used a recording. The screenshot in the [PDF report](pdfs/Pickviz-Daily-Report-2026-12-30.pdf) comes from the separate sample clip `match1.mp4`.

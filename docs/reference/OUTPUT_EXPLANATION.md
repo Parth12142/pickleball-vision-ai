@@ -48,7 +48,7 @@ When you run `run_base.py`, it produces an annotated MP4 video with real-time pe
 
 ## 2. Structured JSON Telemetry (`outputs/<clip>_base_telemetry.json`)
 
-The telemetry output strictly adheres to **Unified Perception Schema v1.0.0** ([`pbbase/data/schema.py`](file:///home/pce118/Desktop/pickleball-vision-ai-main/pbbase/data/schema.py)). It exposes master court geometry, benchmark metrics, and a synchronized frame-by-frame stream (`telemetry_stream`).
+The telemetry output strictly adheres to **Unified Perception Schema v1.0.0** ([`pbbase/data/schema.py`](../../pbbase/data/schema.py)). It exposes master court geometry, benchmark metrics, and a synchronized frame-by-frame stream (`telemetry_stream`).
 
 ### Example Telemetry v1.0.0 Record
 ```json

@@ -1,6 +1,6 @@
 import pymupdf as f
 src='/home/pce118/Downloads/pickviz_v2_final.pdf'
-out='output/pdf/pickviz_v2_final_fixed.pdf'
+out='reports/pdfs/pickviz_v2_final_fixed.pdf'
 d=f.open(src); p=d[-1]
 r=f.Rect(61,127,534,337)
 p.add_redact_annot(r,fill=(1,1,1)); p.apply_redactions()
@@ -32,5 +32,5 @@ assert len(check)==20
 original=f.open(src)
 for i in range(19):
  assert original[i].get_pixmap().samples==check[i].get_pixmap().samples, i
-check[-1].get_pixmap(matrix=f.Matrix(2,2)).save('tmp/pdfs/timeline-after.png')
+check[-1].get_pixmap(matrix=f.Matrix(2,2)).save('archive/workbench/pdfs/timeline-after.png')
 print(out, '- 20 pages; first 19 pages visually unchanged')
